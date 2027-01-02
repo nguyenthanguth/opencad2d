@@ -2296,34 +2296,56 @@
                 </local:RibbonStrip>
             </DataTemplate>
 
+            <!--
+            A contextual tab has no panels that shrink (RibbonStrip): where it is wider than the window it scrolls across, by its
+            bar or the wheel, so that every button can be reached. Where it fits, no bar is shown and it is laid as before.
+            -->
+            <Style x:Key="ContextualRibbonScroll" TargetType="ScrollViewer">
+                <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
+                <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
+                <Setter Property="Focusable" Value="False" />
+            </Style>
+
             <!-- The contextual Table Cell tab while cells of a table are selected: its own control (TableCellRibbon). -->
             <DataTemplate DataType="{x:Type local:TableCellViewModel}">
-                <local:TableCellRibbon />
+                <ScrollViewer Style="{StaticResource ContextualRibbonScroll}">
+                    <local:TableCellRibbon MouseWheel="OnContextualRibbonWheel" />
+                </ScrollViewer>
             </DataTemplate>
 
             <!-- The contextual Array tab while one associative array is selected: its own control (ArrayRibbon). -->
             <DataTemplate DataType="{x:Type local:ArrayTabViewModel}">
-                <local:ArrayRibbon />
+                <ScrollViewer Style="{StaticResource ContextualRibbonScroll}">
+                    <local:ArrayRibbon MouseWheel="OnContextualRibbonWheel" />
+                </ScrollViewer>
             </DataTemplate>
 
             <!-- The contextual Hatch Creation tab while HATCH runs and Hatch Editor tab while hatches are selected: one control (HatchRibbon). -->
             <DataTemplate DataType="{x:Type local:HatchTabViewModel}">
-                <local:HatchRibbon />
+                <ScrollViewer Style="{StaticResource ContextualRibbonScroll}">
+                    <local:HatchRibbon MouseWheel="OnContextualRibbonWheel" />
+                </ScrollViewer>
             </DataTemplate>
 
             <!-- The contextual Image tab while images are selected: its own control (ImageRibbon). -->
             <DataTemplate DataType="{x:Type local:ImageTabViewModel}">
-                <local:ImageRibbon />
+                <ScrollViewer Style="{StaticResource ContextualRibbonScroll}">
+                    <local:ImageRibbon MouseWheel="OnContextualRibbonWheel" />
+                </ScrollViewer>
             </DataTemplate>
 
             <!-- The contextual PDF Underlay tab while PDF underlays are selected: its own control (PdfRibbon). -->
             <DataTemplate DataType="{x:Type local:PdfTabViewModel}">
-                <local:PdfRibbon />
+                <ScrollViewer Style="{StaticResource ContextualRibbonScroll}">
+                    <local:PdfRibbon MouseWheel="OnContextualRibbonWheel" />
+                </ScrollViewer>
             </DataTemplate>
 
             <!-- The contextual Block Editor tab while a block is open in the Block Editor (BEDIT): its own control (BlockEditorRibbon). -->
             <DataTemplate DataType="{x:Type local:BlockEditorRibbonViewModel}">
-                <local:BlockEditorRibbon />
+                <ScrollViewer Style="{StaticResource ContextualRibbonScroll}">
+                    <local:BlockEditorRibbon MouseWheel="OnContextualRibbonWheel" />
+                </ScrollViewer>
             </DataTemplate>
 
             <!--

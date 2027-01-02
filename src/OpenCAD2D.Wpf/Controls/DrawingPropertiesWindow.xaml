@@ -186,7 +186,7 @@
                         <TextBlock
                             Style="{StaticResource RowLabel}"
                             Text="{local:T ui.drawing-properties.attributes}"
-                            Width="130"
+                            MinWidth="130"
                         />
                         <CheckBox
                             Style="{StaticResource StyleCheck}"

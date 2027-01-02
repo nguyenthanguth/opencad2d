@@ -524,6 +524,10 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the name: &lt;Current Drawing&gt; or a block's.</summary>
         public string Name { get; }
 
+        /// <summary>Gets the name as the list says it: &lt;Current Drawing&gt; is a word of the language, a block's name its own.</summary>
+        public string Label =>
+            Name == CadBlockEditor.CurrentDrawing ? CadTexts.Get("ui.block-edit.current-drawing-name") : Name;
+
         /// <summary>Gets what the row says of the block: dynamic, attributes, or nothing.</summary>
         public string Tag { get; }
 
@@ -604,11 +608,32 @@ namespace OpenCAD2D.Wpf
                     Raise(nameof(Selected));
                 }
 
+                Raise(nameof(Typed));
                 Raise(nameof(Preview));
                 Raise(nameof(Description));
                 Raise(nameof(CanOk));
             }
         }
+
+        /// <summary>
+        /// Gets or sets the name as the box shows it: &lt;Current Drawing&gt; in the language of the app, which
+        /// <see cref="Name"/> keeps in English.
+        /// </summary>
+        public string Typed
+        {
+            get => _name == CadBlockEditor.CurrentDrawing ? CurrentDrawingShown : _name;
+            set =>
+                Name = string.Equals(
+                    (value ?? string.Empty).Trim(),
+                    CurrentDrawingShown,
+                    StringComparison.OrdinalIgnoreCase
+                )
+                    ? CadBlockEditor.CurrentDrawing
+                    : value;
+        }
+
+        private static string CurrentDrawingShown =>
+            CadUiLanguage.Show(CadTexts.Get("ui.block-edit.current-drawing-name"));
 
         /// <summary>Gets or sets the row selected, which gives the name.</summary>
         public BlockEditRowViewModel Selected

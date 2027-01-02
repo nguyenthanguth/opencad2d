@@ -52,7 +52,7 @@
                 <DockPanel Margin="0,10,0,0">
                     <TextBlock
                         DockPanel.Dock="Right"
-                        Width="40"
+                        MinWidth="40"
                         TextAlignment="Right"
                         Text="{Binding ElementName=Amount, Path=Value, StringFormat={}{0:0} %}"
                     />

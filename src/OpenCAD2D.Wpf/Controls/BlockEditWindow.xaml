@@ -101,7 +101,7 @@
                         Style="{StaticResource BlockNumber}"
                         BorderBrush="{StaticResource GhAccent}"
                         Margin="0,0,0,6"
-                        Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        Text="{Binding Typed, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                         AutomationProperties.Name="{local:Shown NameLabel}"
                     />
                     <!-- <Current Drawing> first, then the named blocks; a double click is OK. -->
@@ -131,7 +131,7 @@
                                         VerticalAlignment="Center"
                                     />
                                     <TextBlock
-                                        Text="{local:Shown Name}"
+                                        Text="{local:Shown Label}"
                                         FontFamily="{StaticResource GhMonoFont}"
                                         TextTrimming="CharacterEllipsis"
                                     />

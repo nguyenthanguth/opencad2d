@@ -67,7 +67,7 @@
                         x:Name="Words"
                         DockPanel.Dock="Left"
                         Text="{local:Shown Name}"
-                        Width="110"
+                        MinWidth="110"
                         VerticalAlignment="Center"
                     />
                     <Border

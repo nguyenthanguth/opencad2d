@@ -126,6 +126,17 @@ namespace OpenCAD2D.Wpf
         private FrameworkElement _lengthBox;
         private DateTime _lastAutosave = DateTime.UtcNow;
 
+        // The wheel over a contextual tab wider than the window scrolls it across; what scrolls by the wheel itself, as an
+        // open list, has handled the wheel before.
+        private void OnContextualRibbonWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (((FrameworkElement)sender).Parent is ScrollViewer across && across.ScrollableWidth > 0)
+            {
+                across.ScrollToHorizontalOffset(across.HorizontalOffset - e.Delta);
+                e.Handled = true;
+            }
+        }
+
         /// <summary>Makes the workspace.</summary>
         public CadWorkspace()
         {

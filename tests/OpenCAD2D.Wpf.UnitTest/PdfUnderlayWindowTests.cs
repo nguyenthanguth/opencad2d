@@ -88,7 +88,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             return path;
         }
 
-        private MainViewModel WithPdf(out string handle, string path = null)
+        internal MainViewModel WithPdf(out string handle, string path = null)
         {
             string pdf = path ?? SkiaPdf();
             var database = new DxfDatabase("AC1032");

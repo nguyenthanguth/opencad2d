@@ -204,12 +204,12 @@
                                 <TextBlock
                                     Text="{local:T ui.constraint-settings.constraint-bar-transparency}"
                                     Style="{StaticResource Label}"
-                                    Width="180"
+                                    MinWidth="180"
                                 />
                                 <TextBlock
                                     DockPanel.Dock="Right"
                                     Text="{Binding Transparency, StringFormat={}{0:0}%}"
-                                    Width="40"
+                                    MinWidth="40"
                                     TextAlignment="Right"
                                     VerticalAlignment="Center"
                                 />
@@ -234,7 +234,7 @@
                             <TextBlock
                                 Text="{local:T ui.constraint-settings.dimension-name-format}"
                                 Style="{StaticResource Label}"
-                                Width="150"
+                                MinWidth="150"
                             />
                             <ComboBox
                                 Style="{StaticResource GhComboBox}"
@@ -323,7 +323,7 @@
                                 <TextBlock
                                     Text="{local:T ui.constraint-settings.distance}"
                                     Style="{StaticResource Label}"
-                                    Width="80"
+                                    MinWidth="80"
                                 />
                                 <TextBox
                                     Style="{StaticResource StyleBox}"
@@ -338,7 +338,7 @@
                                 <TextBlock
                                     Text="{local:T ui.constraint-settings.angle}"
                                     Style="{StaticResource Label}"
-                                    Width="80"
+                                    MinWidth="80"
                                 />
                                 <TextBox
                                     Style="{StaticResource StyleBox}"

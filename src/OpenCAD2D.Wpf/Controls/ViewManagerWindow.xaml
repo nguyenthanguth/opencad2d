@@ -196,7 +196,7 @@
                                         <StackPanel Orientation="Horizontal">
                                             <Border Width="{Binding Indent}" />
                                             <TextBlock
-                                                Width="14"
+                                                MinWidth="14"
                                                 Text="{local:Shown Twisty}"
                                                 Foreground="{StaticResource GhTextMuted}"
                                             />

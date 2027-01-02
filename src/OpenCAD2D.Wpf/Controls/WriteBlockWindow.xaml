@@ -138,7 +138,7 @@
                             <DockPanel Margin="0,0,0,6">
                                 <TextBlock
                                     Text="X:"
-                                    Width="20"
+                                    MinWidth="20"
                                     Foreground="{StaticResource GhTextMuted}"
                                     VerticalAlignment="Center"
                                 />
@@ -150,7 +150,7 @@
                             <DockPanel Margin="0,0,0,6">
                                 <TextBlock
                                     Text="Y:"
-                                    Width="20"
+                                    MinWidth="20"
                                     Foreground="{StaticResource GhTextMuted}"
                                     VerticalAlignment="Center"
                                 />
@@ -162,7 +162,7 @@
                             <DockPanel>
                                 <TextBlock
                                     Text="Z:"
-                                    Width="20"
+                                    MinWidth="20"
                                     Foreground="{StaticResource GhTextMuted}"
                                     VerticalAlignment="Center"
                                 />
@@ -270,7 +270,7 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock
                                 Text="{local:T ui.write-block.insert-units}"
-                                Width="88"
+                                MinWidth="88"
                                 Foreground="{StaticResource GhTextMuted}"
                                 VerticalAlignment="Center"
                             />

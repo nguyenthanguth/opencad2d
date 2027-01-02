@@ -732,7 +732,7 @@
                                     <TextBlock
                                         DockPanel.Dock="Left"
                                         Text="{local:T ui.plot.scale}"
-                                        Width="40"
+                                        MinWidth="40"
                                         Style="{StaticResource MutedText}"
                                         Margin="0,0,8,0"
                                     />

@@ -151,7 +151,7 @@
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                     <TextBlock
                         Text="{local:T ui.paste-special.source}"
-                        Width="56"
+                        MinWidth="56"
                         Foreground="{StaticResource GhTextMuted}"
                     />
                     <StackPanel>
@@ -172,7 +172,7 @@
                     <DockPanel>
                         <TextBlock
                             Text="{local:T ui.paste-special.result}"
-                            Width="50"
+                            MinWidth="50"
                             Foreground="{StaticResource GhTextMuted}"
                         />
                         <TextBlock Text="{local:Shown Result}" Foreground="#C9D1DB" TextWrapping="Wrap" />

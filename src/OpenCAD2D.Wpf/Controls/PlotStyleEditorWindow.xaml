@@ -355,7 +355,7 @@
                                     <TextBlock
                                         Text="{local:T ui.plot-style-editor.global-scale-factor}"
                                         Style="{StaticResource StyleLabel}"
-                                        Width="130"
+                                        MinWidth="130"
                                         VerticalAlignment="Center"
                                     />
                                     <TextBox
@@ -389,68 +389,68 @@
                             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="12,0,0,4">
                                 <TextBlock
                                     Style="{StaticResource HeadText}"
-                                    Width="92"
+                                    MinWidth="92"
                                     Text="{local:T ui.plot-style-editor.name}"
                                 />
                                 <Border Width="19" />
                                 <TextBlock
                                     Style="{StaticResource HeadText}"
-                                    Width="112"
+                                    MinWidth="112"
                                     Text="{local:T ui.plot-style-editor.color}"
                                 />
                                 <TextBlock
                                     Style="{StaticResource HeadText}"
-                                    Width="44"
+                                    MinWidth="44"
                                     Text="{local:T ui.plot-style-editor.dither}"
                                 />
                                 <TextBlock
                                     Style="{StaticResource HeadText}"
-                                    Width="52"
+                                    MinWidth="52"
                                     Text="{local:T ui.plot-style-editor.gray}"
                                 />
                                 <TextBlock
                                     Style="{StaticResource HeadText}"
-                                    Width="66"
+                                    MinWidth="66"
                                     Text="{local:T ui.plot-style-editor.pen}"
                                 />
                                 <TextBlock
                                     Style="{StaticResource HeadText}"
-                                    Width="66"
+                                    MinWidth="66"
                                     Text="{local:T ui.plot-style-editor.virtual}"
                                 />
                                 <TextBlock
                                     Style="{StaticResource HeadText}"
-                                    Width="52"
+                                    MinWidth="52"
                                     Text="{local:T ui.plot-style-editor.screen}"
                                 />
                                 <TextBlock
                                     Style="{StaticResource HeadText}"
-                                    Width="150"
+                                    MinWidth="150"
                                     Text="{local:T ui.plot-style-editor.linetype}"
                                 />
                                 <TextBlock
                                     Style="{StaticResource HeadText}"
-                                    Width="52"
+                                    MinWidth="52"
                                     Text="{local:T ui.plot-style-editor.adaptive}"
                                 />
                                 <TextBlock
                                     Style="{StaticResource HeadText}"
-                                    Width="128"
+                                    MinWidth="128"
                                     Text="{local:T ui.plot-style-editor.lineweight}"
                                 />
                                 <TextBlock
                                     Style="{StaticResource HeadText}"
-                                    Width="132"
+                                    MinWidth="132"
                                     Text="{local:T ui.plot-style-editor.line-end}"
                                 />
                                 <TextBlock
                                     Style="{StaticResource HeadText}"
-                                    Width="132"
+                                    MinWidth="132"
                                     Text="{local:T ui.plot-style-editor.line-join}"
                                 />
                                 <TextBlock
                                     Style="{StaticResource HeadText}"
-                                    Width="132"
+                                    MinWidth="132"
                                     Text="{local:T ui.plot-style-editor.fill}"
                                 />
                             </StackPanel>

@@ -48,7 +48,7 @@
             <!-- The label of a row: muted, 76 wide. -->
             <Style x:Key="RowLabel" TargetType="TextBlock">
                 <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
-                <Setter Property="Width" Value="76" />
+                <Setter Property="MinWidth" Value="76" />
                 <Setter Property="Margin" Value="0,0,8,0" />
             </Style>
 

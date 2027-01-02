@@ -71,7 +71,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         // Every window of the bundle over sample data made in the folder given, each made when it is asked for.
-        private static IEnumerable<(string Name, Func<Window> Make)> Windows(string folder)
+        internal static IEnumerable<(string Name, Func<Window> Make)> Windows(string folder)
         {
             var database = CadTemplate.CreateMetric();
             database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 50, 0)));

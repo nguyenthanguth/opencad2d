@@ -198,7 +198,7 @@
                                     <TextBlock
                                         Style="{StaticResource StyleLabel}"
                                         Text="{local:T ui.table-style-modify.table-direction}"
-                                        Width="100"
+                                        MinWidth="100"
                                     />
                                     <ComboBox
                                         Style="{StaticResource GhComboBox}"

@@ -7300,6 +7300,7 @@
   "ui.block-definition.tip.close": "Close",
   "ui.block-definition.title.block-definition": "Block Definition",
   "ui.block-edit.cancel": "Cancel",
+  "ui.block-edit.current-drawing-name": "<Current Drawing>",
   "ui.block-edit.current-drawing-opens-model-space": "<Current Drawing> opens model space itself in the Block Editor; saving writes it back to model space. A name not in the list creates a new, empty block. Xrefs, layouts and anonymous *U, *D, *X blocks are not listed. Double-click a row = OK.",
   "ui.block-edit.description": "Description",
   "ui.block-edit.ok": "OK",

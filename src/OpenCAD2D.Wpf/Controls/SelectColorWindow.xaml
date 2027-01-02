@@ -378,7 +378,7 @@
                                 <TextBlock
                                     Style="{StaticResource Label}"
                                     Text="{local:T ui.select-color.hue}"
-                                    Width="70"
+                                    MinWidth="70"
                                     Foreground="{StaticResource GhIcon}"
                                 />
                                 <TextBox
@@ -392,7 +392,7 @@
                                 <TextBlock
                                     Style="{StaticResource Label}"
                                     Text="{local:T ui.select-color.saturation}"
-                                    Width="70"
+                                    MinWidth="70"
                                     Foreground="{StaticResource GhIcon}"
                                 />
                                 <TextBox
@@ -406,7 +406,7 @@
                                 <TextBlock
                                     Style="{StaticResource Label}"
                                     Text="{local:T ui.select-color.luminance}"
-                                    Width="70"
+                                    MinWidth="70"
                                     Foreground="{StaticResource GhIcon}"
                                 />
                                 <TextBox
@@ -431,7 +431,7 @@
                             <TextBlock
                                 Style="{StaticResource Label}"
                                 Text="{local:T ui.select-color.red}"
-                                Width="50"
+                                MinWidth="50"
                                 Margin="0,2,12,0"
                                 VerticalAlignment="Top"
                                 Foreground="{StaticResource GhIcon}"
@@ -482,7 +482,7 @@
                             <TextBlock
                                 Style="{StaticResource Label}"
                                 Text="{local:T ui.select-color.green}"
-                                Width="50"
+                                MinWidth="50"
                                 Margin="0,2,12,0"
                                 VerticalAlignment="Top"
                                 Foreground="{StaticResource GhIcon}"
@@ -533,7 +533,7 @@
                             <TextBlock
                                 Style="{StaticResource Label}"
                                 Text="{local:T ui.select-color.blue}"
-                                Width="50"
+                                MinWidth="50"
                                 Margin="0,2,12,0"
                                 VerticalAlignment="Top"
                                 Foreground="{StaticResource GhIcon}"
@@ -586,7 +586,7 @@
                         <TextBlock
                             Style="{StaticResource Label}"
                             Text="{local:T ui.select-color.color}"
-                            Width="40"
+                            MinWidth="40"
                             Margin="0,0,10,0"
                             Foreground="{StaticResource GhIcon}"
                         />

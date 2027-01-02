@@ -93,7 +93,7 @@
                     <TextBlock
                         Text="{local:T ui.save-as-pdf.file-name}"
                         FontWeight="SemiBold"
-                        Width="90"
+                        MinWidth="90"
                         VerticalAlignment="Center"
                     />
                     <Button

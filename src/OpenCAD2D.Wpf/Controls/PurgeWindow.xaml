@@ -177,6 +177,7 @@
                     </StackPanel>
                     <TextBlock
                         Text="{local:Shown FootNote}"
+                        ToolTip="{local:Shown FootNote}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                         TextTrimming="CharacterEllipsis"
@@ -282,7 +283,7 @@
                                             />
                                             <TextBlock
                                                 Text="{local:Shown Twisty}"
-                                                Width="12"
+                                                MinWidth="12"
                                                 Foreground="{StaticResource GhTextMuted}"
                                                 Margin="0,3,6,3"
                                                 MouseLeftButtonDown="OnTwisty"
