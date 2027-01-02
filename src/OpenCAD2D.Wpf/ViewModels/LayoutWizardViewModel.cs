@@ -65,7 +65,7 @@ namespace OpenCAD2D.Wpf
         internal LayoutWizardTitleRow(string path)
         {
             Path = path;
-            Name = path == null ? "None" : System.IO.Path.GetFileName(path);
+            Name = path == null ? CadTexts.Get("ui.common.none") : System.IO.Path.GetFileName(path);
         }
 
         /// <summary>Gets the drawing's file; null for None.</summary>

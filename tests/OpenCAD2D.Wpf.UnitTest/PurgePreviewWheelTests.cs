@@ -57,6 +57,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                             .OfType<TextBlock>()
                             .Single(t => t.Text == purge.PreviewNote);
                         Assert.True(scroll.ScrollableHeight > 0.0);
+
+                        // What can be purged is written light on the dark list, not in the black a list box starts with.
+                        TextBlock all = RibbonWave4Harness
+                            .Descendants(root)
+                            .OfType<TextBlock>()
+                            .First(t => t.Name == "Name" && t.Text == purge.Nodes[0].Name);
+                        Assert.Same(window.FindResource("GhText"), all.Foreground);
                         preview.Pointer = _ => new Point(preview.ActualWidth / 2.0, preview.ActualHeight / 2.0);
 
                         MouseWheelEventArgs over = Wheel(preview);

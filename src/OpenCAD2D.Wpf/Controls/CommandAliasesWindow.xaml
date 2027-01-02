@@ -233,6 +233,7 @@
                                                             Text="{local:Shown Description}"
                                                             Foreground="{StaticResource GhTextMuted}"
                                                             TextTrimming="CharacterEllipsis"
+                                                            ToolTip="{local:Shown Description}"
                                                         />
                                                         <TextBlock
                                                             Text="{local:Shown Conflict}"

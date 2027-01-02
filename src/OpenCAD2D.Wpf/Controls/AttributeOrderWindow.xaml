@@ -87,7 +87,7 @@
                     Foreground="{StaticResource GhTextMuted}"
                     Margin="0,0,0,3"
                 />
-                <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0" Width="96">
+                <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0" MinWidth="96">
                     <Button
                         Style="{StaticResource GhDialogButton}"
                         Content="{local:T ui.attribute-order.move-up}"

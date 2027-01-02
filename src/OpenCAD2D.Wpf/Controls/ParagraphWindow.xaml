@@ -124,11 +124,13 @@
                                     IsChecked="{Binding TabType, Converter={StaticResource Is}, ConverterParameter=Decimal}"
                                 />
                             </WrapPanel>
-                            <DockPanel Margin="0,4,0,6">
+                            <!-- Buttons wider than the group go to a second line. -->
+                            <WrapPanel Margin="0,4,0,2">
                                 <TextBox
                                     x:Name="PositionBox"
                                     Tag="Position"
                                     Width="90"
+                                    Margin="0,0,0,4"
                                     Style="{StaticResource BlockNumber}"
                                     Text="{Binding PositionText, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.Name="{local:T ui.paragraph.reader.tab-position}"
@@ -137,24 +139,23 @@
                                 <Button
                                     Style="{StaticResource GhDialogButton}"
                                     Content="{local:T ui.paragraph.add}"
-                                    Margin="6,0,0,0"
+                                    Margin="6,0,0,4"
                                     Command="{Binding AddCommand}"
                                     IsEnabled="{Binding CanAdd}"
                                 />
                                 <Button
                                     Style="{StaticResource GhDialogButton}"
                                     Content="{local:T ui.paragraph.modify}"
-                                    Margin="4,0,0,0"
+                                    Margin="4,0,4,4"
                                     Command="{Binding ModifyCommand}"
                                 />
                                 <Button
                                     Style="{StaticResource GhDialogButton}"
                                     Content="{local:T ui.paragraph.remove}"
-                                    Margin="4,0,0,0"
-                                    HorizontalAlignment="Left"
+                                    Margin="0,0,4,4"
                                     Command="{Binding RemoveCommand}"
                                 />
-                            </DockPanel>
+                            </WrapPanel>
                         </StackPanel>
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                             <TextBlock

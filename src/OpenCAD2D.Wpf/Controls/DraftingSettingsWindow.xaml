@@ -6,6 +6,7 @@
     Title="{local:T ui.drafting-settings.title.drafting-settings}"
     Width="680"
     Height="540"
+    SizeToContent="Height"
     WindowStyle="None"
     ResizeMode="NoResize"
     ShowInTaskbar="False"
@@ -148,6 +149,7 @@
 
     <Border
         x:Name="Root"
+        MinHeight="540"
         Background="{StaticResource GhPanel}"
         BorderBrush="{StaticResource GhBorder}"
         BorderThickness="1"
@@ -234,7 +236,7 @@
 
             <!-- The tabs, in AutoCAD's order. -->
             <Border DockPanel.Dock="Top" Padding="16,10,16,0">
-                <StackPanel Orientation="Horizontal">
+                <WrapPanel>
                     <RadioButton
                         Style="{StaticResource GhChip}"
                         Content="{local:T ui.drafting-settings.snap-and-grid}"
@@ -270,7 +272,7 @@
                         Content="{local:T ui.drafting-settings.selection-cycling}"
                         IsChecked="{Binding IsSelectionCyclingTab, Mode=TwoWay}"
                     />
-                </StackPanel>
+                </WrapPanel>
             </Border>
 
             <Grid Margin="16,14">
@@ -302,7 +304,7 @@
                                     <TextBlock
                                         Style="{StaticResource Words}"
                                         Text="{local:T ui.drafting-settings.snap-x-spacing}"
-                                        Width="104"
+                                        MinWidth="104"
                                         Margin="0,0,8,0"
                                     />
                                     <Border>
@@ -331,7 +333,7 @@
                                     <TextBlock
                                         Style="{StaticResource Words}"
                                         Text="{local:T ui.drafting-settings.snap-y-spacing}"
-                                        Width="104"
+                                        MinWidth="104"
                                         Margin="0,0,8,0"
                                     />
                                     <Border>
@@ -377,7 +379,7 @@
                                 <TextBlock
                                     Style="{StaticResource Words}"
                                     Text="{local:T ui.drafting-settings.polar-distance}"
-                                    Width="104"
+                                    MinWidth="104"
                                     Margin="0,0,8,0"
                                 />
                                 <Border>
@@ -499,7 +501,7 @@
                                     <TextBlock
                                         Style="{StaticResource Words}"
                                         Text="{local:T ui.drafting-settings.grid-x-spacing}"
-                                        Width="104"
+                                        MinWidth="104"
                                         Margin="0,0,8,0"
                                     />
                                     <Border>
@@ -528,7 +530,7 @@
                                     <TextBlock
                                         Style="{StaticResource Words}"
                                         Text="{local:T ui.drafting-settings.grid-y-spacing}"
-                                        Width="104"
+                                        MinWidth="104"
                                         Margin="0,0,8,0"
                                     />
                                     <Border>
@@ -557,7 +559,7 @@
                                     <TextBlock
                                         Style="{StaticResource Words}"
                                         Text="{local:T ui.drafting-settings.major-line-every}"
-                                        Width="104"
+                                        MinWidth="104"
                                         Margin="0,0,8,0"
                                     />
                                     <Border>
@@ -728,7 +730,7 @@
                                         <Button
                                             Style="{StaticResource GhDialogButton}"
                                             Content="{local:T ui.drafting-settings.new}"
-                                            Width="74"
+                                            MinWidth="74"
                                             Margin="0,0,0,8"
                                             Command="{Binding NewAngleCommand}"
                                             IsEnabled="{Binding CanAddAngle}"
@@ -736,7 +738,7 @@
                                         <Button
                                             Style="{StaticResource GhDialogButton}"
                                             Content="{local:T ui.drafting-settings.delete}"
-                                            Width="74"
+                                            MinWidth="74"
                                             Command="{Binding DeleteAngleCommand}"
                                             IsEnabled="{Binding CanDeleteAngle}"
                                         />
@@ -822,14 +824,14 @@
                                 <Button
                                     Style="{StaticResource GhDialogButton}"
                                     Content="{local:T ui.drafting-settings.select-all}"
-                                    Width="96"
+                                    MinWidth="96"
                                     Command="{Binding SelectAllCommand}"
                                     Margin="0,0,0,6"
                                 />
                                 <Button
                                     Style="{StaticResource GhDialogButton}"
                                     Content="{local:T ui.drafting-settings.clear-all}"
-                                    Width="96"
+                                    MinWidth="96"
                                     Command="{Binding ClearAllCommand}"
                                 />
                             </StackPanel>
@@ -1205,7 +1207,7 @@
                                     <TextBlock
                                         Style="{StaticResource Words}"
                                         Text="{local:T ui.drafting-settings.quadrant}"
-                                        Width="148"
+                                        MinWidth="148"
                                         Margin="0,0,8,0"
                                     />
                                     <ComboBox
@@ -1220,7 +1222,7 @@
                                     <TextBlock
                                         Style="{StaticResource Words}"
                                         Text="{local:T ui.drafting-settings.distance-in-pixels}"
-                                        Width="148"
+                                        MinWidth="148"
                                         Margin="0,0,8,0"
                                     />
                                     <Border>
@@ -1289,7 +1291,7 @@
                                 <TextBlock
                                     Style="{StaticResource Words}"
                                     Text="{local:T ui.drafting-settings.minimum-number-of-rows}"
-                                    Width="148"
+                                    MinWidth="148"
                                     Margin="0,0,8,0"
                                 />
                                 <Border>
@@ -1367,7 +1369,7 @@
                                         <TextBlock
                                             Style="{StaticResource Words}"
                                             Text="{local:T ui.drafting-settings.quadrant}"
-                                            Width="148"
+                                            MinWidth="148"
                                             Margin="0,0,8,0"
                                         />
                                         <ComboBox
@@ -1382,7 +1384,7 @@
                                         <TextBlock
                                             Style="{StaticResource Words}"
                                             Text="{local:T ui.drafting-settings.distance-in-pixels}"
-                                            Width="148"
+                                            MinWidth="148"
                                             Margin="0,0,8,0"
                                         />
                                         <Border>

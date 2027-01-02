@@ -39,6 +39,8 @@
                 <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="Margin" Value="0,0,6,0" />
                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                <!-- As wide as the cells under it: a longer word is read whole in the tooltip. -->
+                <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
             </Style>
 
             <!-- A swatch of a colour of its own. -->
@@ -355,7 +357,7 @@
                                     <TextBlock
                                         Text="{local:T ui.plot-style-editor.global-scale-factor}"
                                         Style="{StaticResource StyleLabel}"
-                                        Width="130"
+                                        MinWidth="130"
                                         VerticalAlignment="Center"
                                     />
                                     <TextBox
@@ -523,7 +525,7 @@
                         >
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="Auto" MinWidth="170" />
                                     <ColumnDefinition Width="280" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>

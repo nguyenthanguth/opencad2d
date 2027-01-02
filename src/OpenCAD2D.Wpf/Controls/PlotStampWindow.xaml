@@ -149,7 +149,7 @@
                             <DockPanel>
                                 <TextBlock
                                     Text="{local:T ui.plot-stamp.field-1}"
-                                    Width="50"
+                                    MinWidth="50"
                                     Foreground="{StaticResource GhTextMuted}"
                                     VerticalAlignment="Center"
                                 />
@@ -163,7 +163,7 @@
                             <DockPanel Margin="0,6,0,0">
                                 <TextBlock
                                     Text="{local:T ui.plot-stamp.field-2}"
-                                    Width="50"
+                                    MinWidth="50"
                                     Foreground="{StaticResource GhTextMuted}"
                                     VerticalAlignment="Center"
                                 />

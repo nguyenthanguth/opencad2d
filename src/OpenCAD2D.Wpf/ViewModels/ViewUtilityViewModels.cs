@@ -63,9 +63,9 @@ namespace OpenCAD2D.Wpf
             Configurations = new[] { ActiveConfiguration }.Concat(CadTiledViewports.StandardNames).ToList();
             _named = _tiles.Names.FirstOrDefault();
             _renameText = _named ?? string.Empty;
-            Views = new[] { CurrentView };
-            VisualStyles = new[] { Wireframe2D };
-            _visualStyle = Wireframe2D;
+            Views = new[] { CurrentViewText };
+            VisualStyles = new[] { Wireframe2DText };
+            _visualStyle = Wireframe2DText;
         }
 
         /// <summary>
@@ -77,7 +77,7 @@ namespace OpenCAD2D.Wpf
         public ViewportsViewModel(CadDocument document)
             : this((document ?? throw new ArgumentNullException(nameof(document))).TiledViewports)
         {
-            Views = new[] { CurrentView }
+            Views = new[] { CurrentViewText }
                 .Concat(
                     document
                         .Database.ViewTable.Where(v => !v.IsPaperspaceView)
@@ -87,7 +87,7 @@ namespace OpenCAD2D.Wpf
                 )
                 .ToList();
             VisualStyles = VisualStyleNames(document.Database.GetVisualStyleList());
-            _visualStyle = VisualStyles.Contains(Wireframe2D) ? Wireframe2D : VisualStyles[0];
+            _visualStyle = VisualStyles.Contains(Wireframe2D) ? Wireframe2DText : VisualStyles[0];
         }
 
         // What a layout's dialog gives back to the command; null in model space.
@@ -124,6 +124,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>The first entry of Change view to: the view the tile is split from.</summary>
         public const string CurrentView = "*Current*";
 
+        private static readonly string CurrentViewText = CadTexts.Get("ui.cad-tiles-view.current");
+
         /// <summary>The name AutoCAD's Visual Style list gives the style 2dWireframe, the one the presenter draws.</summary>
         public const string Wireframe2D = "2D Wireframe";
 
@@ -152,7 +154,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets the view the tile picked is given: *Current* or a name of <see cref="Views"/>.</summary>
         public string ChangeViewTo
         {
-            get => _tileViews.TryGetValue(_picked, out string view) ? view : CurrentView;
+            get => _tileViews.TryGetValue(_picked, out string view) ? view : CurrentViewText;
             set
             {
                 if (value == null || value == ChangeViewTo || !Views.Contains(value))
@@ -178,7 +180,7 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<string> PreviewLabels =>
             Enumerable
                 .Range(0, Preview.Count)
-                .Select(i => _tileViews.TryGetValue(i, out string view) ? view : CurrentView)
+                .Select(i => _tileViews.TryGetValue(i, out string view) ? view : CurrentViewText)
                 .ToList();
 
         /// <summary>
@@ -200,6 +202,8 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        private static readonly string Wireframe2DText = CadTexts.Get("ui.new-view.2d-wireframe");
+
         /// <summary>
         /// The entries of the Visual Style list for the names of a drawing's visual styles: 2dWireframe as 2D Wireframe, the
         /// styles AutoCAD keeps for its own use (Basic, Brighten, ColorChange, Dim, EdgeColorOff, Facepattern, Flat,
@@ -212,9 +216,9 @@ namespace OpenCAD2D.Wpf
         {
             List<string> shown = (names ?? Enumerable.Empty<string>())
                 .Where(n => !string.IsNullOrEmpty(n) && !InternalVisualStyles.Contains(n))
-                .Select(n => string.Equals(n, "2dWireframe", StringComparison.OrdinalIgnoreCase) ? Wireframe2D : n)
+                .Select(n => string.Equals(n, "2dWireframe", StringComparison.OrdinalIgnoreCase) ? Wireframe2DText : n)
                 .ToList();
-            return shown.Count > 0 ? shown : new List<string> { Wireframe2D };
+            return shown.Count > 0 ? shown : new List<string> { Wireframe2DText };
         }
 
         /// <summary>Gets or sets the name typed beside Rename on Named Viewports; picking a configuration puts its name in.</summary>

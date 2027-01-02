@@ -24,6 +24,15 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="MinWidth" Value="44" />
         </Style>
+        <!-- The theme of Windows writes a check box's words black: on the dark ribbon they take its own colour. -->
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource GhText}" />
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="{DynamicResource GhTextMuted}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
     </UserControl.Resources>
 
     <StackPanel Orientation="Horizontal">

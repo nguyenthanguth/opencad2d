@@ -351,6 +351,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the word the Plot style table list shows for no table: None.</summary>
         public const string NoStyleSheet = "None";
 
+        private static readonly string NoStyleSheetText = CadTexts.Get("ui.common.none");
+
         /// <summary>
         /// Gets the plot style tables to choose from, as AutoCAD's list: None, then the files of the document's plot style
         /// folder of the kind the drawing plots by (.ctb for colour-dependent plot styles, .stb for named ones), and the
@@ -364,7 +366,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public string StyleSheet
         {
-            get => _settings.StyleSheet.Length == 0 ? NoStyleSheet : _settings.StyleSheet;
+            get => _settings.StyleSheet.Length == 0 ? NoStyleSheetText : _settings.StyleSheet;
             set
             {
                 if (value != null && StyleSheets.Contains(value))
@@ -460,7 +462,7 @@ namespace OpenCAD2D.Wpf
             string drawingFolder = null
         )
         {
-            var list = new List<string> { NoStyleSheet };
+            var list = new List<string> { NoStyleSheetText };
             // A folder on a share that does not answer lists nothing rather than hold the dialog.
             if (CadShareProbe.Shared.Answers(plotStyleFolder))
             {
@@ -1458,7 +1460,7 @@ namespace OpenCAD2D.Wpf
         {
             var devices = new List<PlotDeviceRow>
             {
-                new PlotDeviceRow("None", string.Empty, false, false),
+                new PlotDeviceRow(NoStyleSheetText, string.Empty, false, false),
                 new PlotDeviceRow(
                     CadPlotSettings.PdfDevice,
                     CadTexts.Get("ui.plot-dialog.built-in-vector"),

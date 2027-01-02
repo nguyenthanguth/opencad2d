@@ -190,7 +190,7 @@
                             <DockPanel Margin="0,0,0,6">
                                 <TextBlock
                                     Text="X:"
-                                    Width="20"
+                                    MinWidth="20"
                                     Foreground="{StaticResource GhTextMuted}"
                                     VerticalAlignment="Center"
                                 />
@@ -203,7 +203,7 @@
                             <DockPanel Margin="0,0,0,6">
                                 <TextBlock
                                     Text="Y:"
-                                    Width="20"
+                                    MinWidth="20"
                                     Foreground="{StaticResource GhTextMuted}"
                                     VerticalAlignment="Center"
                                 />
@@ -216,7 +216,7 @@
                             <DockPanel>
                                 <TextBlock
                                     Text="Z:"
-                                    Width="20"
+                                    MinWidth="20"
                                     Foreground="{StaticResource GhTextMuted}"
                                     VerticalAlignment="Center"
                                 />

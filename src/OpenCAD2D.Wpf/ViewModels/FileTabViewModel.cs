@@ -6,6 +6,8 @@ namespace OpenCAD2D.Wpf
     /// <summary>A tab of the file tabs strip: Start, or an open drawing with its name, its mark of changes and its cross.</summary>
     public sealed class FileTabViewModel : ObservableObject
     {
+        private static readonly string StartText = CadTexts.Get("ui.main.start-tab");
+
         private string _name;
         private bool _isModified;
         private bool _isCurrent;
@@ -14,7 +16,7 @@ namespace OpenCAD2D.Wpf
         internal FileTabViewModel(object file)
         {
             File = file;
-            _name = file == null ? "Start" : string.Empty;
+            _name = file == null ? StartText : string.Empty;
         }
 
         /// <summary>What the window keeps of the drawing; null for Start.</summary>

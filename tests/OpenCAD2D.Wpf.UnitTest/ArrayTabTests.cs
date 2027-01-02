@@ -13,7 +13,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     public sealed class ArrayTabTests
     {
         /// <summary>A drawing of R2013 with a rectangular associative array of a circle: 3 columns 20 apart, 4 rows 30 apart.</summary>
-        private static MainViewModel WithArray(out string insert, out string loose)
+        internal static MainViewModel WithArray(out string insert, out string loose)
         {
             var database = new DxfDatabase("AC1027");
             var circle = new DxfCircle(new GeoPoint3(10, 10, 0), new GeoVector3(0, 0, 1), 5);

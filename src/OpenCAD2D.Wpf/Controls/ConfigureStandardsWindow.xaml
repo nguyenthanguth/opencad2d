@@ -170,7 +170,7 @@
                                         <StackPanel Orientation="Horizontal" Margin="8,5">
                                             <TextBlock
                                                 Text="{local:Shown Number}"
-                                                Width="20"
+                                                MinWidth="20"
                                                 FontFamily="{StaticResource GhMonoFont}"
                                                 FontSize="11"
                                             />

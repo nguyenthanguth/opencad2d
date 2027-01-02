@@ -255,13 +255,7 @@
                                     HorizontalAlignment="Center"
                                     Icon="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}"
                                 />
-                                <TextBlock
-                                    Text="{local:Shown}"
-                                    HorizontalAlignment="Center"
-                                    MaxWidth="66"
-                                    TextWrapping="Wrap"
-                                    TextAlignment="Center"
-                                />
+                                <local:RibbonButtonLabel Text="{local:Shown}" HorizontalAlignment="Center" />
                             </StackPanel>
                         </DataTemplate>
                     </Setter.Value>
@@ -441,13 +435,7 @@
                                     HorizontalAlignment="Center"
                                     Icon="{Binding Tag, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
                                 />
-                                <TextBlock
-                                    Text="{local:Shown}"
-                                    HorizontalAlignment="Center"
-                                    MaxWidth="66"
-                                    TextWrapping="Wrap"
-                                    TextAlignment="Center"
-                                />
+                                <local:RibbonButtonLabel Text="{local:Shown}" HorizontalAlignment="Center" />
                             </StackPanel>
                         </DataTemplate>
                     </Setter.Value>
@@ -550,7 +538,7 @@
             <Style x:Key="CollapsedPanelButton" TargetType="ToggleButton" BasedOn="{StaticResource GhStatusToggle}">
                 <Setter Property="Foreground" Value="{StaticResource GhText}" />
                 <Setter Property="Padding" Value="0,3" />
-                <Setter Property="Width" Value="60" />
+                <Setter Property="MinWidth" Value="60" />
                 <Setter Property="VerticalAlignment" Value="Stretch" />
                 <Setter Property="Focusable" Value="False" />
                 <Setter Property="ContentTemplate">
@@ -577,15 +565,13 @@
                                         Icon="{Binding RibbonIcon, RelativeSource={RelativeSource AncestorType=local:RibbonPanel}}"
                                     />
                                 </Grid>
-                                <!-- A title of two words wider than the button, as Block Definition, on two lines. The label is 10 and the button 60 wide, so that a word as long as Dimensions is never broken in two. -->
-                                <TextBlock
+                                <!-- A title of two words wider than the button, as Block Definition, on two lines. The label is 10 and the button 60 wide, so that a word as long as Dimensions is never broken in two; a longer one, in another language, widens it. -->
+                                <local:RibbonButtonLabel
                                     Text="{local:Shown}"
+                                    Usual="60"
                                     Margin="0,2,0,0"
                                     HorizontalAlignment="Center"
-                                    MaxWidth="60"
-                                    FontSize="10"
-                                    TextWrapping="Wrap"
-                                    TextAlignment="Center"
+                                    TextElement.FontSize="10"
                                 />
                                 <TextBlock
                                     Text="▾"
@@ -839,22 +825,14 @@
             <!-- The content of a big split's arrow, its Content the label: the label, then ▾ on a line of its own. -->
             <DataTemplate x:Key="BigSplitLabel">
                 <StackPanel>
-                    <TextBlock
-                        Text="{local:Shown}"
-                        HorizontalAlignment="Center"
-                        MaxWidth="66"
-                        TextWrapping="Wrap"
-                        TextAlignment="Center"
-                    />
+                    <local:RibbonButtonLabel Text="{local:Shown}" HorizontalAlignment="Center" />
                     <TextBlock Text="▾" Foreground="{StaticResource GhTextMuted}" HorizontalAlignment="Center" />
                 </StackPanel>
             </DataTemplate>
 
             <!-- The content of a big split's arrow where the ▾ follows the label on its line, its Content the label. -->
             <DataTemplate x:Key="BigSplitLabelInline">
-                <TextBlock HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="66">
-                    <Run Text="{local:Shown}" /><Run Text=" ▾" Foreground="{StaticResource GhTextMuted}" />
-                </TextBlock>
+                <local:RibbonButtonLabel Text="{local:Shown}" Drops="True" HorizontalAlignment="Center" />
             </DataTemplate>
 
             <!-- A line of the gallery under its tiles: the name, the command it starts on the right. -->
@@ -2296,34 +2274,85 @@
                 </local:RibbonStrip>
             </DataTemplate>
 
+            <!--
+            A contextual tab has no panels that shrink (RibbonStrip): where it is wider than the window it scrolls across, by its
+            bar or the wheel, so that every button can be reached. Where it fits, no bar is shown and it is laid as before. The
+            bar stands in the space under the tab: the ribbon keeps its height and the drawing its place.
+            -->
+            <Style x:Key="ContextualRibbonScroll" TargetType="ScrollViewer">
+                <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
+                <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ScrollViewer">
+                            <Grid>
+                                <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" />
+                                <ScrollBar
+                                    x:Name="PART_HorizontalScrollBar"
+                                    Orientation="Horizontal"
+                                    VerticalAlignment="Bottom"
+                                    Margin="0,0,0,-7"
+                                    Maximum="{TemplateBinding ScrollableWidth}"
+                                    ViewportSize="{TemplateBinding ViewportWidth}"
+                                    Value="{TemplateBinding HorizontalOffset}"
+                                    Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}"
+                                />
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="ComputedHorizontalScrollBarVisibility" Value="Visible">
+                                    <Setter
+                                        TargetName="PART_ScrollContentPresenter"
+                                        Property="Margin"
+                                        Value="0,0,0,5"
+                                    />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <!-- The contextual Table Cell tab while cells of a table are selected: its own control (TableCellRibbon). -->
             <DataTemplate DataType="{x:Type local:TableCellViewModel}">
-                <local:TableCellRibbon />
+                <ScrollViewer Style="{StaticResource ContextualRibbonScroll}">
+                    <local:TableCellRibbon MouseWheel="OnContextualRibbonWheel" />
+                </ScrollViewer>
             </DataTemplate>
 
             <!-- The contextual Array tab while one associative array is selected: its own control (ArrayRibbon). -->
             <DataTemplate DataType="{x:Type local:ArrayTabViewModel}">
-                <local:ArrayRibbon />
+                <ScrollViewer Style="{StaticResource ContextualRibbonScroll}">
+                    <local:ArrayRibbon MouseWheel="OnContextualRibbonWheel" />
+                </ScrollViewer>
             </DataTemplate>
 
             <!-- The contextual Hatch Creation tab while HATCH runs and Hatch Editor tab while hatches are selected: one control (HatchRibbon). -->
             <DataTemplate DataType="{x:Type local:HatchTabViewModel}">
-                <local:HatchRibbon />
+                <ScrollViewer Style="{StaticResource ContextualRibbonScroll}">
+                    <local:HatchRibbon MouseWheel="OnContextualRibbonWheel" />
+                </ScrollViewer>
             </DataTemplate>
 
             <!-- The contextual Image tab while images are selected: its own control (ImageRibbon). -->
             <DataTemplate DataType="{x:Type local:ImageTabViewModel}">
-                <local:ImageRibbon />
+                <ScrollViewer Style="{StaticResource ContextualRibbonScroll}">
+                    <local:ImageRibbon MouseWheel="OnContextualRibbonWheel" />
+                </ScrollViewer>
             </DataTemplate>
 
             <!-- The contextual PDF Underlay tab while PDF underlays are selected: its own control (PdfRibbon). -->
             <DataTemplate DataType="{x:Type local:PdfTabViewModel}">
-                <local:PdfRibbon />
+                <ScrollViewer Style="{StaticResource ContextualRibbonScroll}">
+                    <local:PdfRibbon MouseWheel="OnContextualRibbonWheel" />
+                </ScrollViewer>
             </DataTemplate>
 
             <!-- The contextual Block Editor tab while a block is open in the Block Editor (BEDIT): its own control (BlockEditorRibbon). -->
             <DataTemplate DataType="{x:Type local:BlockEditorRibbonViewModel}">
-                <local:BlockEditorRibbon />
+                <ScrollViewer Style="{StaticResource ContextualRibbonScroll}">
+                    <local:BlockEditorRibbon MouseWheel="OnContextualRibbonWheel" />
+                </ScrollViewer>
             </DataTemplate>
 
             <!--
@@ -4943,26 +4972,6 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 </Trigger>
                             </Style.Triggers>
                         </Style>
-                        <!--
-                        The label of the Viewport Configuration split: wide enough for Configuration (69 pixels), which the 66 of a big split's label
-                        broke inside the word; two lines, the word whole.
-                        -->
-                        <DataTemplate x:Key="ViewportConfigurationLabel">
-                            <StackPanel>
-                                <TextBlock
-                                    Text="{local:Shown}"
-                                    HorizontalAlignment="Center"
-                                    MaxWidth="80"
-                                    TextWrapping="Wrap"
-                                    TextAlignment="Center"
-                                />
-                                <TextBlock
-                                    Text="▾"
-                                    Foreground="{StaticResource GhTextMuted}"
-                                    HorizontalAlignment="Center"
-                                />
-                            </StackPanel>
-                        </DataTemplate>
                     </local:RibbonStrip.Resources>
                     <local:RibbonPanel
                         Title="{local:En ui.workspace.title.viewport-tools}"
@@ -5030,7 +5039,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     <Button
                                         Style="{StaticResource BigSplitArrow}"
                                         Content="{Binding Children[0].Content, RelativeSource={RelativeSource AncestorType=StackPanel}}"
-                                        ContentTemplate="{StaticResource ViewportConfigurationLabel}"
+                                        ContentTemplate="{StaticResource BigSplitLabel}"
                                         IsEnabled="{Binding CanUseModelViewports}"
                                         Click="OnRibbonMenu"
                                         ToolTip="{local:T ui.workspace.tip.viewport-configuration-single-two-three-or}"
@@ -5270,7 +5279,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                             />
                             <!-- A column of small toggles as wide as the two large ones it replaced, so that File Tabs costs the
                                  tab no width: View takes its first step at 1234, as before. -->
-                            <WrapPanel Style="{StaticResource SmallColumn}" Width="94">
+                            <StackPanel MinWidth="94" Height="72" VerticalAlignment="Top">
                                 <ToggleButton
                                     Style="{StaticResource SmallToggle}"
                                     Tag="{StaticResource GhIconViewports.Color}"
@@ -5292,7 +5301,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     IsChecked="{Binding Model.IsFileListShown, Mode=TwoWay}"
                                     ToolTip="{local:T ui.workspace.tip.drawings-the-list-of-open-drawings}"
                                 />
-                            </WrapPanel>
+                            </StackPanel>
                         </StackPanel>
                     </local:RibbonPanel>
                     <local:RibbonPanel

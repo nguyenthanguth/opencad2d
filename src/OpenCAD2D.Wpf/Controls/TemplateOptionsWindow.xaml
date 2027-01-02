@@ -113,7 +113,7 @@
                     <TextBlock
                         Text="{local:T ui.template-options.measurement}"
                         FontWeight="SemiBold"
-                        Width="110"
+                        MinWidth="110"
                         VerticalAlignment="Center"
                     />
                     <ComboBox

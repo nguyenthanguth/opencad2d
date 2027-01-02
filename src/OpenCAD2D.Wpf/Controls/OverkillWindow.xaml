@@ -102,7 +102,7 @@
 
             <StackPanel Margin="16,12">
                 <DockPanel>
-                    <TextBlock Text="{local:T ui.overkill.tolerance}" VerticalAlignment="Center" Width="80" />
+                    <TextBlock Text="{local:T ui.overkill.tolerance}" VerticalAlignment="Center" MinWidth="80" />
                     <TextBox
                         Style="{StaticResource StyleBox}"
                         Width="140"

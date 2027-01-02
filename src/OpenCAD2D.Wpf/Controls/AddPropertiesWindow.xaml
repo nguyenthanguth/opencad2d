@@ -32,8 +32,8 @@
         <Border.Resources>
             <DataTemplate x:Key="BlockTableProperty">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{Binding Name}" Width="120" />
-                    <TextBlock Text="{local:Shown Type}" Width="100" />
+                    <TextBlock Text="{Binding Name}" MinWidth="120" />
+                    <TextBlock Text="{local:Shown Type}" MinWidth="100" />
                     <TextBlock Text="{Binding Value}" />
                 </StackPanel>
             </DataTemplate>
@@ -130,8 +130,8 @@
                     Padding="10,3"
                 >
                     <StackPanel Orientation="Horizontal" TextElement.FontWeight="SemiBold">
-                        <TextBlock Text="{local:T ui.add-properties.name}" Width="120" />
-                        <TextBlock Text="{local:T ui.add-properties.type}" Width="100" />
+                        <TextBlock Text="{local:T ui.add-properties.name}" MinWidth="120" />
+                        <TextBlock Text="{local:T ui.add-properties.type}" MinWidth="100" />
                         <TextBlock x:Name="ThirdHeading" Text="{local:T ui.add-properties.parameter-name}" />
                     </StackPanel>
                 </Border>
@@ -149,8 +149,8 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding Name}" Width="120" />
-                                <TextBlock Text="{local:Shown Type}" Width="100" />
+                                <TextBlock Text="{Binding Name}" MinWidth="120" />
+                                <TextBlock Text="{local:Shown Type}" MinWidth="100" />
                                 <TextBlock Text="{Binding Parameter}" />
                             </StackPanel>
                         </DataTemplate>

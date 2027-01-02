@@ -107,6 +107,9 @@ namespace OpenCAD2D.Wpf
     public sealed class PageSetupManagerViewModel : ObservableObject
     {
         private static readonly string None = CadTexts.Get("ui.common.no-page-setup");
+        private static readonly string NoDevice = CadTexts.Get("ui.common.none");
+        private static readonly string DefaultDeviceText = CadTexts.Get("ui.page-setup-manager.default-output-device");
+        private static readonly string PreviousPlotText = CadTexts.Get("ui.page-setup-manager.previous-plot");
         private const string DefaultDevice = "<Default output device>";
         private const string PreviousPlotChoice = "<Previous plot>";
         private const string DisplayVariable = "showpagesetupfornewlayouts";
@@ -464,7 +467,9 @@ namespace OpenCAD2D.Wpf
                 names.Select(name => new ImportPageSetupRow(
                     name,
                     true,
-                    CadPlotSettings.PageSetupIsModel(source, name) ? "Model" : "Layout",
+                    CadPlotSettings.PageSetupIsModel(source, name)
+                        ? CadTexts.Get("ui.publish.model")
+                        : CadTexts.Get("ui.sheet-set-manager.layout"),
                     InfoOf(CadPlotSettings.ReadPageSetup(source, name, Space.IsModel))
                 ))
             );
@@ -518,7 +523,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private IReadOnlyList<string> StartWithChoices()
         {
-            var choices = new List<string> { None, DefaultDevice, PreviousPlotChoice, _items[0].Name };
+            var choices = new List<string> { None, DefaultDeviceText, PreviousPlotText, _items[0].Name };
             choices.AddRange(CadPlotSettings.PageSetupNames(Document, Space));
             return choices;
         }
@@ -618,7 +623,7 @@ namespace OpenCAD2D.Wpf
             string plotter =
                 settings.IsRaster ? settings.DeviceName
                 : settings.SavedPlotter.Length > 0 ? settings.SavedPlotter
-                : "None";
+                : NoDevice;
             string scale = settings.FitToPaper
                 ? CadTexts.Get("ui.page-setup-manager.fit-to-paper")
                 : settings.PaperUnits.ToString("0.####", CultureInfo.InvariantCulture)
@@ -649,7 +654,7 @@ namespace OpenCAD2D.Wpf
             string device =
                 settings.IsRaster || settings.IsPrinter ? settings.DeviceName
                 : settings.SavedPlotter.Length > 0 ? settings.SavedPlotter
-                : "None";
+                : NoDevice;
             bool landscape = settings.Landscape;
             double longer = Math.Max(settings.Paper.Width, settings.Paper.Height);
             double shorter = Math.Min(settings.Paper.Width, settings.Paper.Height);
@@ -668,7 +673,7 @@ namespace OpenCAD2D.Wpf
                 ? CadTexts.Format("ui.page-setup-manager.size-landscape", size)
                 : CadTexts.Format("ui.page-setup-manager.size-portrait", size);
 
-            if (device == "None")
+            if (device == NoDevice)
             {
                 return new PageSetupInfo(
                     device,

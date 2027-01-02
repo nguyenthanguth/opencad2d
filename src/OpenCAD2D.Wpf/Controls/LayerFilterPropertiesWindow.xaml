@@ -33,6 +33,7 @@
                 <Setter Property="Margin" Value="8,5" />
                 <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
             </Style>
             <Style x:Key="RuleBox" TargetType="TextBox" BasedOn="{StaticResource StyleBox}">
                 <Setter Property="Margin" Value="3,2" />
@@ -44,6 +45,7 @@
     </Window.Resources>
 
     <Border
+        Grid.IsSharedSizeScope="True"
         x:Name="Root"
         Background="{StaticResource GhPanel}"
         BorderBrush="{StaticResource GhBorder}"
@@ -181,18 +183,18 @@
                                     <Grid Background="{StaticResource GhHeader}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="140" />
-                                            <ColumnDefinition Width="70" />
-                                            <ColumnDefinition Width="80" />
-                                            <ColumnDefinition Width="80" />
+                                            <ColumnDefinition Width="Auto" MinWidth="70" SharedSizeGroup="Rule1" />
+                                            <ColumnDefinition Width="Auto" MinWidth="80" SharedSizeGroup="Rule2" />
+                                            <ColumnDefinition Width="Auto" MinWidth="80" SharedSizeGroup="Rule3" />
                                             <ColumnDefinition Width="96" />
                                             <ColumnDefinition Width="116" />
                                             <ColumnDefinition Width="96" />
                                             <ColumnDefinition Width="104" />
                                             <ColumnDefinition Width="104" />
-                                            <ColumnDefinition Width="80" />
-                                            <ColumnDefinition Width="112" />
-                                            <ColumnDefinition Width="156" />
-                                            <ColumnDefinition Width="104" />
+                                            <ColumnDefinition Width="Auto" MinWidth="80" SharedSizeGroup="Rule9" />
+                                            <ColumnDefinition Width="Auto" MinWidth="112" SharedSizeGroup="Rule10" />
+                                            <ColumnDefinition Width="Auto" MinWidth="156" SharedSizeGroup="Rule11" />
+                                            <ColumnDefinition Width="Auto" MinWidth="104" SharedSizeGroup="Rule12" />
                                             <ColumnDefinition Width="36" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock
@@ -266,18 +268,46 @@
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="140" />
-                                                        <ColumnDefinition Width="70" />
-                                                        <ColumnDefinition Width="80" />
-                                                        <ColumnDefinition Width="80" />
+                                                        <ColumnDefinition
+                                                            Width="Auto"
+                                                            MinWidth="70"
+                                                            SharedSizeGroup="Rule1"
+                                                        />
+                                                        <ColumnDefinition
+                                                            Width="Auto"
+                                                            MinWidth="80"
+                                                            SharedSizeGroup="Rule2"
+                                                        />
+                                                        <ColumnDefinition
+                                                            Width="Auto"
+                                                            MinWidth="80"
+                                                            SharedSizeGroup="Rule3"
+                                                        />
                                                         <ColumnDefinition Width="96" />
                                                         <ColumnDefinition Width="116" />
                                                         <ColumnDefinition Width="96" />
                                                         <ColumnDefinition Width="104" />
                                                         <ColumnDefinition Width="104" />
-                                                        <ColumnDefinition Width="80" />
-                                                        <ColumnDefinition Width="112" />
-                                                        <ColumnDefinition Width="156" />
-                                                        <ColumnDefinition Width="104" />
+                                                        <ColumnDefinition
+                                                            Width="Auto"
+                                                            MinWidth="80"
+                                                            SharedSizeGroup="Rule9"
+                                                        />
+                                                        <ColumnDefinition
+                                                            Width="Auto"
+                                                            MinWidth="112"
+                                                            SharedSizeGroup="Rule10"
+                                                        />
+                                                        <ColumnDefinition
+                                                            Width="Auto"
+                                                            MinWidth="156"
+                                                            SharedSizeGroup="Rule11"
+                                                        />
+                                                        <ColumnDefinition
+                                                            Width="Auto"
+                                                            MinWidth="104"
+                                                            SharedSizeGroup="Rule12"
+                                                        />
                                                         <ColumnDefinition Width="36" />
                                                     </Grid.ColumnDefinitions>
                                                     <TextBox

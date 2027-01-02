@@ -22,6 +22,17 @@ window 0.68 s for 0.70 s. The program folder is 76 MB larger.
 **CHANGED.** Some public constants of OpenCAD2D.Core and the app that hold a sentence (titles and messages) are `static readonly` now: code
 that uses them in an attribute, a `case` or a `const` of its own has to be changed, and all other code compiled again.
 
+**FIXED.** A contextual ribbon tab (Hatch, Table Cell, Image, PDF Underlay, Array, Block Editor) wider than the window
+scrolls across, by the bar under it or the mouse wheel, so that every button can be reached.
+
+**FIXED.** The words of the check boxes on the Hatch, Image, PDF Underlay and Array tabs are light on the dark ribbon; they
+were black.
+
+**FIXED.** In Purge, the names of what can be purged are light on the dark list; they were black.
+
+**FIXED.** The Remove button of the tab stops in Paragraph can be seen: it went past the edge of its group, and now stands on
+a second line.
+
 **FIXED.** TRIM by a fence no longer stops at "Value cannot be null." where the fence cuts a piece it has just made.
 
 **FIXED.** HATCH and BOUNDARY no longer run out of memory when a point is picked beside a MINSERT whose many cells overlap one

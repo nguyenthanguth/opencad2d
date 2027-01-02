@@ -164,7 +164,8 @@
                 CornerRadius="0,0,6,6"
             >
                 <DockPanel>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <!-- Buttons wider than the window, in a long language, go to a second line. -->
+                    <WrapPanel DockPanel.Dock="Right" HorizontalAlignment="Right">
                         <Button
                             Style="{StaticResource GhAccentButton}"
                             Padding="14,5"
@@ -252,7 +253,7 @@
                             Command="{Binding HelpCommand}"
                             Visibility="{Binding ShowsHelp, Converter={StaticResource Show}}"
                         />
-                    </StackPanel>
+                    </WrapPanel>
                     <TextBlock
                         VerticalAlignment="Center"
                         Foreground="{StaticResource GhTextMuted}"
@@ -344,6 +345,7 @@
                             <TextBlock
                                 Style="{StaticResource Key}"
                                 Text="{local:T ui.check-for-updates.installed-version}"
+                                TextWrapping="Wrap"
                             />
                             <TextBlock Grid.Column="1" Text="{local:Shown InstalledVersion}" />
                             <TextBlock

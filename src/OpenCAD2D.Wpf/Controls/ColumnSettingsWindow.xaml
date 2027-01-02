@@ -197,6 +197,7 @@
                             <TextBlock
                                 Grid.Row="1"
                                 Style="{StaticResource StyleLabel}"
+                                TextWrapping="Wrap"
                                 Text="{local:T ui.column-settings.gutter}"
                                 VerticalAlignment="Center"
                                 IsEnabled="{Binding IsColumnEnabled}"

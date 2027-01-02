@@ -67,7 +67,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     );
         }
 
-        private const string Drawing =
+        internal const string Drawing =
             "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$HANDLING\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nBLOCKS\n"
             + "0\nBLOCK\n8\n0\n2\nDOOR\n70\n2\n10\n0\n20\n0\n3\nDOOR\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n9\n21\n0\n"
             + "0\nATTDEF\n8\n0\n10\n0\n20\n3\n40\n2.5\n1\nD1\n3\nDoor tag\n2\nTAG\n70\n0\n0\nENDBLK\n8\n0\n"
@@ -78,7 +78,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
         // The dialogs of --screenshot that are of this bundle. The states of Check for Updates that download are not among
         // them: under a test they are not reached.
-        private static readonly string[] Dialogs =
+        internal static readonly string[] Dialogs =
         {
             "block",
             "insert",
@@ -173,7 +173,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         // The windows a command opens over what it asks, and those reached from another window.
-        private static IEnumerable<(string Name, Func<Window> Make)> Asked(MainViewModel model)
+        internal static IEnumerable<(string Name, Func<Window> Make)> Asked(MainViewModel model)
         {
             string folder = Path.GetTempPath();
             CadDocument checkedDrawing = Standards(folder);
@@ -413,7 +413,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 : " " + string.Concat(Enumerable.Repeat("ww ", Math.Max(1, words.Length / 6))).TrimEnd();
 
         // The window of a dialog as --screenshot makes it, null where the sample drawing gives it none.
-        private static (Window Window, FrameworkElement Root) Make(MainViewModel model, string name)
+        internal static (Window Window, FrameworkElement Root) Make(MainViewModel model, string name)
         {
             foreach (string maker in new[] { "BlockDialog", "ManagerDialog", "StyleDialog", "LinetypeOrHatchDialog" })
             {
@@ -466,7 +466,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         // The windows --screenshot has no name for.
-        private static IEnumerable<(string Name, Func<Window> Make)> Others(MainViewModel model)
+        internal static IEnumerable<(string Name, Func<Window> Make)> Others(MainViewModel model)
         {
             yield return ("appload", () => new AppLoadWindow(new AppLoadViewModel(model)));
             yield return ("dataextraction", () =>
@@ -720,93 +720,6 @@ namespace OpenCAD2D.Wpf.UnitTest
             return Math.Max(window.MinHeight, root.DesiredSize.Height);
         }
 
-        // The texts of which a part is outside what their panels show: those a ScrollViewer can bring into view, and those
-        // that end in an ellipsis on purpose, aside.
-        private static IEnumerable<string> Cut(FrameworkElement root)
-        {
-            var left = new Queue<DependencyObject>();
-            left.Enqueue(root);
-
-            while (left.Count > 0)
-            {
-                DependencyObject element = left.Dequeue();
-
-                for (int i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
-                {
-                    left.Enqueue(VisualTreeHelper.GetChild(element, i));
-                }
-
-                if (
-                    !(element is System.Windows.Controls.TextBlock text)
-                    || !text.IsVisible && !Shows(text, root)
-                    || text.TextTrimming != TextTrimming.None
-                    || string.IsNullOrWhiteSpace(text.Text) && text.Inlines.Count < 2
-                )
-                {
-                    continue;
-                }
-
-                Rect whole = text.TransformToAncestor(root).TransformBounds(new Rect(text.RenderSize));
-                Rect seen = Rect.Intersect(whole, new Rect(root.RenderSize));
-
-                for (DependencyObject at = text; at != root; at = VisualTreeHelper.GetParent(at))
-                {
-                    if (at is System.Windows.Controls.ScrollContentPresenter scrolled)
-                    {
-                        // Up and down, what is outside is scrolled to; across only where the bar across is shown.
-                        Rect shown = scrolled.TransformToAncestor(root).TransformBounds(new Rect(scrolled.RenderSize));
-                        var viewer = scrolled.TemplatedParent as System.Windows.Controls.ScrollViewer;
-
-                        if (viewer?.ComputedHorizontalScrollBarVisibility == Visibility.Visible)
-                        {
-                            seen = whole;
-                        }
-                        else if (!seen.IsEmpty)
-                        {
-                            seen.Intersect(new Rect(shown.X, seen.Y, shown.Width, seen.Height));
-                        }
-
-                        if (!seen.IsEmpty)
-                        {
-                            seen = new Rect(seen.X, whole.Y, seen.Width, whole.Height);
-                        }
-
-                        break;
-                    }
-
-                    var framework = (FrameworkElement)at;
-                    Geometry clip = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(framework);
-
-                    if (clip != null && !seen.IsEmpty)
-                    {
-                        seen.Intersect(framework.TransformToAncestor(root).TransformBounds(clip.Bounds));
-                    }
-                }
-
-                if (
-                    whole.Width > 1
-                    && (seen.IsEmpty || seen.Width < whole.Width - 1.5 || seen.Height < whole.Height - 1.5)
-                )
-                {
-                    yield return text.Text;
-                }
-            }
-        }
-
-        // Off the screen nothing is "visible": no element up to the root is collapsed or hidden.
-        private static bool Shows(DependencyObject element, DependencyObject root)
-        {
-            for (DependencyObject at = element; at != null && at != root; at = VisualTreeHelper.GetParent(at))
-            {
-                if (at is UIElement ui && ui.Visibility != Visibility.Visible)
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
         // The windows in which the coder of the bundle, or its review, saw a longer text cut.
         private static readonly string[] Longest =
         {
@@ -848,7 +761,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         root.Arrange(new Rect(0, 0, width, height));
                         root.UpdateLayout();
                         root.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                        found.AddRange(Cut(root).Select(c => name + " | " + c));
+                        found.AddRange(LanguageFit.Cut(root).Select(c => name + " | " + c));
                     },
                     new List<string>()
                 );

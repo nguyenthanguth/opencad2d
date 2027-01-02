@@ -74,7 +74,7 @@ namespace OpenCAD2D.Wpf
         {
             _request = request ?? throw new ArgumentNullException(nameof(request));
             _description = request.Description ?? string.Empty;
-            _measurement = request.IsMetric ? Metric : English;
+            _measurement = request.IsMetric ? MetricText : EnglishText;
         }
 
         /// <summary>Gets the template file about to be written.</summary>
@@ -87,14 +87,18 @@ namespace OpenCAD2D.Wpf
             set => Set(ref _description, value ?? string.Empty);
         }
 
+        private static readonly string EnglishText = CadTexts.Get("ui.template-options.english");
+
+        private static readonly string MetricText = CadTexts.Get("ui.template-options.metric");
+
         /// <summary>Gets the measurements listed: English and Metric.</summary>
-        public IReadOnlyList<string> Measurements { get; } = new[] { English, Metric };
+        public IReadOnlyList<string> Measurements { get; } = new[] { EnglishText, MetricText };
 
         /// <summary>Gets or sets the measurement chosen: <see cref="English"/> or <see cref="Metric"/>.</summary>
         public string Measurement
         {
             get => _measurement;
-            set => Set(ref _measurement, value == Metric ? Metric : English);
+            set => Set(ref _measurement, value == Metric ? MetricText : EnglishText);
         }
 
         /// <summary>Gives the request the description and the measurement, as OK does.</summary>

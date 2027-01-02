@@ -188,7 +188,7 @@
                                 >
                                     <TextBlock
                                         Text="X:"
-                                        Width="20"
+                                        MinWidth="20"
                                         Foreground="{StaticResource GhTextMuted}"
                                         VerticalAlignment="Center"
                                     />
@@ -216,7 +216,7 @@
                                 >
                                     <TextBlock
                                         Text="Y:"
-                                        Width="20"
+                                        MinWidth="20"
                                         Foreground="{StaticResource GhTextMuted}"
                                         VerticalAlignment="Center"
                                     />
@@ -242,7 +242,7 @@
                                 >
                                     <TextBlock
                                         Text="Z:"
-                                        Width="20"
+                                        MinWidth="20"
                                         Foreground="{StaticResource GhTextMuted}"
                                         VerticalAlignment="Center"
                                     />

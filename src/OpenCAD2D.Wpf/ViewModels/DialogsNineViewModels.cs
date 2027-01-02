@@ -332,7 +332,7 @@ namespace OpenCAD2D.Wpf
             StyleTables = PlotDialogViewModel.StyleSheetsOf(plotStyleFolder, plotsByName, current);
             _styleTable =
                 current.Length == 0
-                    ? PlotDialogViewModel.NoStyleSheet
+                    ? CadTexts.Get("ui.common.none")
                     : StyleTables.FirstOrDefault(s => string.Equals(s, current, StringComparison.OrdinalIgnoreCase))
                         ?? current;
             _landscape = settings.Landscape;

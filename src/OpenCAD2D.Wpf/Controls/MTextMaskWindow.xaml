@@ -134,7 +134,7 @@
                                 Style="{StaticResource StyleLabel}"
                                 Text="{local:T ui.mtext-mask.color}"
                                 VerticalAlignment="Center"
-                                Width="54"
+                                MinWidth="54"
                             />
                             <Button
                                 Style="{StaticResource GhFlatButton}"

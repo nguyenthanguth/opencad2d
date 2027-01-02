@@ -226,7 +226,7 @@
                     <DockPanel Margin="0,0,0,6">
                         <TextBlock
                             Text="{local:T ui.import-pdf.scale}"
-                            Width="62"
+                            MinWidth="62"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"
                         />
@@ -238,6 +238,7 @@
                         />
                         <TextBlock
                             Text="{local:Shown ScaleNote}"
+                            ToolTip="{local:Shown ScaleNote}"
                             Margin="8,0,0,0"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"
@@ -247,7 +248,7 @@
                     <DockPanel Margin="0,0,0,10">
                         <TextBlock
                             Text="{local:T ui.import-pdf.rotation}"
-                            Width="62"
+                            MinWidth="62"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"
                         />

@@ -138,6 +138,7 @@
                     <ComboBox
                         Style="{StaticResource GhComboBox}"
                         AutomationProperties.Name="{local:T ui.character-map.reader.font}"
+                        ToolTip="{Binding Font}"
                         ItemsSource="{Binding Fonts}"
                         SelectedItem="{Binding Font, Mode=TwoWay}"
                     />

@@ -18,7 +18,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     [Collection(LanguageCollection.Name)]
     public sealed class LanguageMarksAnnotationTests
     {
-        private static readonly string[] Dialogs =
+        internal static readonly string[] Dialogs =
         {
             "spell",
             "spell-settings",
@@ -101,7 +101,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         // A new view model over the room: a command one dialog leaves running keeps the next from opening.
-        private static MainViewModel Opened(string room)
+        internal static MainViewModel Opened(string room)
         {
             var model = new MainViewModel { ShowMissingShx = null };
             Assert.True(model.Open(room));
@@ -140,7 +140,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         // The dialog as --dialog makes it for a screenshot, never shown; null where the drawing lacks what it is made of.
-        private static FrameworkElement Dialog(MainViewModel model, string name)
+        internal static FrameworkElement Dialog(MainViewModel model, string name)
         {
             string run = null;
 
