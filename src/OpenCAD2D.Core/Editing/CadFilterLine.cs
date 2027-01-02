@@ -456,8 +456,7 @@ namespace OpenCAD2D
         }
 
         // The name padded to the column of the operator and the rest joined on, so that the name keeps its key.
-        private static string Said(string name, string rest) =>
-            CadTexts.Join(name, new string(' ', Math.Max(0, 21 - name.Length)) + rest);
+        private static string Said(string name, string rest) => CadTexts.Join(CadTexts.Pad(name, 21), rest);
 
         /// <summary>Gets whether an entity passes the line; the begin or end of a group is no test.</summary>
         /// <param name="entity">The entity.</param>

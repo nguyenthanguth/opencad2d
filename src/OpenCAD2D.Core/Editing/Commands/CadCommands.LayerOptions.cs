@@ -614,26 +614,27 @@ namespace OpenCAD2D
         private static string FormatLayerRow(DxfLayerTableRecord layer, bool inches)
         {
             string nameCol = ("\"" + layer.Name + "\"").PadRight(18);
-            string baseState = (
-                layer.IsFrozen ? "Frozen"
-                : layer.IsOff ? "off"
-                : "on"
-            ).PadRight(7);
+            string baseState = CadTexts.Pad(
+                layer.IsFrozen ? CadTexts.Get("cmd.layer-options.state-frozen")
+                    : layer.IsOff ? CadTexts.Get("cmd.layer-options.state-off")
+                    : CadTexts.Get("cmd.layer-options.state-on"),
+                7
+            );
             string lockFlag = layer.IsLocked ? "-L" : "  ";
             string plotFlag =
                 layer.IsPlottable && !string.Equals(layer.Name, "Defpoints", StringComparison.OrdinalIgnoreCase)
                     ? "-P"
                     : "  ";
-            string stateCol = baseState + lockFlag + plotFlag;
             int pad =
                 layer.Color.IsByColor ? 0
                 : layer.Color.ColorIndex < 10 ? 2
                 : layer.Color.ColorIndex < 100 ? 1
                 : 0;
-            string colorCol = (new string(' ', pad) + IndexWords(layer.Color)).PadRight(18);
+            string colorCol = CadTexts.Pad(CadTexts.Join(new string(' ', pad), IndexWords(layer.Color)), 18);
             string linetypeCol = ("\"" + (layer.LinetypeName ?? "Continuous") + "\"").PadRight(12);
             string weightCol = LineweightLayerRow(layer.LineWeight, inches);
-            return nameCol + " " + stateCol + " " + colorCol + " " + linetypeCol + " " + weightCol;
+            string stateCol = CadTexts.Join(nameCol + " ", baseState, lockFlag + plotFlag + " ");
+            return CadTexts.Join(stateCol, colorCol, " " + linetypeCol + " " + weightCol);
         }
 
         /// <summary>

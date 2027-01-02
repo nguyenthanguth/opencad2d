@@ -1163,7 +1163,7 @@ namespace OpenCAD2D.Wpf
                 uses,
                 name,
                 LeaderWord(s.LeaderType),
-                s.Arrowhead.ToLowerInvariant(),
+                DimStyleManagerViewModel.ArrowWords(s.Arrowhead),
                 N(s.ArrowSize),
                 s.SetLandingDistance ? N(s.LandingDistance) : CadTexts.Get("ui.mleader-style.free"),
                 content
@@ -1813,7 +1813,7 @@ namespace OpenCAD2D.Wpf
                         name,
                         LeaderWord(s.LeaderType),
                         colour,
-                        s.Arrowhead.ToLowerInvariant(),
+                        DimStyleManagerViewModel.ArrowWords(s.Arrowhead),
                         N(s.ArrowSize),
                         N(s.BreakSize)
                     );

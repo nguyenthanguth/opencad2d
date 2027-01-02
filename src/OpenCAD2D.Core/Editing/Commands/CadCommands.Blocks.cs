@@ -436,7 +436,7 @@ namespace OpenCAD2D
                 c.Write(
                     line.Value == null
                         ? "  " + quoted
-                        : "  " + quoted + new string(' ', Math.Max(3, 34 - quoted.Length)) + line.Value
+                        : CadTexts.Join("  " + quoted + new string(' ', Math.Max(3, 34 - quoted.Length)), line.Value)
                 );
             }
 

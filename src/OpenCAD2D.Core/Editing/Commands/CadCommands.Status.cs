@@ -55,13 +55,13 @@ namespace OpenCAD2D
                 )
             );
             CadLimits.Of(c.Document, out GeoPoint2 min, out GeoPoint2 max);
-            string off = database.Limcheck ? string.Empty : "  (Off)";
+            string off = database.Limcheck ? string.Empty : CadTexts.Get("cmd.status.limits-off");
             lines.Add(
                 space.IsModel
                     ? CadTexts.Format("cmd.status.model-space-limits-are", StatusCorner(c, min), off)
                     : CadTexts.Format("cmd.status.paper-space-limits-are", StatusCorner(c, min), off)
             );
-            lines.Add(new string(' ', 23) + StatusCorner(c, max));
+            lines.Add(StatusRow(string.Empty, 23, StatusCorner(c, max)));
 
             DisplayBox used = c.Document.GetDisplay(space).ExtentsBounds;
 
@@ -80,7 +80,7 @@ namespace OpenCAD2D
                 bool above = used.MaxX > max.X + slack || used.MaxY > max.Y + slack;
                 string low = StatusRow(uses, 23, StatusCorner(c, new GeoPoint2(used.MinX, used.MinY)));
                 lines.Add(below ? CadTexts.Join(low, " ", CadTexts.Get("cmd.status.over")) : low);
-                string high = new string(' ', 23) + StatusCorner(c, new GeoPoint2(used.MaxX, used.MaxY));
+                string high = StatusRow(string.Empty, 23, StatusCorner(c, new GeoPoint2(used.MaxX, used.MaxY)));
                 lines.Add(above ? CadTexts.Join(high, " ", CadTexts.Get("cmd.status.over")) : high);
             }
 
@@ -98,7 +98,7 @@ namespace OpenCAD2D
                     StatusCorner(c, new GeoPoint2(shown.MinX, shown.MinY))
                 )
             );
-            lines.Add(new string(' ', 23) + StatusCorner(c, new GeoPoint2(shown.MaxX, shown.MaxY)));
+            lines.Add(StatusRow(string.Empty, 23, StatusCorner(c, new GeoPoint2(shown.MaxX, shown.MaxY))));
             GeoPoint3 insertion = database.Insbase;
             lines.Add(
                 StatusRow(
@@ -183,7 +183,7 @@ namespace OpenCAD2D
 
         // A label and its value, the value in the column the English label's width leaves it in.
         private static string StatusRow(string label, int width, string value) =>
-            CadTexts.Join(label, new string(' ', Math.Max(0, width - label.Length)), value);
+            CadTexts.Join(CadTexts.Pad(label, width, CadTexts.StatusColumns), value);
 
         /// <summary>A corner as STATUS writes it: X: and Y: each in a field of ten, three spaces between.</summary>
         private static string StatusCorner(CadCommandContext c, GeoPoint2 point) =>
@@ -192,7 +192,7 @@ namespace OpenCAD2D
         /// <summary>A length formatted in the drawing's units in a field of ten, as STATUS writes coordinates.</summary>
         private static string StatusLength(CadCommandContext c, double value) => c.FormatLength(value).PadLeft(10);
 
-        private static string OnOff(bool on) => on ? "on" : "off";
+        private static string OnOff(bool on) => on ? CadTexts.Get("cmd.status.on") : CadTexts.Get("cmd.status.off");
 
         /// <summary>The numbers of a variable the window defines, or those given where the registry has none.</summary>
         private static double[] StatusNumbers(CadCommandContext c, string name, params double[] none)
@@ -220,7 +220,7 @@ namespace OpenCAD2D
                 layerColor = database.LayerTable[database.Clayer].Color;
             }
 
-            return "BYLAYER -- " + IndexWords(layerColor);
+            return CadTexts.Join("BYLAYER -- ", IndexWords(layerColor));
         }
 
         /// <summary>A colour as STATUS and LIST name it: BYLAYER, BYBLOCK, 7 (white) for 1..7, 30 for another index, 12,34,56 for a true colour.</summary>
@@ -239,9 +239,29 @@ namespace OpenCAD2D
 
             int index = color.ColorIndex;
             string number = index.ToString(CultureInfo.InvariantCulture);
-            return index >= 1 && index <= 7
-                ? number + " (" + CadPropertyEditor.ColorName(color).ToLowerInvariant() + ")"
-                : number;
+            return index >= 1 && index <= 7 ? CadTexts.Join(number + " (", ColorWord(index), ")") : number;
+        }
+
+        // "white" of "7 (white)", by index.
+        private static string ColorWord(int index)
+        {
+            switch (index)
+            {
+                case 1:
+                    return CadTexts.Get("cmd.status.color-red");
+                case 2:
+                    return CadTexts.Get("cmd.status.color-yellow");
+                case 3:
+                    return CadTexts.Get("cmd.status.color-green");
+                case 4:
+                    return CadTexts.Get("cmd.status.color-cyan");
+                case 5:
+                    return CadTexts.Get("cmd.status.color-blue");
+                case 6:
+                    return CadTexts.Get("cmd.status.color-magenta");
+                default:
+                    return CadTexts.Get("cmd.status.color-white");
+            }
         }
 
         private static string LinetypeWords(DxfDatabase database, string name) =>

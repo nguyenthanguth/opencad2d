@@ -3303,7 +3303,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<string> ListedHatch(CadCommandContext c, DxfHatch hatch)
         {
-            const string pad = "                 ";
+            string pad = CadTexts.LeftIndent;
             string patternName =
                 hatch.IsGradient ? "GRADIENT"
                 : hatch.IsSolidFill ? "SOLID"

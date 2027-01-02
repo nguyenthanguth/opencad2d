@@ -130,8 +130,8 @@ namespace OpenCAD2D
 
         private static string RejectedReason(string label, int count) =>
             CadTexts.Join(
-                CadTexts.Join("    ", label),
-                new string(' ', Math.Max(0, 39 - label.Length)) + ": ",
+                CadTexts.Pad(CadTexts.Join("    ", label), 43),
+                ": ",
                 CadTexts.Plural("cmd.regions.reason-loops", count)
             );
 

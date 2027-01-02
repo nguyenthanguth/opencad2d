@@ -189,12 +189,15 @@ namespace OpenCAD2D
         /// <param name="time">The time.</param>
         /// <returns>The words.</returns>
         internal static string Show(DateTime time) =>
-            time.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture)
-            + "  "
-            + time.ToString("h:mm:ss", CultureInfo.InvariantCulture)
-            + ":"
-            + time.Millisecond.ToString("000", CultureInfo.InvariantCulture)
-            + (time.Hour < 12 ? " AM" : " PM");
+            CadTexts.Date(
+                time.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture)
+                    + "  "
+                    + time.ToString("h:mm:ss", CultureInfo.InvariantCulture)
+                    + ":"
+                    + time.Millisecond.ToString("000", CultureInfo.InvariantCulture)
+                    + (time.Hour < 12 ? " AM" : " PM"),
+                time
+            );
 
         /// <summary>A time spent as AutoCAD's TIME writes it: 0 days 00:09:59:999.</summary>
         /// <param name="span">The time.</param>

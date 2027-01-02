@@ -11,7 +11,9 @@ of Windows; a machine with settings from an earlier version stays English until 
 tooltips, the palettes, the dialogs, the messages and what the command line explains are translated. Command names, aliases,
 variables and option keywords (`[Close/Undo]`) stay English, and so does everything written into a drawing and everything
 AutoLISP, scripts, Remote, MCP, Python and plugins read: 492 commands and 60 mixed sessions gave the same answers and the same
-DXF in each language, but for the clocks. A text not translated is shown in English.
+DXF in each language, but for the clocks. A text not translated is shown in English. The columns of LIST, STATUS, TIME,
+-UNITS, MASSPROP and the other listings are straight in each language, measured by the font of the command line, and TIME
+writes its dates as the language does.
 
 **NEW.** The setup speaks the same ten languages, that of Windows by itself, and the setup of an update the app starts that of
 the app.

@@ -19,6 +19,9 @@ namespace OpenCAD2D.Wpf
             new List<WeakReference<FrameworkElement>>();
         private static bool _followsWindows;
 
+        // The engine pads the columns of its listings by the width of the words on the screen, which the font says.
+        static CadUiLanguage() => CadTexts.Width = CadTextColumns.Of;
+
         /// <summary>The language shown.</summary>
         public static CadLanguage Current { get; private set; } = CadLanguage.English;
 
