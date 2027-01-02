@@ -474,12 +474,13 @@
                                     <DataTemplate DataType="{x:Type local:EditLayerStatePropertyViewModel}">
                                         <CheckBox
                                             Style="{StaticResource StyleCheck}"
-                                            Content="{local:Shown Name}"
                                             IsChecked="{Binding IsChecked, Mode=TwoWay}"
                                             IsEnabled="{Binding IsEnabled}"
                                             Margin="0,0,0,5"
                                             AutomationProperties.Name="{local:Shown Name}"
-                                        />
+                                        >
+                                            <TextBlock Text="{local:Shown Name}" MaxWidth="160" TextWrapping="Wrap" />
+                                        </CheckBox>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>

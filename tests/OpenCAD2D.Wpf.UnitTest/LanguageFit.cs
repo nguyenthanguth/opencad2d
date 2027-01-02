@@ -41,6 +41,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             CutTexts(root)
                 .Select(t => (At: Place(t, root), Text: "cut: " + t.Text))
                 .Concat(Trimmed(root))
+                .Concat(Torn(root))
+                .Concat(Lost(root))
                 .Concat(Over(root))
                 .Concat(Narrow(root))
                 .Concat(Boxes(root))
@@ -283,6 +285,49 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
+        // A word wider than the room its text wraps in is torn in two, with no hyphen. Lines of Chinese, Japanese and Korean
+        // break between any two characters.
+        private static IEnumerable<(string At, string Text)> Torn(FrameworkElement root)
+        {
+            foreach (TextBlock text in Texts(root).Where(t => t.TextWrapping == TextWrapping.Wrap))
+            {
+                double room = text.ActualWidth - text.Padding.Left - text.Padding.Right;
+
+                foreach (string word in text.Text.Split(' ', '\n', '-', '/'))
+                {
+                    if (word.All(c => char.IsLetter(c) && c < '\u2E80') && Natural(text, word) > room + 1)
+                    {
+                        yield return (Place(text, root), "torn: " + word);
+                    }
+                }
+            }
+        }
+
+        // A box or a button of which a quarter or more is outside what its panels show.
+        private static IEnumerable<(string At, string Text)> Lost(FrameworkElement root)
+        {
+            foreach (FrameworkElement box in All(root).OfType<FrameworkElement>())
+            {
+                if (
+                    !(box is TextBox || box is ComboBox || box is ButtonBase)
+                    || box.TemplatedParent != null
+                    || box.ActualWidth <= 0
+                    || !Shows(box, root)
+                )
+                {
+                    continue;
+                }
+
+                Rect whole = box.TransformToAncestor(root).TransformBounds(new Rect(box.RenderSize));
+                Rect seen = Seen(box, root, whole);
+
+                if (seen.IsEmpty || seen.Width < whole.Width * 0.75)
+                {
+                    yield return (Place(box, root), "lost: " + box.GetType().Name + " " + box.Name);
+                }
+            }
+        }
+
         // Where the ink of a text is, and the boxes a text must keep out of.
         private static IEnumerable<(string At, string Text)> Over(FrameworkElement root)
         {
@@ -355,16 +400,19 @@ namespace OpenCAD2D.Wpf.UnitTest
             return !both.IsEmpty && both.Width > 2 && both.Height > 3;
         }
 
-        // A box that shows one line and scrolls it: a read-only text, and the choices a list box of one line can show.
+        // A box that shows one line and scrolls it: a read-only text, a number, which a long unit beside it may leave no room,
+        // and the choices a list box of one line can show.
         private static IEnumerable<(string At, string Text)> Narrow(FrameworkElement root)
         {
             foreach (TextBox box in All(root).OfType<TextBox>())
             {
                 if (
-                    box.IsReadOnly
+                    (
+                        box.IsReadOnly && box.ActualWidth > 0
+                        || double.TryParse(box.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out _)
+                    )
                     && box.TextWrapping == TextWrapping.NoWrap
                     && !box.AcceptsReturn
-                    && box.ActualWidth > 0
                     && Shows(box, root)
                     && !string.IsNullOrEmpty(box.Text)
                     && box.ExtentWidth > box.ViewportWidth + 1

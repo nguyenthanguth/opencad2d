@@ -57,6 +57,37 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(found.Count == 0, found.Count + " faults\n" + string.Join("\n", found));
         }
 
+        // What is cut in English too, and so passes in every language on the same control: a text cut anew is not among them.
+        private static readonly string[] CutInEnglish =
+        {
+            "app-menu:utilities | cut: Drawing utilities: properties, units, audit, status, purge and recovery",
+            "d-sheettemplate | cut: ...",
+            "hiddenmessages | over-box: Search | TextBox ",
+            "hook-LayerStatesWindow | cut: Same as DWG",
+            "layerstate | cut: Same as DWG",
+            "made-InsertTableBlockWindow | cut: Overall cell alignment:",
+            "mlstyle-modify | cut: End",
+            "mlstyle-new-page | cut: End",
+            "workspace:View@1280 | cut: ▾",
+            "workspace:View@1920 | cut: ▾",
+        };
+
+        [Fact]
+        public void EnglishIsCutNowhereButWhereItIsKnown()
+        {
+            string[] kinds = { "cut", "lost", "torn", "over", "over-box" };
+            List<string> cut = English
+                .Value(this)
+                .Where(f => kinds.Contains(f.Key.Split(new[] { " | " }, StringSplitOptions.None)[1]))
+                .Select(f => f.Line.Substring("en | ".Length))
+                // The prompt at the pointer lies over whatever is under it.
+                .Where(line => !line.StartsWith("ribbon:hatch-creation", StringComparison.Ordinal))
+                .Distinct()
+                .OrderBy(line => line, StringComparer.Ordinal)
+                .ToList();
+            Assert.Equal(CutInEnglish, cut);
+        }
+
         private static readonly LazyWalk English = new LazyWalk();
 
         // English is walked once, by the first language asked for.
@@ -68,6 +99,91 @@ namespace OpenCAD2D.Wpf.UnitTest
                 _found ?? (_found = tests.Walked("en"));
         }
 
+        // The finder on texts cut on purpose, each kind once; the same texts with room are no fault.
+        [Fact]
+        public void TheFinderSeesEachKindOfFault()
+        {
+            List<string> Kinds(FrameworkElement content, double width, double height)
+            {
+                var root = new Border { Child = content };
+                Settle(root, width, height);
+                return LanguageFit
+                    .Faults(root)
+                    .Select(f => f.Text.Substring(0, f.Text.IndexOf(':')))
+                    .Distinct()
+                    .ToList();
+            }
+
+            FrameworkElement Said(string words, double width, TextWrapping wrapping = TextWrapping.NoWrap) =>
+                new TextBlock
+                {
+                    Text = words,
+                    Width = width,
+                    TextWrapping = wrapping,
+                };
+
+            FrameworkElement Both(FrameworkElement first, FrameworkElement second)
+            {
+                var grid = new Grid();
+                grid.Children.Add(first);
+                grid.Children.Add(second);
+                return grid;
+            }
+
+            FrameworkElement Unit(string unit)
+            {
+                var panel = new DockPanel { Width = 60, Height = 20 };
+                var says = new TextBlock { Text = unit };
+                DockPanel.SetDock(says, Dock.Right);
+                panel.Children.Add(says);
+                panel.Children.Add(new TextBox { Text = "5" });
+                return panel;
+            }
+
+            Exception failure = null;
+            Thread thread = WpfTestSync.NewThread(() =>
+            {
+                try
+                {
+                    Assert.Empty(Kinds(Said("Abbrechen", 200), 300, 100));
+                    Assert.Equal(new[] { "cut" }, Kinds(Said("Abbrechen", 20), 300, 100));
+
+                    FrameworkElement lines = Said("one two three four", 40, TextWrapping.Wrap);
+                    Assert.Empty(Kinds(lines, 300, 200));
+                    lines = Said("one two three four", 40, TextWrapping.Wrap);
+                    lines.Height = 20;
+                    Assert.Equal(new[] { "cut" }, Kinds(lines, 300, 200));
+
+                    Assert.Equal(new[] { "torn" }, Kinds(Said("Zwischenablage", 40, TextWrapping.Wrap), 300, 200));
+                    Assert.Equal(new[] { "over" }, Kinds(Both(Said("one", 60), Said("two", 60)), 300, 100));
+
+                    var ends = (TextBlock)Said("Abbrechen", 20);
+                    ends.TextTrimming = TextTrimming.CharacterEllipsis;
+                    Assert.Equal(new[] { "ellipsis" }, Kinds(ends, 300, 100));
+                    ends = (TextBlock)Said("Abbrechen", 20);
+                    ends.TextTrimming = TextTrimming.CharacterEllipsis;
+                    ends.ToolTip = "Abbrechen";
+                    Assert.Empty(Kinds(ends, 300, 100));
+
+                    Assert.Empty(Kinds(Unit("%"), 300, 100));
+                    Assert.Contains("cut-in-box", Kinds(Unit("% of screen"), 300, 100));
+
+                    var row = new StackPanel { Orientation = Orientation.Horizontal, Width = 60 };
+                    row.Children.Add(new Button { Width = 50 });
+                    row.Children.Add(new Button { Width = 50 });
+                    Assert.Equal(new[] { "lost" }, Kinds(row, 300, 100));
+                }
+                catch (Exception exception)
+                {
+                    failure = exception;
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            WpfTestSync.JoinOrFail(thread);
+            Assert.True(failure == null, failure?.ToString());
+        }
+
         // The contextual tabs have no panels that shrink: one wider than the window scrolls across.
         [Theory]
         [InlineData("de")]
@@ -75,6 +191,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void EveryButtonOfAContextualTabCanBeReachedInANarrowWindow(string tag)
         {
             var lost = new List<string>();
+            var heights = new List<string>();
             int tabs = 0;
             Exception failure = null;
 
@@ -103,6 +220,9 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                         ContextualTabs(Model, room, blocks, (name, workspace) =>
                         {
+                            var body = (Border)workspace.FindName("RibbonBody");
+                            heights.Add(name + " " + (body.ActualHeight - body.BorderThickness.Top));
+
                             if (!name.EndsWith("@1280", StringComparison.Ordinal))
                             {
                                 return;
@@ -129,6 +249,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(failure == null, failure?.ToString());
             Assert.Equal(7, tabs);
             Assert.True(lost.Count == 0, string.Join("\n", lost));
+
+            // The bar takes the room under the tab, not the canvas's: the drawing stays where it is as the tab comes up.
+            Assert.True(heights.All(h => h.EndsWith(" 110", StringComparison.Ordinal)), string.Join("\n", heights));
         }
 
         // The buttons of the contextual tab that neither end of its scrolling brings inside the window.
@@ -259,6 +382,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
 
             Assert.True(failure == null, failure?.ToString());
+            List<string> broken = failed.Where(f => f.Contains(": ")).ToList();
             List<string> unwalked = typeof(CadWorkspace)
                 .Assembly.GetTypes()
                 .Where(t =>
@@ -287,6 +411,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
 
             _output.WriteLine(found.Count + " faults");
+            Assert.True(broken.Count == 0, "looked at in part only: " + string.Join("\n", broken));
             Assert.True(
                 unwalked.Count == 0,
                 "never walked: " + string.Join(" ", unwalked) + "\nnot made: " + string.Join("\n", failed)

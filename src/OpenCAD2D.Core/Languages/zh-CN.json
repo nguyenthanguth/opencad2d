@@ -13872,6 +13872,7 @@
   "ui.select-linetype.tip.close": "关闭",
   "ui.select-linetype.title.select-linetype": "选择线型",
   "ui.select-similar-settings.cancel": "取消",
+  "ui.select-similar-settings.object-style": "对象样式",
   "ui.select-similar-settings.objects-of-the-same-type-are": "选择相同类型的对象，且只选择与勾选的每个特性都匹配的对象。",
   "ui.select-similar-settings.ok": "确定",
   "ui.select-similar-settings.properties-that-must-match": "必须匹配的特性",

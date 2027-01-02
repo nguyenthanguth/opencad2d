@@ -270,6 +270,39 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
+        [Theory]
+        [InlineData("de")]
+        [InlineData("zh-CN")]
+        public void ThePropertiesOfSelectSimilar_AreSaidInTheLanguage(string tag)
+        {
+            IReadOnlyList<SelectSimilarOptionViewModel> options = new SelectSimilarSettingsViewModel(130).Options;
+            Assert.Equal(
+                "Color, Layer, Linetype, Linetype scale, Lineweight, Plot style, Object style, Name",
+                string.Join(", ", options.Select(o => o.Name))
+            );
+            List<string> same = options
+                .Select(o => o.Name)
+                .Where(name => CadTexts.In(name, CadLanguage.Find(tag)) == name)
+                .ToList();
+
+            // A layer is a Layer, and a name a Name, in German.
+            Assert.Equal(tag == "de" ? new List<string> { "Layer", "Name" } : new List<string>(), same);
+        }
+
+        // A drawing with no plot style table: the box says None as its list does.
+        [Fact]
+        public void TheTableOfAPlotStyle_IsTheNoneOfItsList()
+        {
+            var dialog = new PlotStyleSelectViewModel(
+                new CadPlotStyleRequest(CadDocument.From(CadTemplate.CreateMetric(), "plan.dxf"), new string[0])
+            );
+            CadLanguage german = CadLanguage.Find("de");
+
+            Assert.Equal("None", dialog.StyleSheet);
+            Assert.Equal("Keine", CadTexts.In(dialog.StyleSheets[0], german));
+            Assert.Equal("Keine", CadTexts.In(dialog.StyleSheet, german));
+        }
+
         // The words the app had written into its code, each now a word of the language on the screen only.
         [Theory]
         [InlineData("zh-CN", "开始", "[-][俯视][二维线框]", "二维线框")]

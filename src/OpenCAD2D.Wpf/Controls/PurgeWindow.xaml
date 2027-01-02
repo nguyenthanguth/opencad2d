@@ -266,6 +266,7 @@
                             <ListBox
                                 ItemsSource="{Binding Nodes}"
                                 SelectedItem="{Binding Selected, Mode=TwoWay}"
+                                Foreground="{StaticResource GhText}"
                                 Background="Transparent"
                                 BorderThickness="0"
                                 ItemContainerStyle="{StaticResource TreeRow}"
