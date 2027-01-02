@@ -316,7 +316,7 @@ namespace OpenCAD2D
                     CadTexts.Format("cmd.mass-properties.bounding-box-x", N(BoxMin3.X), N(BoxMax3.X), lenUnit),
                     "                      Y: " + N(BoxMin3.Y) + "  --  " + N(BoxMax3.Y) + lenUnit,
                     "                      Z: " + N(BoxMin3.Z) + "  --  " + N(BoxMax3.Z) + lenUnit,
-                    "Centroid:             X: " + N(Centroid3.X) + lenUnit,
+                    CadTexts.Format("cmd.mass-properties.centroid-x", N(Centroid3.X), lenUnit),
                     "                      Y: " + N(Centroid3.Y) + lenUnit,
                     "                      Z: " + N(Centroid3.Z) + lenUnit,
                 };
@@ -329,7 +329,7 @@ namespace OpenCAD2D
                 CadTexts.Format("cmd.mass-properties.perimeter", N(Perimeter), lenUnit),
                 CadTexts.Format("cmd.mass-properties.bounding-box-x", N(BoxMin.X), N(BoxMax.X), lenUnit),
                 "                      Y: " + N(BoxMin.Y) + "  --  " + N(BoxMax.Y) + lenUnit,
-                "Centroid:             X: " + N(Centroid.X) + lenUnit,
+                CadTexts.Format("cmd.mass-properties.centroid-x", N(Centroid.X), lenUnit),
                 "                      Y: " + N(Centroid.Y) + lenUnit,
                 CadTexts.Format("cmd.mass-properties.moments-of-inertia-x", N(MomentX), momentUnit),
                 "                      Y: " + N(MomentY) + momentUnit,

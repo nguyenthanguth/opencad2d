@@ -103,6 +103,6 @@ namespace OpenCAD2D
 
         /// <summary>A label padded to the column the values of TIME start at.</summary>
         private static string TimeLine(string indent, string label, string value) =>
-            CadTexts.Join(indent, label, new string(' ', Math.Max(0, 26 - indent.Length - label.Length)) + value);
+            CadTexts.Join(indent, CadTexts.Pad(label, 26 - indent.Length, CadTexts.TimeColumns), value);
     }
 }

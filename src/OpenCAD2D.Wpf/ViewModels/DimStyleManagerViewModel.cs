@@ -380,7 +380,7 @@ namespace OpenCAD2D.Wpf
                     "ui.dim-style-manager.describe-used-by",
                     _selected.Uses,
                     _selected.Name,
-                    CadDimStyleEditor.Text(arrow).ToLowerInvariant(),
+                    ArrowWords(CadDimStyleEditor.Text(arrow)),
                     Number(v, "Dimasz"),
                     Number(v, "Dimtxt"),
                     vertical[tad],
@@ -388,6 +388,12 @@ namespace OpenCAD2D.Wpf
                 );
             }
         }
+
+        /// <summary>An arrowhead as a description names it: AutoCAD's own is words of the language, the others are names.</summary>
+        internal static string ArrowWords(string name) =>
+            string.Equals(name, CadArrowheads.ClosedFilled, StringComparison.OrdinalIgnoreCase)
+                ? CadTexts.Get("ui.dim-style-manager.closed-filled")
+                : name.ToLowerInvariant();
 
         /// <summary>Gets the preview of the style selected: a linear, a radius and an angular dimension, as the DIM commands draw them.</summary>
         public ImageSource Preview =>

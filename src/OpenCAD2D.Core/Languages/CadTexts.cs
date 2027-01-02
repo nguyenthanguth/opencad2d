@@ -40,7 +40,7 @@ namespace OpenCAD2D
     /// so the screen's language is asked for before the string is cut or joined, and <see cref="Join"/> joins two.
     /// </para>
     /// </remarks>
-    internal static class CadTexts
+    internal static partial class CadTexts
     {
         private const string Options = "{options}";
         private const string Default = "{default}";
@@ -863,6 +863,8 @@ namespace OpenCAD2D
                 return keyed.Text;
             }
 
+            template = Align(keyed, template, language);
+
             if (keyed is AsItIs)
             {
                 return template;
@@ -884,6 +886,8 @@ namespace OpenCAD2D
             part is Keyed keyed ? (language == null ? keyed.Text : Say(keyed, language))
             : part is LineOf line ? (language == null ? line.Text : SaidLine(line, language))
             : part is Parts parts ? InParts(parts, language)
+            : part is Padded padded ? (language == null ? padded.Text : SaidPadded(padded, language))
+            : part is Dated dated ? (language == null ? dated.Text : SaidDate(dated, language))
             : part;
 
         // One line of a text of several lines in the language: English where the translation has another number of lines.
@@ -937,6 +941,8 @@ namespace OpenCAD2D
             }
 
             Lines.Clear();
+            Realigned.Clear();
+            Grown.Clear();
         }
 
         /// <summary>
