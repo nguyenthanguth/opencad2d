@@ -14184,6 +14184,7 @@
   "ui.select-linetype.tip.close": "Close",
   "ui.select-linetype.title.select-linetype": "Select Linetype",
   "ui.select-similar-settings.cancel": "Cancel",
+  "ui.select-similar-settings.object-style": "Object style",
   "ui.select-similar-settings.objects-of-the-same-type-are": "Objects of the same type are selected, and of those only the ones that match every property ticked.",
   "ui.select-similar-settings.ok": "OK",
   "ui.select-similar-settings.properties-that-must-match": "Properties that must match",

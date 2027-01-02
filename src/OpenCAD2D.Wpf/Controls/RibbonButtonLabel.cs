@@ -15,10 +15,8 @@ namespace OpenCAD2D.Wpf
     /// The label under the icon of a large button of the ribbon: 66 wide, as wide as its longest word where that is more,
     /// and wider still where it would take a third line, which the button, 72 high, has no room for.
     /// </summary>
-    public sealed class RibbonButtonLabel : Decorator
+    internal sealed class RibbonButtonLabel : Decorator
     {
-        private const double Usual = 66;
-
         private static readonly Regex Breaks = new Regex("[ \\n]|([\\u2E80-\\uD7FF\\uF900-\\uFAFF\\uFF00-\\uFFEF])");
 
         /// <summary>Identifies <see cref="Text"/>.</summary>
@@ -26,6 +24,8 @@ namespace OpenCAD2D.Wpf
             typeof(RibbonButtonLabel),
             new FrameworkPropertyMetadata(string.Empty, FrameworkPropertyMetadataOptions.AffectsMeasure)
         );
+
+        private const string Arrow = " ▾";
 
         private readonly TextBlock _words = new TextBlock
         {
@@ -38,6 +38,29 @@ namespace OpenCAD2D.Wpf
         {
             _words.SetBinding(TextBlock.TextProperty, new Binding(nameof(Text)) { Source = this });
             Child = _words;
+        }
+
+        /// <summary>Gets or sets the width of a label that needs no more: 66, and 60 on a collapsed panel.</summary>
+        public double Usual { get; set; } = 66;
+
+        /// <summary>Gets or sets whether a grey ▾ follows the last word, as on a button that drops a list.</summary>
+        public bool Drops
+        {
+            get => _words.Inlines.Count == 2;
+            set
+            {
+                if (value && !Drops)
+                {
+                    var words = new Run();
+                    var arrow = new Run(Arrow);
+                    words.SetBinding(Run.TextProperty, new Binding(nameof(Text)) { Source = this });
+                    arrow.SetResourceReference(TextElement.ForegroundProperty, "GhTextMuted");
+                    BindingOperations.ClearBinding(_words, TextBlock.TextProperty);
+                    _words.Inlines.Clear();
+                    _words.Inlines.Add(words);
+                    _words.Inlines.Add(arrow);
+                }
+            }
         }
 
         /// <summary>Gets or sets the words, as "Display Boundary Objects".</summary>
@@ -57,7 +80,7 @@ namespace OpenCAD2D.Wpf
         // The width at which the words stand on two lines and none is broken.
         private double Fitting()
         {
-            string words = Text ?? string.Empty;
+            string words = Text + (Drops ? Arrow : string.Empty);
             double longest = Unbroken(words)
                 .Select(word => Laid(word, 0).WidthIncludingTrailingWhitespace)
                 .DefaultIfEmpty(0)

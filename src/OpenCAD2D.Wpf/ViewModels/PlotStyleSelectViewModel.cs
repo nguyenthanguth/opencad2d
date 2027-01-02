@@ -27,7 +27,7 @@ namespace OpenCAD2D.Wpf
                     ? CadCurrentPlotStyle.Text(document.Database)
                     : CadProperties.SharedGeneral(document, request.Handles)?.PlotStyle ?? CadCurrentPlotStyle.ByLayer;
             _originalTable = CadCurrentPlotStyle.TableName(document);
-            _table = _originalTable.Length == 0 ? PlotDialogViewModel.NoStyleSheet : _originalTable;
+            _table = _originalTable.Length == 0 ? CadTexts.Get("ui.common.none") : _originalTable;
             StyleSheets = PlotDialogViewModel.StyleSheetsOf(document.PlotStyleFolder, true, _originalTable);
             Styles = CadCurrentPlotStyle.Names(document, _originalTable);
             _style = Listed(Original);

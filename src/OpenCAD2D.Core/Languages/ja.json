@@ -13857,6 +13857,7 @@
   "ui.select-linetype.tip.close": "閉じる",
   "ui.select-linetype.title.select-linetype": "線種を選択",
   "ui.select-similar-settings.cancel": "キャンセル",
+  "ui.select-similar-settings.object-style": "オブジェクト スタイル",
   "ui.select-similar-settings.objects-of-the-same-type-are": "同じタイプのオブジェクトのうち、チェックマークを付けたすべてのプロパティが一致するものが選択されます。",
   "ui.select-similar-settings.ok": "OK",
   "ui.select-similar-settings.properties-that-must-match": "一致させるプロパティ",

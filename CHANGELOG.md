@@ -28,6 +28,11 @@ scrolls across, by the bar under it or the mouse wheel, so that every button can
 **FIXED.** The words of the check boxes on the Hatch, Image, PDF Underlay and Array tabs are light on the dark ribbon; they
 were black.
 
+**FIXED.** In Purge, the names of what can be purged are light on the dark list; they were black.
+
+**FIXED.** The Remove button of the tab stops in Paragraph can be seen: it went past the edge of its group, and now stands on
+a second line.
+
 **FIXED.** TRIM by a fence no longer stops at "Value cannot be null." where the fence cuts a piece it has just made.
 
 **FIXED.** HATCH and BOUNDARY no longer run out of memory when a point is picked beside a MINSERT whose many cells overlap one
