@@ -5003,7 +5003,7 @@
   "cmd.status.current-material": "Vật liệu hiện hành:",
   "cmd.status.current-space": "Không gian hiện tại:",
   "cmd.status.display-shows": "Màn hình đang hiện",
-  "cmd.status.fill-grid-ortho-qtext-snap-tablet": "Fill {0}  Grid {1}  Ortho {2}  Qtext {3}  Snap {4}  Tablet off",
+  "cmd.status.fill-grid-ortho-qtext-snap-tablet": "Fill {0}  Grid {1}  Ortho {2}  Qtext {3}  Snap {4}  Tablet tắt",
   "cmd.status.free-dwg-disk-space": "Đĩa của dwg ({0}) còn trống: {1} MB",
   "cmd.status.grid-spacing-is": "Bước lưới là",
   "cmd.status.insertion-base-is": "Điểm chèn gốc là",

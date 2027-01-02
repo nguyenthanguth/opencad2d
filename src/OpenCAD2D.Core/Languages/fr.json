@@ -5483,7 +5483,7 @@
   "cmd.status.current-material": "Matériau courant :",
   "cmd.status.current-space": "Espace courant :",
   "cmd.status.display-shows": "Affichage",
-  "cmd.status.fill-grid-ortho-qtext-snap-tablet": "Remplissage {0}  Grille {1}  Ortho {2}  Qtext {3}  Accrochage {4}  Tablette off",
+  "cmd.status.fill-grid-ortho-qtext-snap-tablet": "Remplissage {0}  Grille {1}  Ortho {2}  Qtext {3}  Accrochage {4}  Tablette inactif",
   "cmd.status.free-dwg-disk-space": "Espace disque dwg ({0}) libre : {1} Mo",
   "cmd.status.grid-spacing-is": "Espacement grille",
   "cmd.status.insertion-base-is": "Base d’insertion",

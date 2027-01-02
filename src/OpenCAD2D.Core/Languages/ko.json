@@ -5007,7 +5007,7 @@
   "cmd.status.free-dwg-disk-space": "dwg 디스크({0}) 여유 공간: {1} MB",
   "cmd.status.grid-spacing-is": "그리드 간격",
   "cmd.status.insertion-base-is": "삽입 기준점",
-  "cmd.status.limits-off": "  (끄기)",
+  "cmd.status.limits-off": "  (꺼짐)",
   "cmd.status.model-space": "모형 공간",
   "cmd.status.model-space-limits-are": "모형 공간 한계 {0}{1}",
   "cmd.status.model-space-uses": "모형 공간 사용 범위",

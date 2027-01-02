@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -93,6 +96,56 @@ namespace OpenCAD2D.UnitTest
                     row.English + "\n" + row.Shown
                 )
             );
+        }
+
+        // Dimensions, a leader, words and a picture: their labels stand at the left, the values in a column.
+        [Theory]
+        [MemberData(nameof(Languages))]
+        public void RowsOfAnObjectWithOneColumnInEnglishHaveOneColumnInEveryLanguage(string tag)
+        {
+            CadDocument document = Blank();
+            DxfDBDictionary images = DxfRasterImageDef.CreateImageDictionary(document.Database);
+            var definition = new DxfRasterImageDef("pic.png", new GeoVector2(20, 10));
+            images.SetAt("pic", definition);
+            var image = new DxfRasterImage(definition);
+            image.SetOrientation(new GeoPoint3(30, 30, 0), new GeoVector3(10, 0, 0), new GeoVector3(0, 5, 0));
+            document.ApplyEdit("Add", null, s => s.Append(document.ModelSpace, image));
+            CadCommandSession session = Session(document);
+            Run(session, "CIRCLE", P(50, 30), "20", "ARC", P(0, 0), P(10, 10), P(20, 0));
+            var circle = new[] { All<DxfCircle>(document.ModelSpace).Single().Handle };
+            var arc = new[] { All<DxfArc>(document.ModelSpace).Single().Handle };
+            Run(session, "DLI", P(0, 0), P(100, 0), P(50, -30));
+            Run(session, "DAN", Enter, P(0, 0), P(100, 0), P(0, 100), P(50, 50));
+            Run(session, "DOR", P(0, 0), P(50, 30));
+            Run(session, "DDI", circle, P(20, 60));
+            Run(session, "DAR", arc, P(10, 16));
+            Run(session, "DJO", circle, P(200, 60), P(120, 60), P(100, 50));
+            Run(session, "LEADER", P(0, 100), P(10, 110), Enter, "note", Enter);
+            Run(session, "-MTEXT", P(0, 0), "W", "50", "Hello", Enter);
+
+            var lines = Written(session, CadLanguage.Find(tag), () => Run(session, "LIST", "ALL", Enter));
+            var label = new Regex(@"^[A-Za-z0-9][^:]*: {2,}(?=\S)|^[A-Za-z0-9][^:]*: (?=X=)");
+            var shownLabel = new Regex(@"^\S[^:：]*[:：] *(?=\S)");
+            int compared = 0;
+
+            for (int i = 1; i < lines.Count; i++)
+            {
+                Match above = label.Match(lines[i - 1].English);
+                Match here = label.Match(lines[i].English);
+
+                if (above.Success && here.Success && above.Length == here.Length)
+                {
+                    compared++;
+                    double first = Width(shownLabel.Match(lines[i - 1].Shown).Value);
+                    double second = Width(shownLabel.Match(lines[i].Shown).Value);
+                    Assert.True(
+                        first > 0.0 && Math.Abs(first - second) <= 1.0,
+                        lines[i - 1].Shown + "\n" + lines[i].Shown
+                    );
+                }
+            }
+
+            Assert.True(compared > 25, "LIST wrote " + compared + " pairs of rows.");
         }
 
         [Theory]
@@ -229,6 +282,76 @@ namespace OpenCAD2D.UnitTest
             }
 
             Assert.Equal(Read(CadLanguage.English), Read(CadLanguage.Find(tag)));
+        }
+
+        // Three spaces or more between the words of a sentence are a column, which the screen sets anew only where
+        // CadTexts.Columns knows the key. LIST's rows at the right, "{0}area   {1}", it knows by their indentation.
+        private static IEnumerable<string> ColumnsForgotten(IEnumerable<KeyValuePair<string, string>> english) =>
+            english
+                .Where(p => p.Key.StartsWith("cmd.", StringComparison.Ordinal) && Regex.IsMatch(p.Value, @"\S {3,}\S"))
+                .Where(p => !CadTexts.ColumnKeys.Contains(p.Key))
+                .Where(p =>
+                    !p.Key.StartsWith("cmd.inquiry.", StringComparison.Ordinal)
+                    || !p.Value.StartsWith("{0}", StringComparison.Ordinal)
+                )
+                .Select(p => p.Key)
+                .OrderBy(key => key, StringComparer.Ordinal);
+
+        [Fact]
+        public void EveryTextOfTheCommandsWithColumnsIsKnownToTheScreen()
+        {
+            using Stream stream = typeof(CadTexts).Assembly.GetManifestResourceStream("OpenCAD2D.Languages.en.json");
+            var bytes = new MemoryStream();
+            stream.CopyTo(bytes);
+
+            // These stand alone on one line: nothing above or below them to be straight with.
+            string[] alone =
+            {
+                "cmd.blocks.units-conversion",
+                "cmd.dim-style-typed.current-style-annotative",
+                "cmd.inquiry.delta-x-delta-y-delta-z",
+                "cmd.inquiry.x-y-z",
+                "cmd.pdf.old-path",
+                "cmd.purge.nested-items-off-orphaned-data-off",
+                "cmd.revcloud.lengths-style-and-type",
+                "cmd.spline.current-settings-method-cv-degree",
+                "cmd.spline.current-settings-method-fit-knots",
+                "cmd.xrefs.old-path-2",
+            };
+
+            Assert.Equal(alone, ColumnsForgotten(CadTexts.ReadTable(bytes.ToArray(), null)));
+            Assert.Equal(
+                new[] { "cmd.new.list" },
+                ColumnsForgotten(new Dictionary<string, string> { ["cmd.new.list"] = "Name      Kind" })
+            );
+        }
+
+        [Fact]
+        public void TheNoteOfABlockOfAReferenceIsSaidInTheLanguage()
+        {
+            // A name the library gives no new block, as a file of another program may hold it.
+            var database = new DxfDatabase("AC1027");
+            database.BlockTable.Add(new DxfBlockTableRecord { Name = "grid-PLAN" });
+            string path = Path.Combine(Path.GetTempPath(), "opencad2d-" + Guid.NewGuid().ToString("N") + ".dxf");
+            CadDocument document;
+
+            try
+            {
+                database.Save(path);
+                File.WriteAllText(path, File.ReadAllText(path).Replace("grid-PLAN", "grid|PLAN"));
+                document = CadDocument.Open(path);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+
+            CadCommandSession session = Session(document);
+            var lines = Written(session, CadLanguage.Find("de"), () => Run(session, "-BLOCK", "?", Enter));
+            var row = lines.Single(l => l.English.Contains("grid|PLAN"));
+
+            Assert.Equal("  \"grid|PLAN\"".PadRight(36) + "Xdep: \"grid\"", row.English);
+            Assert.Equal("  \"grid|PLAN\"".PadRight(36) + "XRef-abh.: „grid“", row.Shown);
         }
 
         [Fact]

@@ -304,7 +304,7 @@ namespace OpenCAD2D
         private static string SaidPadded(Padded padded, CadLanguage language)
         {
             string label = (string)Said(padded.Label, language);
-            int delta = padded.Block == null ? 0 : Growth(padded.Block, language);
+            int delta = padded.Block == null ? 0 : Growth(padded.Block, language)[0];
             int spaces = (int)Math.Round(padded.Columns + delta - Width(label, language));
             return label + new string(' ', Math.Max(spaces, label.Length == 0 ? 0 : 1));
         }
@@ -333,8 +333,8 @@ namespace OpenCAD2D
             string
         >(StringComparer.Ordinal);
 
-        private static readonly ConcurrentDictionary<KeyValuePair<Block, string>, int> Grown =
-            new ConcurrentDictionary<KeyValuePair<Block, string>, int>();
+        private static readonly ConcurrentDictionary<KeyValuePair<Block, string>, int[]> Grown =
+            new ConcurrentDictionary<KeyValuePair<Block, string>, int[]>();
 
         // The template of a sentence with its columns set for the language; as it is for every other sentence.
         private static string Align(Keyed keyed, string template, CadLanguage language)
@@ -536,7 +536,7 @@ namespace OpenCAD2D
             string english,
             string template,
             bool indented,
-            int delta,
+            int[] moved,
             CadLanguage language
         )
         {
@@ -552,60 +552,72 @@ namespace OpenCAD2D
             for (int i = 1; i < parts.Count; i++)
             {
                 double at = Width(text.ToString(), language);
-                int spaces = (int)Math.Round(columns[i].Value + delta - at);
+                int spaces = (int)Math.Round(columns[i].Value + moved[i == parts.Count - 1 ? 0 : i] - at);
                 text.Append(' ', Math.Max(spaces, at > 0.0 ? Gap(columns, i) : 0)).Append(parts[i].Key);
             }
 
             return (indented ? "{0}" : string.Empty) + text + rest;
         }
 
-        // How many columns a block moves in a language: what its longest word is over its column, and a space.
-        private static int Growth(Block block, CadLanguage language) =>
-            Grown.GetOrAdd(new KeyValuePair<Block, string>(block, language.Tag), asked =>
+        // How many columns a block moves in a language: what its longest word is over its column, and a space. First the last
+        // column of each row, the values, which a row with a column between shares with one that has none; then the columns
+        // between, each by its own: the value behind one of those stands at the least where that one ends.
+        private static int[] Growth(Block block, CadLanguage language) =>
+            Grown.GetOrAdd(new KeyValuePair<Block, string>(block, language.Tag), _ =>
             {
                 ConcurrentDictionary<string, string> table = Table(language.Tag);
-                double delta = 0.0;
+                string Word(string key) => table.TryGetValue(key, out string word) ? word : English(key);
+                var rows = new List<List<KeyValuePair<string, int>>>();
+                var places = new List<List<KeyValuePair<string, int>>>();
 
-                foreach (KeyValuePair<string, int> label in block.Labels)
+                foreach (string key in block.Sentences)
                 {
-                    if (table.TryGetValue(label.Key, out string word))
+                    string template = Word(key);
+                    bool indented = template.StartsWith("{0}", StringComparison.Ordinal);
+                    var parts = Matched(English(key), template, indented, out var columns, out string _);
+
+                    if (parts != null)
                     {
-                        delta = Math.Max(delta, Math.Round(Width(word, language)) + 1.0 - label.Value);
+                        rows.Add(parts);
+                        places.Add(columns);
                     }
                 }
+
+                var moved = new int[rows.Select(r => r.Count).DefaultIfEmpty(1).Max()];
 
                 // Alone, a header or a row moves its own columns by what each needs: nothing to share.
                 if (block.Sentences.Length + block.Labels.Length < 2)
                 {
-                    return 0;
+                    return moved;
                 }
 
-                foreach (string key in block.Sentences)
+                foreach (KeyValuePair<string, int> label in block.Labels)
                 {
-                    if (!table.TryGetValue(key, out string template))
+                    int end = (int)Math.Round(Width(Word(label.Key), language));
+                    moved[0] = Math.Max(moved[0], end + 1 - label.Value);
+                }
+
+                // Left to right: what a column needs depends on where the one before it has come to stand.
+                for (int i = 1; i < moved.Length; i++)
+                {
+                    for (int row = 0; row < rows.Count; row++)
                     {
-                        continue;
-                    }
+                        if (i >= rows[row].Count)
+                        {
+                            continue;
+                        }
 
-                    bool indented = template.StartsWith("{0}", StringComparison.Ordinal);
-                    var parts = Matched(English(key), template, indented, out var columns, out _);
-
-                    if (parts == null)
-                    {
-                        continue;
-                    }
-
-                    double at = Width(parts[0].Key, language);
-
-                    for (int i = 1; i < parts.Count; i++)
-                    {
-                        double needed = Math.Round(at) + (at > 0.0 ? Gap(columns, i) : 0) - columns[i].Value;
-                        delta = Math.Max(delta, needed);
-                        at = columns[i].Value + delta + Width(parts[i].Key, language);
+                        double end =
+                            (i == 1 ? 0 : places[row][i - 1].Value + moved[i - 1])
+                            + Width(rows[row][i - 1].Key, language);
+                        int needed =
+                            (int)Math.Round(end) + (end > 0.0 ? Gap(places[row], i) : 0) - places[row][i].Value;
+                        int column = i == rows[row].Count - 1 ? 0 : i;
+                        moved[column] = Math.Max(moved[column], needed);
                     }
                 }
 
-                return (int)delta;
+                return moved;
             });
     }
 }
