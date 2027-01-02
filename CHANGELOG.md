@@ -4,6 +4,10 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+## 8.0.0 (2027-01-02)
+
+The app, its setup and its command line speak ten languages; drawings, commands and programs stay as they are.
+
 **NEW.** The app speaks ten languages: English, 简体中文, Español, Português (Brasil), Français, Deutsch, 日本語, 한국어,
 Русский and Tiếng Việt. Options, tab OpenCAD2D, starts with **Language**, the ten by their own names. Apply or OK changes the
 window at once, with no restart, and neither the drawing nor the command running is touched. A first start takes the language
@@ -21,7 +25,7 @@ the app.
 **CHANGED.** The release is compiled ahead: a drawing of 40 000 objects, the first one opened, takes 0.37 s for 0.66 s, and the
 window 0.68 s for 0.70 s. The program folder is 76 MB larger.
 
-**CHANGED.** Some public constants of OpenCAD2D.Core and the app that hold a sentence (titles and messages) are `static readonly` now: code
+**BREAKING.** Some public constants of OpenCAD2D.Core and the app that hold a sentence (titles and messages) are `static readonly` now: code
 that uses them in an attribute, a `case` or a `const` of its own has to be changed, and all other code compiled again.
 
 **FIXED.** A contextual ribbon tab (Hatch, Table Cell, Image, PDF Underlay, Array, Block Editor) wider than the window
