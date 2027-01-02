@@ -130,7 +130,11 @@ namespace OpenCAD2D.Wpf
                 IReadOnlyList<string> labels = Labels;
                 dc.DrawRectangle(Tile, i == Picked ? Accent : null, rect);
                 var label = new FormattedText(
-                    labels != null && i < labels.Count && !string.IsNullOrEmpty(labels[i]) ? labels[i] : "*Current*",
+                    CadUiLanguage.Show(
+                        labels != null && i < labels.Count && !string.IsNullOrEmpty(labels[i])
+                            ? labels[i]
+                            : CadTexts.Get("ui.cad-tiles-view.current")
+                    ),
                     CultureInfo.InvariantCulture,
                     FlowDirection.LeftToRight,
                     new Typeface("Consolas"),
@@ -195,7 +199,11 @@ namespace OpenCAD2D.Wpf
         public CadTilesView()
         {
             Unloaded += (s, e) => _settle?.Stop();
+            CadUiLanguage.LanguageChanged += OnLanguageChanged;
         }
+
+        // The words of the tiles are drawn, not bound: drawn again in the new language.
+        private void OnLanguageChanged(object sender, EventArgs e) => InvalidateVisual();
 
         /// <summary>Gets the place of a tile in an area, in device-independent pixels, with a gap between tiles.</summary>
         /// <param name="box">The tile as shares of the area, from (0, 0) at the lower left.</param>
@@ -476,7 +484,7 @@ namespace OpenCAD2D.Wpf
                 );
                 dc.DrawText(
                     new FormattedText(
-                        MainViewModel.TileViewportLabel,
+                        CadUiLanguage.Show(MainViewModel.ViewportText),
                         CultureInfo.InvariantCulture,
                         FlowDirection.LeftToRight,
                         new Typeface("Consolas"),

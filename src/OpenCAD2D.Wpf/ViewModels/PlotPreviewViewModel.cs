@@ -74,7 +74,7 @@ namespace OpenCAD2D.Wpf
                 if (Settings.FitToPaper)
                 {
                     scale = Page.IsEmpty
-                        ? "Fit"
+                        ? CadTexts.Get("ui.plot-preview.fit")
                         : "1:" + (1.0 / Page.Scale).ToString("0.##", CultureInfo.InvariantCulture);
                 }
                 else
@@ -96,15 +96,12 @@ namespace OpenCAD2D.Wpf
                 string device = string.IsNullOrEmpty(Settings.DeviceName)
                     ? CadPlotSettings.PdfDevice
                     : Settings.DeviceName;
-                return device
-                    + " · "
-                    + Settings.Paper.Name
-                    + " "
-                    + (Settings.Landscape ? "landscape" : "portrait")
-                    + " · "
-                    + scale
-                    + " · "
-                    + table;
+                // Joined and not added up, so that each word keeps where it came from.
+                string turned = Settings.Landscape
+                    ? CadTexts.Get("ui.plot-preview.landscape")
+                    : CadTexts.Get("ui.plot-preview.portrait");
+                string paper = CadTexts.Join(device + " · " + Settings.Paper.Name + " ", turned);
+                return CadTexts.Join(CadTexts.Join(paper, " · ", scale), " · ", table);
             }
         }
 

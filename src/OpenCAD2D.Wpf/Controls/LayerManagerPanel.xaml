@@ -389,10 +389,16 @@
                             Focusable="False"
                             Style="{StaticResource Check}"
                             Margin="0,0,0,6"
-                            Content="{local:T ui.layer-manager-panel.apply-to-layers-toolbar}"
+                            AutomationProperties.Name="{local:T ui.layer-manager-panel.apply-to-layers-toolbar}"
                             IsChecked="{Binding ApplyFilterToToolbar, Mode=TwoWay}"
                             ToolTip="{local:T ui.layer-manager-panel.tip.the-layer-box-of-the-ribbon}"
-                        />
+                        >
+                            <TextBlock
+                                MaxWidth="150"
+                                TextWrapping="Wrap"
+                                Text="{local:T ui.layer-manager-panel.apply-to-layers-toolbar}"
+                            />
+                        </CheckBox>
                         <TextBlock
                             Foreground="{StaticResource GhTextMuted}"
                             TextWrapping="Wrap"
@@ -521,6 +527,7 @@
                 <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                     <DockPanel
                         MinWidth="{Binding TableMinWidth}"
+                        Grid.IsSharedSizeScope="True"
                         Width="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"
                     >
                         <Border DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
@@ -533,7 +540,7 @@
                                     <ColumnDefinition Width="40" />
                                     <ColumnDefinition Width="120" />
                                     <ColumnDefinition Width="120" />
-                                    <ColumnDefinition Width="104" />
+                                    <ColumnDefinition Width="Auto" MinWidth="104" SharedSizeGroup="Weight" />
                                     <ColumnDefinition Width="92" />
                                     <ColumnDefinition Width="112" />
                                     <ColumnDefinition Width="48" />
@@ -842,7 +849,7 @@
                                             <ColumnDefinition Width="40" />
                                             <ColumnDefinition Width="120" />
                                             <ColumnDefinition Width="120" />
-                                            <ColumnDefinition Width="104" />
+                                            <ColumnDefinition Width="Auto" MinWidth="104" SharedSizeGroup="Weight" />
                                             <ColumnDefinition Width="92" />
                                             <ColumnDefinition Width="112" />
                                             <ColumnDefinition Width="48" />

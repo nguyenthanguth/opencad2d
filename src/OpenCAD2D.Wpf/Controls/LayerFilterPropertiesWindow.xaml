@@ -33,6 +33,7 @@
                 <Setter Property="Margin" Value="8,5" />
                 <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
             </Style>
             <Style x:Key="RuleBox" TargetType="TextBox" BasedOn="{StaticResource StyleBox}">
                 <Setter Property="Margin" Value="3,2" />

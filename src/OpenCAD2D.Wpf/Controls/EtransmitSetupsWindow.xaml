@@ -73,7 +73,7 @@
             </Border>
 
             <DockPanel Margin="12">
-                <StackPanel DockPanel.Dock="Right" Width="90" Margin="10,0,0,0">
+                <StackPanel DockPanel.Dock="Right" MinWidth="90" Margin="10,0,0,0">
                     <Button
                         Style="{StaticResource GhDialogButton}"
                         Content="{local:T ui.etransmit-setups.new}"

@@ -10,11 +10,12 @@ namespace OpenCAD2D.Wpf
     {
         /// <summary>What a plotter is: "OpenCAD2D PDF · vector, built in", "Office printer · printer of Windows".</summary>
         internal static string Plotter(string device, bool isRaster, bool isPrinter) =>
-            device
-            + (
-                isPrinter ? " · printer of Windows"
-                : isRaster ? " · raster, built in"
-                : " · vector, built in"
+            CadTexts.Join(
+                device,
+                " · ",
+                isPrinter ? CadTexts.Get("ui.plot-device-text.printer-of-windows")
+                    : isRaster ? CadTexts.Get("ui.plot-device-text.raster-built-in")
+                    : CadTexts.Get("ui.plot-device-text.vector-built-in")
             );
 
         /// <summary>

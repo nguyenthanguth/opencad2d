@@ -329,10 +329,10 @@ namespace OpenCAD2D.Wpf
         private string _lastAction = CadTexts.Get("ui.main.move");
 
         /// <summary>Gets the text of the Parameter button: the parameter last made, with its arrow.</summary>
-        public string ParameterButton => _lastParameter + " ▾";
+        public string ParameterButton => CadTexts.Join(_lastParameter, " ▾");
 
         /// <summary>Gets the text of the Action button: the action last made, with its arrow.</summary>
-        public string ActionButton => _lastAction + " ▾";
+        public string ActionButton => CadTexts.Join(_lastAction, " ▾");
 
         /// <summary>Gets the items of the menu the Parameter button opens, one for each kind of parameter; Lookup is greyed, as its table is not in this version.</summary>
         internal IReadOnlyList<CadMenuItemViewModel> ParameterItems

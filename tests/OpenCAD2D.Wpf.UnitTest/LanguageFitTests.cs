@@ -51,13 +51,9 @@ namespace OpenCAD2D.Wpf.UnitTest
         [InlineData("ru")]
         public void NoTextOfAnyWindowIsCutOverlappedOrWithoutAGlyph(string tag)
         {
-            // A fault is a language's own where its window shows more of that kind than it does in English.
-            ILookup<string, string> english = English.Value(this).ToLookup(Place);
-            List<string> found = Walked(tag)
-                .GroupBy(Place)
-                .Where(g => g.Count() > english[g.Key].Count())
-                .SelectMany(g => g)
-                .ToList();
+            // A fault is a language's own unless English has the same one, on the very same control.
+            var english = new HashSet<string>(English.Value(this).Select(f => f.Key), StringComparer.Ordinal);
+            List<string> found = Walked(tag).Where(f => !english.Contains(f.Key)).Select(f => f.Line).ToList();
             Assert.True(found.Count == 0, found.Count + " faults\n" + string.Join("\n", found));
         }
 
@@ -66,16 +62,10 @@ namespace OpenCAD2D.Wpf.UnitTest
         // English is walked once, by the first language asked for.
         private sealed class LazyWalk
         {
-            private List<string> _found;
+            private List<(string Key, string Line)> _found;
 
-            public List<string> Value(LanguageFitTests tests) => _found ?? (_found = tests.Walked("en"));
-        }
-
-        // "tag | window | kind: text" as the window and the kind.
-        private static string Place(string found)
-        {
-            string[] parts = found.Split(new[] { " | " }, 3, StringSplitOptions.None);
-            return parts[1] + " | " + parts[2].Substring(0, parts[2].IndexOf(':'));
+            public List<(string Key, string Line)> Value(LanguageFitTests tests) =>
+                _found ?? (_found = tests.Walked("en"));
         }
 
         // The contextual tabs have no panels that shrink: one wider than the window scrolls across.
@@ -213,9 +203,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             return true;
         }
 
-        private List<string> Walked(string tag)
+        // Every fault of a language, each with the window, the kind and the control it is on as its key.
+        private List<(string Key, string Line)> Walked(string tag)
         {
-            var found = new List<string>();
+            var found = new List<(string Key, string Line)>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
             var types = new HashSet<string>(StringComparer.Ordinal);
             var failed = new List<string>();
@@ -240,11 +231,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                                 types.Add(element.GetType().Name);
                             }
 
-                            foreach (string fault in LanguageFit.Faults(host))
+                            foreach ((string at, string fault) in LanguageFit.Faults(host))
                             {
-                                if (seen.Add(name + " | " + fault))
+                                string key = name + " | " + fault.Substring(0, fault.IndexOf(':')) + " | " + at;
+
+                                if (seen.Add(key))
                                 {
-                                    found.Add(tag + " | " + name + " | " + fault);
+                                    found.Add((key, tag + " | " + name + " | " + fault));
                                 }
                             }
                         }
@@ -266,6 +259,17 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
 
             Assert.True(failure == null, failure?.ToString());
+            List<string> unwalked = typeof(CadWorkspace)
+                .Assembly.GetTypes()
+                .Where(t =>
+                    !t.IsAbstract
+                    && (typeof(Window).IsAssignableFrom(t) || typeof(UserControl).IsAssignableFrom(t))
+                    && !types.Contains(t.Name)
+                    && !LanguageFitHooks.Apart.ContainsKey(t.Name)
+                )
+                .Select(t => t.Name)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToList();
             string output = Environment.GetEnvironmentVariable("OPENCAD2D_FIT_OUT");
 
             if (!string.IsNullOrEmpty(output))
@@ -273,30 +277,20 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Directory.CreateDirectory(output);
                 File.WriteAllText(
                     Path.Combine(output, "found-" + tag + ".txt"),
-                    string.Join("\n", found) + "\n",
+                    string.Join("\n", found.Select(f => f.Line)) + "\n",
                     new UTF8Encoding(false)
                 );
                 File.WriteAllText(
                     Path.Combine(output, "walked-" + tag + ".txt"),
-                    "not made: "
-                        + string.Join("\n", failed)
-                        + "\nnever walked: "
-                        + string.Join(
-                            " ",
-                            typeof(CadWorkspace)
-                                .Assembly.GetTypes()
-                                .Where(t =>
-                                    !t.IsAbstract
-                                    && (typeof(Window).IsAssignableFrom(t) || typeof(UserControl).IsAssignableFrom(t))
-                                    && !types.Contains(t.Name)
-                                )
-                                .Select(t => t.Name)
-                                .OrderBy(n => n, StringComparer.Ordinal)
-                        )
+                    "not made: " + string.Join("\n", failed) + "\nnever walked: " + string.Join(" ", unwalked)
                 );
             }
 
             _output.WriteLine(found.Count + " faults");
+            Assert.True(
+                unwalked.Count == 0,
+                "never walked: " + string.Join(" ", unwalked) + "\nnot made: " + string.Join("\n", failed)
+            );
             return found;
         }
 
@@ -674,6 +668,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                 });
             }
 
+            // The window the app shows while it starts.
+            Window("splash", () =>
+            {
+                var window = new CadSplashWindow(typeof(CadWorkspace).Assembly, "OpenCAD2D");
+                return (window, window.Body);
+            });
+
             // Layouts, printing, views and sheet sets.
             foreach ((string name, Func<Window> make) in LanguageMarksLayoutTests.Windows(folder))
             {
@@ -685,8 +686,20 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
 
             Workspace(Model(room), check);
+            types.Add(nameof(GlobalSettingsWindow)); // walked in each of its tabs, as "options:"
 
             ContextualTabs(Model, room, blocks, check);
+
+            foreach (
+                (string name, Func<Window> make) in LanguageFitHooks.Rest(() => Model(room), () => Model(blocks), types)
+            )
+            {
+                Window(name, () =>
+                {
+                    Window window = make();
+                    return (window, (FrameworkElement)window.Content);
+                });
+            }
         }
 
         // The window a dialog's content was made in; null where it has none any more.

@@ -324,7 +324,7 @@
                                 local:TableStyleFieldLinks.RowKeys="Fill,Alignment,Format,,,HorizontalMargin,VerticalMargin"
                             >
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="100" />
+                                    <ColumnDefinition Width="Auto" MinWidth="100" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
@@ -465,7 +465,7 @@
                                 local:TableStyleFieldLinks.RowKeys="TextStyle,TextHeight,TextColor"
                             >
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="100" />
+                                    <ColumnDefinition Width="Auto" MinWidth="100" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
@@ -546,7 +546,7 @@
                             <StackPanel Visibility="{Binding IsBorders, Converter={StaticResource Shown}}">
                                 <Grid local:TableStyleFieldLinks.RowKeys="BorderWeight,,BorderColor">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="100" />
+                                        <ColumnDefinition Width="Auto" MinWidth="100" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>

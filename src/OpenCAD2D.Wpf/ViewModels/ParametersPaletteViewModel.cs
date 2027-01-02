@@ -65,7 +65,8 @@ namespace OpenCAD2D.Wpf
         public bool IsAngle { get; }
 
         /// <summary>Gets the kind of the parameter: "User" or "Dimensional".</summary>
-        public string Kind => IsUser ? "User" : "Dimensional";
+        public string Kind =>
+            IsUser ? CadTexts.Get("ui.parameters-palette.user") : CadTexts.Get("ui.constraint-settings.dimensional");
     }
 
     /// <summary>

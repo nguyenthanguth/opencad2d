@@ -352,7 +352,7 @@ namespace OpenCAD2D.Wpf
                     true
                 ),
                 Row(CadTexts.Get("ui.view-manager.annotation-scale"), "1:1", true),
-                Row(CadTexts.Get("ui.view-manager.visual-style"), "2D Wireframe", true),
+                Row(CadTexts.Get("ui.view-manager.visual-style"), CadTexts.Get("ui.new-view.2d-wireframe"), true),
                 Row(CadTexts.Get("ui.view-manager.background"), CadTexts.Get("ui.view-manager.none-in-brackets"), true),
                 Row(
                     CadTexts.Get("ui.view-manager.live-section"),

@@ -255,13 +255,7 @@
                                     HorizontalAlignment="Center"
                                     Icon="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}"
                                 />
-                                <TextBlock
-                                    Text="{local:Shown}"
-                                    HorizontalAlignment="Center"
-                                    MaxWidth="66"
-                                    TextWrapping="Wrap"
-                                    TextAlignment="Center"
-                                />
+                                <local:RibbonButtonLabel Text="{local:Shown}" HorizontalAlignment="Center" />
                             </StackPanel>
                         </DataTemplate>
                     </Setter.Value>
@@ -441,13 +435,7 @@
                                     HorizontalAlignment="Center"
                                     Icon="{Binding Tag, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
                                 />
-                                <TextBlock
-                                    Text="{local:Shown}"
-                                    HorizontalAlignment="Center"
-                                    MaxWidth="66"
-                                    TextWrapping="Wrap"
-                                    TextAlignment="Center"
-                                />
+                                <local:RibbonButtonLabel Text="{local:Shown}" HorizontalAlignment="Center" />
                             </StackPanel>
                         </DataTemplate>
                     </Setter.Value>
@@ -5292,7 +5280,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                             />
                             <!-- A column of small toggles as wide as the two large ones it replaced, so that File Tabs costs the
                                  tab no width: View takes its first step at 1234, as before. -->
-                            <WrapPanel Style="{StaticResource SmallColumn}" Width="94">
+                            <StackPanel MinWidth="94" Height="72" VerticalAlignment="Top">
                                 <ToggleButton
                                     Style="{StaticResource SmallToggle}"
                                     Tag="{StaticResource GhIconViewports.Color}"
@@ -5314,7 +5302,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     IsChecked="{Binding Model.IsFileListShown, Mode=TwoWay}"
                                     ToolTip="{local:T ui.workspace.tip.drawings-the-list-of-open-drawings}"
                                 />
-                            </WrapPanel>
+                            </StackPanel>
                         </StackPanel>
                     </local:RibbonPanel>
                     <local:RibbonPanel

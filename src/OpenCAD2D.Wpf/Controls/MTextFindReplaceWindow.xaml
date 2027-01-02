@@ -74,7 +74,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="16" />
-                    <ColumnDefinition Width="120" />
+                    <ColumnDefinition Width="Auto" MinWidth="120" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel>

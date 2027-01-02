@@ -238,6 +238,7 @@
                         />
                         <TextBlock
                             Text="{local:Shown ScaleNote}"
+                            ToolTip="{local:Shown ScaleNote}"
                             Margin="8,0,0,0"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"

@@ -152,6 +152,7 @@
                 >
                     <StackPanel>
                         <TextBlock
+                            TextWrapping="Wrap"
                             Text="{local:T ui.right-click-customization.if-no-objects-are-selected-right}"
                             Margin="0,0,0,6"
                         />
@@ -177,6 +178,7 @@
                 >
                     <StackPanel>
                         <TextBlock
+                            TextWrapping="Wrap"
                             Text="{local:T ui.right-click-customization.if-one-or-more-objects-are}"
                             Margin="0,0,0,6"
                         />

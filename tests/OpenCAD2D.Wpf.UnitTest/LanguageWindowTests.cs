@@ -13,6 +13,7 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
 using GeometryHelper.Dxf;
+using OpenCAD2D.SheetSets;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -131,6 +132,186 @@ namespace OpenCAD2D.Wpf.UnitTest
             "Lớp",
             "Lớp",
         };
+
+        // BEDIT's <Current Drawing> is a word of the language on the screen, and the block editor's own name underneath.
+        [Theory]
+        [InlineData("en")]
+        [InlineData("de")]
+        [InlineData("zh-CN")]
+        public void TheDialogOfBedit_SaysCurrentDrawingInTheLanguage_AndTakesItTypedAsShownOrInEnglish(string tag)
+        {
+            OnWindowThread(() =>
+            {
+                CadUiLanguage.Use(CadLanguage.Find(tag));
+                var dialog = new BlockEditViewModel(
+                    new CadBlockEditRequest(
+                        CadDocument.From(CadTemplate.CreateMetric(), "plan.dxf"),
+                        "Edit Block Definition",
+                        CadBlockEditor.CurrentDrawing
+                    )
+                );
+                var window = new BlockEditWindow(dialog);
+                var body = (FrameworkElement)window.Content;
+                window.Content = null;
+                body.DataContext = dialog;
+                body.Resources = window.Resources;
+                Lay(body);
+                string shown = CadUiLanguage.Show(CadTexts.Get("ui.block-edit.current-drawing-name"));
+                TextBox box = LanguageFit.All(body).OfType<TextBox>().First();
+                Assert.Equal(tag == "en", shown == CadBlockEditor.CurrentDrawing);
+                Assert.Equal(shown, box.Text);
+                Assert.Contains(LanguageFit.All(body).OfType<TextBlock>(), t => t.Text == shown);
+
+                box.Text = "DOOR";
+                Assert.Equal("DOOR", dialog.Name);
+
+                // Typed as the list says it, in any case of its letters and with a space left beside it.
+                box.Text = " " + shown.ToUpperInvariant();
+                Assert.Equal(CadBlockEditor.CurrentDrawing, dialog.Name);
+                Assert.True(dialog.CanOk);
+
+                box.Text = "DOOR";
+                box.Text = CadBlockEditor.CurrentDrawing;
+                Assert.Equal(CadBlockEditor.CurrentDrawing, dialog.Name);
+                Assert.Equal(shown, box.Text);
+                Assert.True(dialog.CanOk);
+            });
+        }
+
+        // A value chosen from a list, as the user does it: the list says it in the language, what is written is the same.
+        [Theory]
+        [InlineData("de")]
+        [InlineData("zh-CN")]
+        public void YesAndNoChosenInASheetSetGrid_AreWrittenAsTheSetKeepsThem(string tag)
+        {
+            using (var kit = new SheetSetDialogKit())
+            {
+                CadSheetSetFile file = kit.Make();
+                Assert.False(kit.Reopen().SheetSet.PromptForTemplate);
+
+                OnWindowThread(() =>
+                {
+                    CadUiLanguage.Use(CadLanguage.Find(tag));
+                    var dialog = new SheetSetPropertiesViewModel(file);
+                    var window = new SheetSetPropertiesWindow(dialog);
+                    FrameworkElement body = Taken(window);
+                    body.DataContext = window.DataContext;
+                    Lay(body);
+                    ComboBox combo = LanguageFit
+                        .All(body)
+                        .OfType<ComboBox>()
+                        .Single(c => (c.DataContext as SheetSetGridRow)?.Label == "Prompt for template");
+                    List<string> said = combo.Items.Cast<string>().Select(CadUiLanguage.Show).ToList();
+                    Assert.Equal(new[] { CadUiLanguage.Show(CadTexts.Get("ui.common.yes")), said[1] }, said);
+                    Assert.DoesNotContain("Yes", said);
+                    Assert.DoesNotContain("No", said);
+
+                    combo.SelectedIndex = 0;
+
+                    Assert.True(dialog.Apply());
+                });
+
+                Assert.True(kit.Reopen().SheetSet.PromptForTemplate);
+            }
+        }
+
+        [Theory]
+        [InlineData("de")]
+        [InlineData("zh-CN")]
+        public void YesNoAndOnOffChosenInProperties_ChangeTheObjects(string tag)
+        {
+            OnWindowThread(() =>
+            {
+                var model = new MainViewModel { ShowMissingShx = null };
+                model.NewDrawing();
+
+                foreach (string line in new[] { "RECTANG", "0,0", "100,80", "DIMLINEAR", "0,0", "100,0", "50,-20" })
+                {
+                    model.Execute(line);
+                }
+
+                CadUiLanguage.Use(CadLanguage.Find(tag));
+                var workspace = new CadWorkspace { DataContext = model };
+
+                try
+                {
+                    List<DxfEntity> drawn = model.Document.Database.ModelSpace.Cast<DxfEntity>().ToList();
+
+                    ComboBox Choice(string handle, string label)
+                    {
+                        model.Document.Selection.Set(new[] { handle });
+                        workspace.Measure(new Size(1600, 2400));
+                        workspace.Arrange(new Rect(0, 0, 1600, 2400));
+                        workspace.UpdateLayout();
+                        workspace.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                        return LanguageFit
+                            .All(workspace)
+                            .OfType<ComboBox>()
+                            .First(c => (c.DataContext as PropertyRowViewModel)?.Label == label);
+                    }
+
+                    ComboBox closed = Choice(drawn[0].Handle, "Closed");
+                    Assert.DoesNotContain("No", closed.Items.Cast<string>().Select(CadUiLanguage.Show));
+                    closed.SelectedIndex = closed.Items.IndexOf("No");
+                    Assert.Equal("No", ((PropertyRowViewModel)Choice(drawn[0].Handle, "Closed").DataContext).Value);
+
+                    ComboBox line1 = Choice(drawn[1].Handle, "Dim line 1");
+                    Assert.DoesNotContain("Off", line1.Items.Cast<string>().Select(CadUiLanguage.Show));
+                    line1.SelectedIndex = line1.Items.IndexOf("Off");
+                    Assert.Equal(
+                        "Off",
+                        ((PropertyRowViewModel)Choice(drawn[1].Handle, "Dim line 1").DataContext).Value
+                    );
+                }
+                finally
+                {
+                    workspace.DrawingCanvas.Dispose();
+                }
+            });
+        }
+
+        // The words the app had written into its code, each now a word of the language on the screen only.
+        [Theory]
+        [InlineData("zh-CN", "开始", "[-][俯视][二维线框]", "二维线框")]
+        [InlineData("de", "Start", "[-][Oben][2D-Drahtkörper]", "2D-Drahtkörper")]
+        public void TheStartTabTheViewportLabelAndTheVisualStyle_AreSaidInTheLanguage(
+            string tag,
+            string start,
+            string label,
+            string style
+        )
+        {
+            OnWindowThread(() =>
+            {
+                var model = new MainViewModel { ShowMissingShx = null };
+                Assert.Equal("Start", model.FileTabs[0].Name);
+                model.NewDrawing();
+
+                CadUiLanguage.Use(CadLanguage.Find(tag));
+
+                Assert.Equal("Start", model.FileTabs[0].Name);
+                Assert.Equal(start, CadUiLanguage.Show(model.FileTabs[0].Name));
+                Assert.Equal(MainViewModel.ModelViewportLabel, model.ViewportLabel);
+                Assert.Equal(label, CadUiLanguage.Show(model.ViewportLabel));
+
+                model.Document.Selection.Set(new string[0]);
+                string visual = model
+                    .PropertyGroups.SelectMany(g => g.Rows)
+                    .Single(r => r.Label == "Visual style")
+                    .Value;
+                Assert.Equal("2D Wireframe", visual);
+                Assert.Equal(style, CadUiLanguage.Show(visual));
+            });
+        }
+
+        // The content of a window out of it, with the window's resources.
+        private static FrameworkElement Taken(Window window)
+        {
+            var body = (FrameworkElement)window.Content;
+            window.Content = null;
+            var host = new Border { Child = body, Resources = window.Resources };
+            return host;
+        }
 
         private static LanguageTextsView View()
         {

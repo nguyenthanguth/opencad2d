@@ -6,6 +6,7 @@
     Title="{local:T ui.drafting-settings.title.drafting-settings}"
     Width="680"
     Height="540"
+    SizeToContent="Height"
     WindowStyle="None"
     ResizeMode="NoResize"
     ShowInTaskbar="False"
@@ -148,6 +149,7 @@
 
     <Border
         x:Name="Root"
+        MinHeight="540"
         Background="{StaticResource GhPanel}"
         BorderBrush="{StaticResource GhBorder}"
         BorderThickness="1"
@@ -728,7 +730,7 @@
                                         <Button
                                             Style="{StaticResource GhDialogButton}"
                                             Content="{local:T ui.drafting-settings.new}"
-                                            Width="74"
+                                            MinWidth="74"
                                             Margin="0,0,0,8"
                                             Command="{Binding NewAngleCommand}"
                                             IsEnabled="{Binding CanAddAngle}"

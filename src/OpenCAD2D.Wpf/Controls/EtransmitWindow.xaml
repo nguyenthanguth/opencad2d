@@ -269,6 +269,8 @@
                                     <TextBlock
                                         Grid.Column="3"
                                         Text="{local:T ui.etransmit.version}"
+                                        TextTrimming="CharacterEllipsis"
+                                        ToolTip="{local:T ui.etransmit.version}"
                                         Margin="6,0,0,0"
                                         FontSize="11"
                                         Foreground="{StaticResource GhTextMuted}"

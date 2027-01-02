@@ -212,11 +212,11 @@
                         Margin="0,8,0,0"
                     />
                     <Border BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="4">
-                        <DockPanel>
+                        <DockPanel Grid.IsSharedSizeScope="True">
                             <Grid DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="54" />
+                                    <ColumnDefinition Width="Auto" MinWidth="54" SharedSizeGroup="Space" />
                                     <ColumnDefinition Width="80" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
@@ -266,7 +266,7 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="54" />
+                                                <ColumnDefinition Width="Auto" MinWidth="54" SharedSizeGroup="Space" />
                                                 <ColumnDefinition Width="80" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>

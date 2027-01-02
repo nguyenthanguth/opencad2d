@@ -349,7 +349,9 @@ namespace OpenCAD2D.Wpf
                     Details.Add(
                         new SheetSetDetailRow(
                             CadTexts.Get("ui.sheet-set-manager.category"),
-                            category == null || category.Name.Length == 0 ? "None" : category.Name
+                            category == null || category.Name.Length == 0
+                                ? CadTexts.Get("ui.common.none")
+                                : category.Name
                         )
                     );
                     Details.Add(

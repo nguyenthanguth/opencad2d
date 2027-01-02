@@ -523,7 +523,7 @@
                         >
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="Auto" MinWidth="170" />
                                     <ColumnDefinition Width="280" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>

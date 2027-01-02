@@ -345,6 +345,7 @@
                             <TextBlock
                                 Style="{StaticResource Key}"
                                 Text="{local:T ui.check-for-updates.installed-version}"
+                                TextWrapping="Wrap"
                             />
                             <TextBlock Grid.Column="1" Text="{local:Shown InstalledVersion}" />
                             <TextBlock

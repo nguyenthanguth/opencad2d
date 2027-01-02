@@ -843,7 +843,7 @@
                         >
                             <Grid TextElement.Foreground="{StaticResource GhTextMuted}">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="80" />
+                                    <ColumnDefinition Width="Auto" MinWidth="80" />
                                     <ColumnDefinition Width="8" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>

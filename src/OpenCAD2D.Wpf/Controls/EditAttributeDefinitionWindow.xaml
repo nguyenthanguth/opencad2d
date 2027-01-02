@@ -76,7 +76,7 @@
 
             <Grid Margin="16,12" VerticalAlignment="Center">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="78" />
+                    <ColumnDefinition Width="Auto" MinWidth="78" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>

@@ -38,6 +38,15 @@ namespace OpenCAD2D.Wpf
         /// <summary>The label at the top left of each tile of model space while it is tiled, the current tile's included: every tile looks down on the plan.</summary>
         public const string TileViewportLabel = "[-][Top][2D Wireframe]";
 
+        // The two labels above, one text, as the screen translates it.
+        internal static readonly string ViewportText = CadTexts.Lasting(
+            CadTexts.Join(
+                CadTexts.Join("[-][", CadTexts.Get("ui.main.viewport-top"), "]["),
+                CadTexts.Get("ui.new-view.2d-wireframe"),
+                "]"
+            )
+        );
+
         private const int HistoryShown = 3;
 
         /// <summary>How many typed lines Up and Down recall: the last 500; an older one is let go, as a session of Remote or script lines would else keep every one it ever ran.</summary>
@@ -630,7 +639,7 @@ namespace OpenCAD2D.Wpf
         public string ViewportLabel =>
             Document?.BlockEditor is CadBlockEditor editor
                 ? CadTexts.Format("ui.main.block-editor-2d-wireframe", editor.Name)
-            : IsModelSpace ? (ModelTiles?.IsTiled == true ? TileViewportLabel : ModelViewportLabel)
+            : IsModelSpace ? ViewportText
             : string.Empty;
 
         /// <summary>Gets the text of the selection box of Properties: "No selection", "Line (1)", "Circle (2)".</summary>

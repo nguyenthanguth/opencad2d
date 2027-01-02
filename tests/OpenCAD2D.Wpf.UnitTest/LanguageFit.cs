@@ -33,21 +33,48 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
-        /// <summary>Gets all the faults of the texts of a laid-out tree, each as "kind: text".</summary>
-        public static IEnumerable<string> Faults(FrameworkElement root) =>
-            Cut(root)
-                .Select(t => "cut: " + t)
+        /// <summary>
+        /// Gets all the faults of the texts of a laid-out tree, each as "kind: text", with the place in the tree of the
+        /// control it is on: the same control has the same place in every language.
+        /// </summary>
+        public static IEnumerable<(string At, string Text)> Faults(FrameworkElement root) =>
+            CutTexts(root)
+                .Select(t => (At: Place(t, root), Text: "cut: " + t.Text))
                 .Concat(Trimmed(root))
                 .Concat(Over(root))
                 .Concat(Narrow(root))
                 .Concat(Boxes(root))
-                .Select(f => f.Replace("\r", string.Empty).Replace("\n", "\\n"));
+                .Select(f => (f.At, f.Text.Replace("\r", string.Empty).Replace("\n", "\\n")));
+
+        // The way down from the root: the type and the number of every element among those of its holder.
+        private static string Place(DependencyObject element, DependencyObject root)
+        {
+            var steps = new List<string>();
+
+            for (DependencyObject at = element; at != null && at != root; at = VisualTreeHelper.GetParent(at))
+            {
+                DependencyObject holder = VisualTreeHelper.GetParent(at);
+                int number = 0;
+
+                while (holder != null && !ReferenceEquals(VisualTreeHelper.GetChild(holder, number), at))
+                {
+                    number++;
+                }
+
+                steps.Add(at.GetType().Name + number.ToString(CultureInfo.InvariantCulture));
+            }
+
+            steps.Reverse();
+            return string.Join("/", steps);
+        }
 
         /// <summary>
         /// The texts of which a part is outside what their panels show: those a ScrollViewer can bring into view, and those
         /// that end in an ellipsis on purpose, aside.
         /// </summary>
-        public static IEnumerable<string> Cut(FrameworkElement root)
+        public static IEnumerable<string> Cut(FrameworkElement root) => CutTexts(root).Select(t => t.Text);
+
+        private static IEnumerable<TextBlock> CutTexts(FrameworkElement root)
         {
             foreach (TextBlock text in Texts(root).Where(t => t.TextTrimming == TextTrimming.None))
             {
@@ -59,9 +86,42 @@ namespace OpenCAD2D.Wpf.UnitTest
                     && (seen.IsEmpty || seen.Width < whole.Width - 1.5 || seen.Height < whole.Height - 1.5)
                 )
                 {
-                    yield return text.Text;
+                    yield return text;
+                }
+                else if (WantsLines(text))
+                {
+                    yield return text;
                 }
             }
+        }
+
+        // A text that wraps and was given less height than its lines take: the last of them are not drawn.
+        private static bool WantsLines(TextBlock text)
+        {
+            double room = text.ActualWidth - text.Padding.Left - text.Padding.Right;
+
+            if (text.TextWrapping == TextWrapping.NoWrap || room <= 0 || string.IsNullOrEmpty(text.Text))
+            {
+                return false;
+            }
+
+            var lines = new FormattedText(
+                text.Text,
+                CultureInfo.GetCultureInfo(text.Language.IetfLanguageTag),
+                FlowDirection.LeftToRight,
+                new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch),
+                text.FontSize,
+                Brushes.Black,
+                null,
+                TextOptions.GetTextFormattingMode(text),
+                1.0
+            )
+            {
+                // A hair more than the room, as the layout rounds its width.
+                MaxTextWidth = room + 0.5,
+            };
+
+            return lines.Height > text.ActualHeight - text.Padding.Top - text.Padding.Bottom + 4;
         }
 
         private static IEnumerable<TextBlock> Texts(FrameworkElement root) =>
@@ -92,10 +152,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                         seen.Intersect(new Rect(0, seen.Y, root.RenderSize.Width, seen.Height));
                     }
 
-                    // What is scrolled out of sight now lies over nothing.
+                    // What is scrolled out of sight now lies over nothing, whichever way it was scrolled.
                     if (now && !seen.IsEmpty)
                     {
-                        seen.Intersect(new Rect(seen.X, shown.Y, seen.Width, shown.Height));
+                        seen.Intersect(shown);
                     }
                     else if (!seen.IsEmpty)
                     {
@@ -205,7 +265,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
-        private static IEnumerable<string> Trimmed(FrameworkElement root)
+        private static IEnumerable<(string At, string Text)> Trimmed(FrameworkElement root)
         {
             foreach (TextBlock text in Texts(root))
             {
@@ -218,13 +278,13 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 if (Natural(text, text.Text) > room + 1 && !Told(text, root, text.Text))
                 {
-                    yield return "ellipsis: " + text.Text;
+                    yield return (Place(text, root), "ellipsis: " + text.Text);
                 }
             }
         }
 
         // Where the ink of a text is, and the boxes a text must keep out of.
-        private static IEnumerable<string> Over(FrameworkElement root)
+        private static IEnumerable<(string At, string Text)> Over(FrameworkElement root)
         {
             var texts = new List<(TextBlock Text, Rect Ink)>();
 
@@ -269,7 +329,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     if (Crosses(ink, texts[j].Ink))
                     {
-                        yield return "over: " + text.Text + " | " + texts[j].Text.Text;
+                        yield return (
+                            Place(text, root) + " " + Place(texts[j].Text, root),
+                            "over: " + text.Text + " | " + texts[j].Text.Text
+                        );
                     }
                 }
 
@@ -277,7 +340,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     if (Crosses(ink, at) && !box.IsAncestorOf(text) && !text.IsAncestorOf(box))
                     {
-                        yield return "over-box: " + text.Text + " | " + box.GetType().Name + " " + box.Name;
+                        yield return (
+                            Place(text, root) + " " + Place(box, root),
+                            "over-box: " + text.Text + " | " + box.GetType().Name + " " + box.Name
+                        );
                     }
                 }
             }
@@ -290,7 +356,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         // A box that shows one line and scrolls it: a read-only text, and the choices a list box of one line can show.
-        private static IEnumerable<string> Narrow(FrameworkElement root)
+        private static IEnumerable<(string At, string Text)> Narrow(FrameworkElement root)
         {
             foreach (TextBox box in All(root).OfType<TextBox>())
             {
@@ -305,7 +371,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     && !Told(box, root, box.Text)
                 )
                 {
-                    yield return "cut-in-box: " + box.Text;
+                    yield return (Place(box, root), "cut-in-box: " + box.Text);
                 }
             }
 
@@ -331,10 +397,17 @@ namespace OpenCAD2D.Wpf.UnitTest
                     continue;
                 }
 
+                // A list of names in a narrow place: the one chosen is read whole in the tooltip of the box.
+                if (combo.SelectedItem is string chosen && Equals(combo.ToolTip, chosen))
+                {
+                    continue;
+                }
+
                 double room = holder.ActualWidth - shown.Margin.Left - shown.Margin.Right;
 
-                foreach (object item in combo.Items)
+                for (int i = 0; i < combo.Items.Count; i++)
                 {
+                    object item = combo.Items[i];
                     string words =
                         item as string
                         ?? (item as ComboBoxItem)?.Content as string
@@ -346,7 +419,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     if (words != null && Natural(combo, CadUiLanguage.Show(words)) > room + 1)
                     {
-                        yield return "cut-choice: " + CadUiLanguage.Show(words);
+                        yield return (Place(combo, root) + "#" + i, "cut-choice: " + CadUiLanguage.Show(words));
                     }
                 }
             }
@@ -359,7 +432,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             && grid.ColumnDefinitions[Grid.GetColumn(box)].Width.IsAuto;
 
         // A glyph of number 0 is the box a font draws for a character it lacks.
-        private static IEnumerable<string> Boxes(FrameworkElement root)
+        private static IEnumerable<(string At, string Text)> Boxes(FrameworkElement root)
         {
             foreach (Visual visual in All(root).OfType<Visual>())
             {
@@ -374,7 +447,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     if (words.Any(c => !char.IsWhiteSpace(c) && !char.IsControl(c)))
                     {
-                        yield return "box: " + words;
+                        yield return (Place(visual, root), "box: " + words);
                     }
                 }
             }

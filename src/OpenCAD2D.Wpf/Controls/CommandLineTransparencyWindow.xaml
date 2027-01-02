@@ -48,7 +48,10 @@
             </Border>
 
             <StackPanel Margin="16,14">
-                <TextBlock Text="{local:T ui.command-line-transparency.how-see-through-the-floating-command}" />
+                <TextBlock
+                    TextWrapping="Wrap"
+                    Text="{local:T ui.command-line-transparency.how-see-through-the-floating-command}"
+                />
                 <DockPanel Margin="0,10,0,0">
                     <TextBlock
                         DockPanel.Dock="Right"

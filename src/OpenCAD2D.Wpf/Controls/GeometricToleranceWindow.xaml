@@ -427,6 +427,7 @@
                     <TextBlock
                         Grid.Row="1"
                         Text="{local:T ui.geometric-tolerance.datum-identifier}"
+                        TextWrapping="Wrap"
                         Foreground="#C9D1DB"
                         VerticalAlignment="Center"
                         Margin="0,8,0,0"

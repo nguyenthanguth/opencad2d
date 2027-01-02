@@ -1045,7 +1045,7 @@ namespace OpenCAD2D
                     false,
                     YesNoChoices
                 ),
-                new CadPropertyRow(Word.VisualStyle, "2D Wireframe", true),
+                new CadPropertyRow(Word.VisualStyle, CadTexts.Get("ui.new-view.2d-wireframe"), true),
             };
 
             var groups = new List<CadPropertyGroup>
@@ -2171,7 +2171,7 @@ namespace OpenCAD2D
                             () => YesNo(f.Database.LayerTable.Any(l => l.HasViewportOverrides(viewport))),
                             true
                         ),
-                        Row(Word.VisualStyle, () => "2D Wireframe", true),
+                        Row(Word.VisualStyle, () => CadTexts.Get("ui.new-view.2d-wireframe"), true),
                         Pick(Word.ShadePlot, () => ShadePlotText(viewport.ShadePlot), ShadePlotChoices)
                     );
                     break;
