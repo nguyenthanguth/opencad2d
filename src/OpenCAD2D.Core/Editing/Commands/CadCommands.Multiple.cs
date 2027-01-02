@@ -13,7 +13,7 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForString("Enter command name to repeat");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.multiple.enter-command-name-to-repeat"));
 
                 if (
                     c.Input.Kind == CadInputKind.None

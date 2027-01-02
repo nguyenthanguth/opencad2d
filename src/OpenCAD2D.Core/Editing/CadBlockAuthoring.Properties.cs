@@ -87,6 +87,38 @@ namespace OpenCAD2D
             }
         }
 
+        // The word a row of a property starts with, by a key of its own, so that it is translated in the row's sentence.
+        internal static string WordSaid(string word)
+        {
+            switch (word)
+            {
+                case "Horizontal":
+                    return CadTexts.Get("cmd.block-authoring.word-horizontal");
+                case "Vertical":
+                    return CadTexts.Get("cmd.block-authoring.word-vertical");
+                case "Angle":
+                    return CadTexts.Get("cmd.block-authoring.angle");
+                case "Distance":
+                    return CadTexts.Get("cmd.block-authoring.distance");
+                case "Position":
+                    return CadTexts.Get("cmd.block-authoring.word-position");
+                case "Flip":
+                    return CadTexts.Get("cmd.block-authoring.word-flip");
+                case "Visibility":
+                    return CadTexts.Get("cmd.block-authoring.word-visibility");
+                case "Lookup":
+                    return CadTexts.Get("cmd.block-authoring.word-lookup");
+                case "Dist":
+                    return CadTexts.Get("cmd.block-authoring.dist");
+                case "Horz":
+                    return CadTexts.Get("cmd.block-authoring.word-horz");
+                case "Vert":
+                    return CadTexts.Get("cmd.block-authoring.word-vert");
+                default:
+                    return word;
+            }
+        }
+
         private static bool IsAngle(DxfBlockElementKind kind, int which) =>
             kind == DxfBlockElementKind.Rotation || (kind == DxfBlockElementKind.Polar && which == 1);
 
@@ -135,14 +167,16 @@ namespace OpenCAD2D
                     && element.Kind != DxfBlockElementKind.Rotation
                 )
                 {
-                    Add("Misc", "Name", element.Name, (e, text) => DxfBlockAuthoring.Rename(e, text));
+                    Add("Misc", CadTexts.Get("cmd.block-authoring.name"), element.Name, (e, text) =>
+                        DxfBlockAuthoring.Rename(e, text)
+                    );
                 }
 
                 if (element.Kind != DxfBlockElementKind.Alignment && element.Kind != DxfBlockElementKind.BasePoint)
                 {
                     Add(
                         "Misc",
-                        "Show properties",
+                        CadTexts.Get("cmd.block-authoring.show-properties"),
                         YesNo(element.ShowProperties),
                         (e, text) =>
                             DxfBlockAuthoring.SetShowProperties(
@@ -155,7 +189,7 @@ namespace OpenCAD2D
 
                 Add(
                     "Misc",
-                    "Chain actions",
+                    CadTexts.Get("cmd.block-authoring.chain-actions"),
                     YesNo(element.ChainActions),
                     (e, text) =>
                         DxfBlockAuthoring.SetChainActions(
@@ -166,7 +200,7 @@ namespace OpenCAD2D
                 );
                 Add(
                     "Misc",
-                    "Number of grips",
+                    CadTexts.Get("cmd.block-authoring.number-of-grips"),
                     CadDynamicBlockInfo.GripsOf(element).ToString(CultureInfo.InvariantCulture)
                 );
                 Geometry(rows, element);
@@ -176,7 +210,7 @@ namespace OpenCAD2D
                 {
                     Add(
                         "Misc",
-                        "Base location",
+                        CadTexts.Get("cmd.block-authoring.base-location"),
                         DxfBlockAuthoring.BaseLocationIsMidpoint(element) ? "Midpoint" : "Startpoint",
                         (e, text) => DxfBlockAuthoring.SetBaseLocation(e, Choice(text, BaseLocations) == 1),
                         BaseLocations
@@ -186,20 +220,29 @@ namespace OpenCAD2D
                 if (element.Kind == DxfBlockElementKind.Rotation)
                 {
                     DxfDatabase database = element.Block.Item.File.Database;
-                    Add("Geometry", "Base angle", Degrees(database, DxfBlockAuthoring.BaseAngle(element)), (e, text) =>
-                        DxfBlockAuthoring.SetBaseAngle(e, Radians(database, text))
+                    Add(
+                        "Geometry",
+                        CadTexts.Get("cmd.block-authoring.base-angle"),
+                        Degrees(database, DxfBlockAuthoring.BaseAngle(element)),
+                        (e, text) => DxfBlockAuthoring.SetBaseAngle(e, Radians(database, text))
                     );
                 }
 
                 for (int i = 0; i < element.Labels.Count; i++)
                 {
                     int which = i;
-                    string word = LabelWord(element.Kind, which);
-                    Add("Property labels", word + " name", element.Labels[which], (e, text) =>
-                        DxfBlockAuthoring.SetLabel(e, which, text)
+                    string word = WordSaid(LabelWord(element.Kind, which));
+                    Add(
+                        CadTexts.Get("cmd.block-authoring.property-labels"),
+                        CadTexts.Format("cmd.block-authoring.name-2", word),
+                        element.Labels[which],
+                        (e, text) => DxfBlockAuthoring.SetLabel(e, which, text)
                     );
-                    Add("Property labels", word + " description", element.Descriptions[which], (e, text) =>
-                        DxfBlockAuthoring.SetDescription(e, which, text)
+                    Add(
+                        CadTexts.Get("cmd.block-authoring.property-labels"),
+                        CadTexts.Format("cmd.block-authoring.description-2", word),
+                        element.Descriptions[which],
+                        (e, text) => DxfBlockAuthoring.SetDescription(e, which, text)
                     );
                 }
 
@@ -220,7 +263,7 @@ namespace OpenCAD2D
                     ValueSetRows(
                         rows,
                         element.Block.Item.File.Database,
-                        SetWord(element.Kind, which),
+                        WordSaid(SetWord(element.Kind, which)),
                         IsAngle(element.Kind, which),
                         element.ValueSets[which],
                         Distance(element, which),
@@ -239,41 +282,59 @@ namespace OpenCAD2D
                     || element.Kind == DxfBlockElementKind.PolarStretch
                 )
                 {
-                    Add("Overrides", "Distance multiplier", Number(element.Multiplier), (e, text) =>
-                    {
-                        if (!TryNumber(text, out double value) || value == 0.0)
+                    Add(
+                        "Overrides",
+                        CadTexts.Get("cmd.block-authoring.distance-multiplier"),
+                        Number(element.Multiplier),
+                        (e, text) =>
                         {
-                            throw new ArgumentException("Requires numeric nonzero value.");
-                        }
+                            if (!TryNumber(text, out double value) || value == 0.0)
+                            {
+                                throw new ArgumentException("Requires numeric nonzero value.");
+                            }
 
-                        DxfBlockAuthoring.SetMultiplier(e, value);
-                    });
+                            DxfBlockAuthoring.SetMultiplier(e, value);
+                        }
+                    );
                     DxfDatabase database = element.Block.Item.File.Database;
-                    Add("Overrides", "Angle offset", Degrees(database, element.AngleOffset), (e, text) =>
-                        DxfBlockAuthoring.SetAngleOffset(e, Radians(database, text))
+                    Add(
+                        "Overrides",
+                        CadTexts.Get("cmd.block-authoring.angle-offset"),
+                        Degrees(database, element.AngleOffset),
+                        (e, text) => DxfBlockAuthoring.SetAngleOffset(e, Radians(database, text))
                     );
                 }
 
                 if (element.Kind == DxfBlockElementKind.Array)
                 {
-                    Add("Overrides", "Column spacing", Number(element.ColumnSpacing), (e, text) =>
-                        DxfBlockAuthoring.SetSpacing(e, false, TryNumber(text, out double value) ? value : -1.0)
+                    Add(
+                        "Overrides",
+                        CadTexts.Get("cmd.block-authoring.column-spacing"),
+                        Number(element.ColumnSpacing),
+                        (e, text) =>
+                            DxfBlockAuthoring.SetSpacing(e, false, TryNumber(text, out double value) ? value : -1.0)
                     );
 
                     if (element.RowSpacing != 0.0 || element.ParameterNode >= 0)
                     {
-                        Add("Overrides", "Row spacing", Number(element.RowSpacing), (e, text) =>
-                            DxfBlockAuthoring.SetSpacing(e, true, TryNumber(text, out double value) ? value : -1.0)
+                        Add(
+                            "Overrides",
+                            CadTexts.Get("cmd.block-authoring.row-spacing"),
+                            Number(element.RowSpacing),
+                            (e, text) =>
+                                DxfBlockAuthoring.SetSpacing(e, true, TryNumber(text, out double value) ? value : -1.0)
                         );
                     }
                 }
 
-                Add("Misc", "Action name", element.Name, (e, text) => DxfBlockAuthoring.Rename(e, text));
-                Add("Misc", "Action type", ActionType(element.Kind));
+                Add("Misc", CadTexts.Get("cmd.block-authoring.action-name"), element.Name, (e, text) =>
+                    DxfBlockAuthoring.Rename(e, text)
+                );
+                Add("Misc", CadTexts.Get("cmd.block-authoring.action-type"), ActionType(element.Kind));
                 Add(
                     "Misc",
-                    "Selection set",
-                    element.Entities.Count.ToString(CultureInfo.InvariantCulture) + " objects"
+                    CadTexts.Get("cmd.block-authoring.selection-set"),
+                    CadTexts.Plural("cmd.block-authoring.objects", element.Entities.Count)
                 );
             }
 
@@ -282,7 +343,7 @@ namespace OpenCAD2D
 
         /// <summary>The word of the Action type row: Move, Scale, Stretch, Polar Stretch, Array, Rotate, Flip, Lookup.</summary>
         private static string ActionType(DxfBlockElementKind kind) =>
-            kind == DxfBlockElementKind.PolarStretch ? "Polar Stretch"
+            kind == DxfBlockElementKind.PolarStretch ? CadTexts.Get("cmd.block-authoring.polar-stretch")
             : kind == DxfBlockElementKind.FlipAction ? "Flip"
             : kind == DxfBlockElementKind.LookupAction ? "Lookup"
             : kind.ToString();
@@ -291,7 +352,12 @@ namespace OpenCAD2D
         private static readonly string[] BaseTypes = { "Dependent", "Independent" };
 
         // In the order of the library's numbers: XY, X, Y.
-        private static readonly string[] DistanceTypes = { "XY Distance", "X Distance", "Y Distance" };
+        private static readonly string[] DistanceTypes =
+        {
+            CadTexts.Get("cmd.block-authoring.xy-distance"),
+            "X Distance",
+            "Y Distance",
+        };
 
         private static int Choice(string text, string[] choices)
         {
@@ -312,7 +378,13 @@ namespace OpenCAD2D
             // Read only: the library works a scale of both distances, and writes no other.
             if (element.Kind == DxfBlockElementKind.Scale && Parameter(element)?.Kind == DxfBlockElementKind.XY)
             {
-                add("Overrides", "Scale type", "XY scale", null, null);
+                add(
+                    "Overrides",
+                    CadTexts.Get("cmd.block-authoring.scale-type"),
+                    CadTexts.Get("cmd.block-authoring.xy-scale"),
+                    null,
+                    null
+                );
             }
 
             if (element.Kind == DxfBlockElementKind.Scale || element.Kind == DxfBlockElementKind.Rotate)
@@ -320,7 +392,7 @@ namespace OpenCAD2D
                 GeoPoint3? own = DxfBlockAuthoring.IndependentBasePoint(element);
                 add(
                     "Overrides",
-                    "Base type",
+                    CadTexts.Get("cmd.block-authoring.base-type"),
                     BaseTypes[own.HasValue ? 1 : 0],
                     (e, text) =>
                         DxfBlockAuthoring.SetIndependentBasePoint(
@@ -353,7 +425,13 @@ namespace OpenCAD2D
                         !own.HasValue ? 0.0
                         : axis == 'X' ? own.Value.X
                         : own.Value.Y;
-                    add("Overrides", "Base offset " + axis, Number(offset), own.HasValue ? move : null, null);
+                    add(
+                        "Overrides",
+                        CadTexts.Format("cmd.block-authoring.base-offset", axis),
+                        Number(offset),
+                        own.HasValue ? move : null,
+                        null
+                    );
                 }
             }
 
@@ -361,7 +439,7 @@ namespace OpenCAD2D
             {
                 add(
                     "Overrides",
-                    "Distance type",
+                    CadTexts.Get("cmd.block-authoring.distance-type"),
                     DistanceTypes[(int)DxfBlockAuthoring.DistanceType(element)],
                     (e, text) => DxfBlockAuthoring.SetDistanceType(e, (DxfMoveDistanceType)Choice(text, DistanceTypes)),
                     DistanceTypes
@@ -408,17 +486,17 @@ namespace OpenCAD2D
                 case DxfBlockElementKind.Visibility:
                 case DxfBlockElementKind.Lookup:
                 case DxfBlockElementKind.BlockTable:
-                    Read("Position X", b.Value.X);
-                    Read("Position Y", b.Value.Y);
+                    Read(CadTexts.Get("cmd.block-authoring.position-x"), b.Value.X);
+                    Read(CadTexts.Get("cmd.block-authoring.position-y"), b.Value.Y);
                     return;
                 case DxfBlockElementKind.BasePoint:
-                    Read("Base X", b.Value.X);
-                    Read("Base Y", b.Value.Y);
+                    Read(CadTexts.Get("cmd.block-authoring.base-x"), b.Value.X);
+                    Read(CadTexts.Get("cmd.block-authoring.base-y"), b.Value.Y);
                     return;
             }
 
-            Read("Base X", b.Value.X);
-            Read("Base Y", b.Value.Y);
+            Read(CadTexts.Get("cmd.block-authoring.base-x"), b.Value.X);
+            Read(CadTexts.Get("cmd.block-authoring.base-y"), b.Value.Y);
 
             if (!e.HasValue)
             {
@@ -429,27 +507,27 @@ namespace OpenCAD2D
 
             if (element.Kind == DxfBlockElementKind.Rotation)
             {
-                Read("Radius", along.Length);
-                ReadAngle("Angle", along);
+                Read(CadTexts.Get("cmd.block-authoring.radius"), along.Length);
+                ReadAngle(CadTexts.Get("cmd.block-authoring.angle"), along);
                 return;
             }
 
-            Read("End X", e.Value.X);
-            Read("End Y", e.Value.Y);
+            Read(CadTexts.Get("cmd.block-authoring.end-x"), e.Value.X);
+            Read(CadTexts.Get("cmd.block-authoring.end-y"), e.Value.Y);
 
             if (element.Kind == DxfBlockElementKind.Linear)
             {
-                Read("Distance", along.Length);
+                Read(CadTexts.Get("cmd.block-authoring.distance"), along.Length);
             }
             else if (element.Kind == DxfBlockElementKind.Polar)
             {
-                Read("Distance", along.Length);
-                ReadAngle("Angle", along);
+                Read(CadTexts.Get("cmd.block-authoring.distance"), along.Length);
+                ReadAngle(CadTexts.Get("cmd.block-authoring.angle"), along);
             }
             else if (element.Kind == DxfBlockElementKind.XY)
             {
-                Read("Horizontal distance", Math.Abs(along.X));
-                Read("Vertical distance", Math.Abs(along.Y));
+                Read(CadTexts.Get("cmd.block-authoring.horizontal-distance"), Math.Abs(along.X));
+                Read(CadTexts.Get("cmd.block-authoring.vertical-distance"), Math.Abs(along.Y));
             }
         }
 
@@ -492,7 +570,7 @@ namespace OpenCAD2D
                 rows.Add(
                     new RowSpec
                     {
-                        Group = "Value set",
+                        Group = CadTexts.Get("cmd.block-authoring.value-set"),
                         Label = label,
                         Value = value,
                         IsReadOnly = false,
@@ -502,7 +580,7 @@ namespace OpenCAD2D
                 );
 
             Spec(
-                word + " type",
+                CadTexts.Format("cmd.block-authoring.type", word),
                 type,
                 (e, text) =>
                 {
@@ -543,37 +621,41 @@ namespace OpenCAD2D
 
             if (set != null && !set.IsList)
             {
-                Spec(word + " minimum", Show(set.Minimum), (e, text) =>
+                Spec(CadTexts.Format("cmd.block-authoring.minimum", word), Show(set.Minimum), (e, text) =>
                 {
                     write(e, DxfBlockParameterValueSet.Increments(Read(text, "minimum"), set.Maximum, set.Increment));
                 });
-                Spec(word + " maximum", Show(set.Maximum), (e, text) =>
+                Spec(CadTexts.Format("cmd.block-authoring.maximum", word), Show(set.Maximum), (e, text) =>
                 {
                     write(e, DxfBlockParameterValueSet.Increments(set.Minimum, Read(text, "maximum"), set.Increment));
                 });
-                Spec(word + " increment", Show(set.Increment), (e, text) =>
+                Spec(CadTexts.Format("cmd.block-authoring.increment", word), Show(set.Increment), (e, text) =>
                 {
                     write(e, DxfBlockParameterValueSet.Increments(set.Minimum, set.Maximum, Read(text, "increment")));
                 });
             }
             else if (set != null)
             {
-                Spec(word + " value list", string.Join(",", set.Values.Select(Show)), (e, text) =>
-                {
-                    var values = new List<double>();
-
-                    foreach (
-                        string part in (text ?? string.Empty).Split(
-                            new[] { ',' },
-                            StringSplitOptions.RemoveEmptyEntries
-                        )
-                    )
+                Spec(
+                    CadTexts.Format("cmd.block-authoring.value-list", word),
+                    string.Join(",", set.Values.Select(Show)),
+                    (e, text) =>
                     {
-                        values.Add(Read(part, "value"));
-                    }
+                        var values = new List<double>();
 
-                    write(e, DxfBlockParameterValueSet.List(values));
-                });
+                        foreach (
+                            string part in (text ?? string.Empty).Split(
+                                new[] { ',' },
+                                StringSplitOptions.RemoveEmptyEntries
+                            )
+                        )
+                        {
+                            values.Add(Read(part, "value"));
+                        }
+
+                        write(e, DxfBlockParameterValueSet.List(values));
+                    }
+                );
             }
         }
 
@@ -646,19 +728,23 @@ namespace OpenCAD2D
 
             if (owner == null)
             {
-                return CadEditResult.Refuse("The block has no parameter or action " + handle + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.block-authoring.the-block-has-no-parameter-or", handle)
+                );
             }
 
             RowSpec row = RowsOf(owner.Element).FirstOrDefault(r => r.Label == label);
 
             if (row == null)
             {
-                return CadEditResult.Refuse("The " + owner.TypeName.ToLowerInvariant() + " has no row " + label + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.block-authoring.the-has-no-row", owner.TypeName.ToLowerInvariant(), label)
+                );
             }
 
             if (row.IsReadOnly || row.Apply == null)
             {
-                return CadEditResult.Refuse("The row " + label + " is read only.");
+                return CadEditResult.Refuse(CadTexts.Format("error.block-authoring.the-row-is-read-only", label));
             }
 
             string blockName = editor.Name;
@@ -672,7 +758,9 @@ namespace OpenCAD2D
 
                     if (element == null)
                     {
-                        throw new InvalidOperationException("The parameter or action is no longer in the block.");
+                        throw new InvalidOperationException(
+                            CadTexts.Get("cmd.block-authoring.the-parameter-or-action-is-no")
+                        );
                     }
 
                     RowsOf(element).First(r => r.Label == label).Apply(element, text ?? string.Empty);

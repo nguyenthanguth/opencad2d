@@ -76,8 +76,7 @@ namespace OpenCAD2D
             internal CadDxfSaveOptions DxfOptions { get; set; }
         }
 
-        private const string LowDxfPrecisionWarning =
-            "Warning:  You have specified a lower precision for the DXF file, which may result in loss of drawing accuracy.";
+        private static string LowDxfPrecisionWarning => CadTexts.Get("cmd.save-as.warning-you-have-specified-a-lower");
 
         /// <summary>Says what AutoCAD says of a text DXF written with fewer than 16 decimal places.</summary>
         private static void WarnOfLowPrecision(CadCommandContext c, CadDxfSaveOptions options)
@@ -185,23 +184,26 @@ namespace OpenCAD2D
             string dwgVersion = wasDwg ? c.Document.DwgVersionToSave() ?? "AC1032" : "AC1032";
             Format dwgNow = DwgChoices.First(d => DwgVersionOf(d) == dwgVersion);
             string current =
-                wasTemplate ? "AutoCAD Drawing Template (*.dwt)"
-                : wasStandards ? "AutoCAD Drawing Standards (*.dws)"
+                wasTemplate ? CadTexts.Get("cmd.save-as.autocad-drawing-template-dwt")
+                : wasStandards ? CadTexts.Get("cmd.save-as.autocad-drawing-standards-dws")
                 : wasDwg ? dwgNow.Key
-                : "AutoCAD " + DxfShown(own) + " DXF Format";
+                : CadTexts.Format("cmd.save-as.autocad-dxf-format", DxfShown(own));
             string defaultFormat =
                 wasTemplate ? "Template"
                 : wasStandards ? "Standards"
                 : wasDwg ? dwgNow.Words[0]
-                : DxfShown(own) + " DXF";
-            c.Write("Current file format: " + current);
+                : CadTexts.Format("cmd.save-as.dxf", DxfShown(own));
+            c.Write(CadTexts.Format("cmd.save-as.current-file-format", current));
             string list = string.Join("/", DwgChoices.Select(d => d.Label)) + "/Standards/DXF/Template";
             bool dxf = false;
             bool typedFormat = false;
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter file format [" + list + "]", defaultFormat);
+                yield return CadPrompt.ForString(
+                    CadTexts.Prompt("cmd.save-as.enter-file-format", $"[{list}]", null),
+                    defaultFormat
+                );
                 string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                 if (typed.Length == 0)
@@ -263,7 +265,7 @@ namespace OpenCAD2D
 
                 if (dwg.Count == 0)
                 {
-                    c.Write("Invalid option keyword.");
+                    c.Write(CadTexts.Get("cmd.common.invalid-option"));
                     continue;
                 }
 
@@ -271,10 +273,7 @@ namespace OpenCAD2D
 
                 if (chosen == null)
                 {
-                    c.Write(
-                        dwg[0].Key
-                            + " (*.dwg) is not written: a DWG is saved as AutoCAD 2018, 2013, 2010, 2007, 2004 or 2000 (2018, 2013, 2010, 2007, 2004, 2000)."
-                    );
+                    c.Write(CadTexts.Format("cmd.save-as.dwg-is-not-written-a-dwg", dwg[0].Key));
                     yield break;
                 }
 
@@ -306,7 +305,7 @@ namespace OpenCAD2D
                 offered = wasDwg ? offered : Path.ChangeExtension(offered, ".dwg");
             }
 
-            yield return CadPrompt.ForString("Save drawing as", offered);
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.save-as.save-drawing-as"), offered);
             string file = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
             file = file.Length == 0 ? offered : file;
             string extension = dxf ? ".dxf" : ".dwg";
@@ -329,7 +328,7 @@ namespace OpenCAD2D
 
             if (CadPaths.HasReservedDeviceName(choice.File))
             {
-                c.Write("Cannot save " + choice.File + ": the name is reserved by Windows.");
+                c.Write(CadTexts.Format("cmd.save-as.cannot-save-the-name-is-reserved", choice.File));
                 yield break;
             }
 
@@ -346,7 +345,7 @@ namespace OpenCAD2D
             }
 
             var job = new CadExportJob(
-                "Save Drawing As",
+                CadTexts.Get("cmd.save-as.save-drawing-as-2"),
                 CadExportJob.DwgSaveTypes.Concat(CadExportJob.DxfSaveTypes).ToList(),
                 dxf ? CadExportJob.DxfTypeOfVersion(choice.Version) : CadExportJob.DwgTypeOfVersion(dwgVersion),
                 choice.File
@@ -394,7 +393,7 @@ namespace OpenCAD2D
                 c.Write(LowDxfPrecisionWarning);
             }
 
-            c.Write("Saved " + c.Document.FileName + ".");
+            c.Write(CadTexts.Format("cmd.save-as.saved", c.Document.FileName));
             SayLeftOut(c);
         }
 
@@ -406,7 +405,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> SaveAsTemplateTyped(CadCommandContext c, string offered)
         {
             string suggested = Path.ChangeExtension(offered, ".dwt");
-            yield return CadPrompt.ForString("Save drawing as", suggested);
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.save-as.save-drawing-as"), suggested);
             string file = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
             file = file.Length == 0 ? suggested : file;
             file = CadDrawingFile.IsTemplateName(file) ? file : file + ".dwt";
@@ -414,7 +413,7 @@ namespace OpenCAD2D
 
             if (CadPaths.HasReservedDeviceName(file))
             {
-                c.Write("Cannot save " + file + ": the name is reserved by Windows.");
+                c.Write(CadTexts.Format("cmd.save-as.cannot-save-the-name-is-reserved", file));
                 yield break;
             }
 
@@ -456,7 +455,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write("Saved " + c.Document.FileName + ".");
+            c.Write(CadTexts.Format("cmd.save-as.saved", c.Document.FileName));
             SayLeftOut(c);
         }
 
@@ -467,7 +466,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> SaveAsStandardsTyped(CadCommandContext c, string offered)
         {
             string suggested = Path.ChangeExtension(offered, ".dws");
-            yield return CadPrompt.ForString("Save drawing as", suggested);
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.save-as.save-drawing-as"), suggested);
             string file = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
             file = file.Length == 0 ? suggested : file;
             file = CadDrawingFile.IsStandardsName(file) ? file : file + ".dws";
@@ -475,7 +474,7 @@ namespace OpenCAD2D
 
             if (CadPaths.HasReservedDeviceName(file))
             {
-                c.Write("Cannot save " + file + ": the name is reserved by Windows.");
+                c.Write(CadTexts.Format("cmd.save-as.cannot-save-the-name-is-reserved", file));
                 yield break;
             }
 
@@ -492,7 +491,7 @@ namespace OpenCAD2D
             }
 
             var job = new CadExportJob(
-                "Save Drawing As",
+                CadTexts.Get("cmd.save-as.save-drawing-as-2"),
                 CadExportJob.DwgSaveTypes.Concat(CadExportJob.DxfSaveTypes).ToList(),
                 CadExportJob.Dwg,
                 file
@@ -520,7 +519,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write("Saved " + c.Document.FileName + ".");
+            c.Write(CadTexts.Format("cmd.save-as.saved", c.Document.FileName));
             SayLeftOut(c);
         }
 
@@ -553,7 +552,7 @@ namespace OpenCAD2D
             if (c.Session.FileDialogs)
             {
                 var job = new CadExportJob(
-                    "Create DXF File",
+                    CadTexts.Get("cmd.save-as.create-dxf-file"),
                     CadExportJob.DxfSaveTypes,
                     CadExportJob.DxfTypeOfVersion(choice.Version),
                     offeredDxf
@@ -572,7 +571,7 @@ namespace OpenCAD2D
                 }
             }
 
-            yield return CadPrompt.ForString("Save drawing as", offeredDxf);
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.save-as.save-drawing-as"), offeredDxf);
             string file = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
             file = file.Length == 0 ? offeredDxf : file;
             string dxfTarget = file.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) ? file : file + ".dxf";
@@ -606,7 +605,7 @@ namespace OpenCAD2D
             c.Write(
                 exception.Message == CadDrawingLock.WriteProtected
                     ? exception.Message
-                    : "Cannot save " + file + ": " + exception.Message
+                    : CadTexts.Format("cmd.common.cannot-save", file, exception.Message)
             );
 
         /// <summary>Writes the copy DXFOUT made, or says why not.</summary>
@@ -646,7 +645,12 @@ namespace OpenCAD2D
                 c.Write(LowDxfPrecisionWarning);
             }
 
-            c.Write("Wrote " + CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(choice.File)) + ".");
+            c.Write(
+                CadTexts.Format(
+                    "cmd.save-as.wrote",
+                    CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(choice.File))
+                )
+            );
         }
 
         /// <summary>
@@ -667,12 +671,12 @@ namespace OpenCAD2D
             choice.DxfOptions = options;
 
             c.Write(
-                "Current DXF settings: Precision= "
-                    + rememberedPrecision.ToString(CultureInfo.InvariantCulture)
-                    + " Format= ASCII Preview= "
-                    + (options.Preview ? "Yes" : "No")
-                    + " Version= "
-                    + DxfShown(choice.Version)
+                CadTexts.Format(
+                    "cmd.save-as.current-dxf-settings",
+                    rememberedPrecision.ToString(CultureInfo.InvariantCulture),
+                    options.Preview ? "Yes" : "No",
+                    DxfShown(choice.Version)
+                )
             );
 
             while (true)
@@ -682,8 +686,8 @@ namespace OpenCAD2D
                         ? new[] { "Binary", "select Objects", "Preview", "Version" }
                         : new[] { "Binary", "Preview", "Version" };
                 yield return CadPrompt
-                    .ForInteger("Enter decimal places of accuracy (0 to 16)", keywords, "16")
-                    .Refusing("Requires an integer between 0 and 16, or option keyword.");
+                    .ForInteger(CadTexts.Get("cmd.save-as.enter-decimal-places-of-accuracy-0"), keywords, "16")
+                    .Refusing(CadTexts.Get("error.save-as.requires-an-integer-between-0-and"));
 
                 if (c.Input.Is("Binary"))
                 {
@@ -706,8 +710,12 @@ namespace OpenCAD2D
                 if (c.Input.Is("Preview"))
                 {
                     yield return CadPrompt
-                        .ForKeyword("Save thumbnail preview image?", new[] { "Yes", "No" }, "Yes")
-                        .Refusing("Yes or No, please.");
+                        .ForKeyword(
+                            CadTexts.Get("cmd.save-as.save-thumbnail-preview-image"),
+                            new[] { "Yes", "No" },
+                            "Yes"
+                        )
+                        .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
                     options.Preview = c.Input.IsNone || c.Input.Is("Yes");
                     c.Session.Remembered["dxf.preview"] = options.Preview ? 1.0 : 0.0;
                     continue;
@@ -727,7 +735,7 @@ namespace OpenCAD2D
                 {
                     if (c.Input.Number < 0 || c.Input.Number > 16)
                     {
-                        c.Write("Requires an integer between 0 and 16, or option keyword.");
+                        c.Write(CadTexts.Get("cmd.save-as.requires-an-integer-between-0-and"));
                         continue;
                     }
 
@@ -749,7 +757,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter version [" + list + "]", DxfShown(choice.Version));
+                yield return CadPrompt.ForString(
+                    CadTexts.Prompt("cmd.save-as.enter-version", $"[{list}]", null),
+                    DxfShown(choice.Version)
+                );
                 string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                 if (typed.Length == 0)
@@ -768,11 +779,11 @@ namespace OpenCAD2D
 
                 if (DwgChoices[0].Words.Contains(clean, StringComparer.OrdinalIgnoreCase))
                 {
-                    c.Write("R14 is not written: a DXF is saved as R12 or R2000 and later.");
+                    c.Write(CadTexts.Get("cmd.save-as.r14-is-not-written-a-dxf"));
                 }
                 else
                 {
-                    c.Write("Invalid option keyword.");
+                    c.Write(CadTexts.Get("cmd.common.invalid-option"));
                 }
             }
         }
@@ -800,7 +811,7 @@ namespace OpenCAD2D
 
             if (silent != null)
             {
-                c.Write("Cannot save " + file + ": " + silent);
+                c.Write(CadTexts.Format("cmd.common.cannot-save", file, silent));
                 replace.Value = false;
                 yield break;
             }
@@ -820,8 +831,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                c.Write("A drawing with this name already exists.");
-                yield return CadPrompt.ForString("Do you want to replace it?", "N").WithoutColon();
+                c.Write(CadTexts.Get("cmd.save-as.a-drawing-with-this-name-already"));
+                yield return CadPrompt
+                    .ForString(CadTexts.Get("cmd.save-as.do-you-want-to-replace-it"), "N")
+                    .WithoutColon();
                 string answer = Typed(c, "N").TrimStart('_');
 
                 if (answer.Length == 0 || Named(answer, "No"))
@@ -836,7 +849,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Yes or No, please.");
+                c.Write(CadTexts.Get("cmd.common.yes-or-no"));
             }
         }
 

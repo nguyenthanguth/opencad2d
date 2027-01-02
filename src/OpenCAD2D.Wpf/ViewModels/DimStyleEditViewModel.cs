@@ -32,13 +32,13 @@ namespace OpenCAD2D.Wpf
     {
         private static readonly string[] TabNames =
         {
-            "Lines",
-            "Symbols and arrows",
-            "Text",
-            "Fit",
-            "Primary units",
-            "Alternate units",
-            "Tolerances",
+            CadTexts.Get("ui.dim-style-edit.lines"),
+            CadTexts.Get("ui.dim-style-edit.symbols-and-arrows"),
+            CadTexts.Get("ui.dim-style-edit.text"),
+            CadTexts.Get("ui.dim-style-edit.fit"),
+            CadTexts.Get("ui.dim-style-edit.primary-units"),
+            CadTexts.Get("ui.dim-style-edit.alternate-units"),
+            CadTexts.Get("ui.dim-style-edit.tolerances"),
         };
 
         // The mark in DIMPOST that puts the alternate units below the primary value, as AutoCAD's Placement writes it.
@@ -157,14 +157,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the title: "New dimension style: Copy of ISO-25", "Modify dimension style: ISO-25", "Override current style: ISO-25".</summary>
         public string Title =>
-            (
-                Mode == DimStyleEditMode.New ? "New dimension style: "
-                : Mode == DimStyleEditMode.Modify ? "Modify dimension style: "
-                : "Override current style: "
-            ) + StyleName;
+            Mode == DimStyleEditMode.New ? CadTexts.Format("ui.dim-style-edit.title.new-style", StyleName)
+            : Mode == DimStyleEditMode.Modify ? CadTexts.Format("ui.dim-style-edit.title.modify-style", StyleName)
+            : CadTexts.Format("ui.dim-style-edit.title.override-style", StyleName);
 
         /// <summary>Gets the title over the preview: "Preview of ISO-25".</summary>
-        public string PreviewTitle => "Preview of " + StyleName;
+        public string PreviewTitle => CadTexts.Format("ui.dim-style-edit.title.preview-of", StyleName);
 
         /// <summary>Gets the variables as they were read, before any field set them.</summary>
         public IReadOnlyDictionary<string, object> Original { get; }
@@ -381,12 +379,9 @@ namespace OpenCAD2D.Wpf
                     case DimStyleEditMode.Override:
                         return ManagerNotices.Override(_selection.Count);
                     case DimStyleEditMode.New:
-                        return "The preview redraws as a value changes. OK adds the style to the file, as one undo step.";
+                        return CadTexts.Get("ui.dim-style-edit.the-preview-redraws-as-a-value");
                     default:
-                        return "The preview redraws as a value changes. OK writes the style to the file and redraws the "
-                            + _uses.ToString(CultureInfo.InvariantCulture)
-                            + (_uses == 1 ? " dimension that uses it" : " dimensions that use it")
-                            + ", as one undo step.";
+                        return CadTexts.Plural("ui.dim-style-edit.the-preview-redraws-as-a-value-2", _uses);
                 }
             }
         }
@@ -415,7 +410,7 @@ namespace OpenCAD2D.Wpf
 
             if (wrong != null)
             {
-                Refuse(wrong.Label + " must be a number.");
+                Refuse(CadTexts.Format("ui.dim-style-edit.must-be-a-number", wrong.Label));
                 return false;
             }
 
@@ -557,11 +552,22 @@ namespace OpenCAD2D.Wpf
             int trailing = angular ? 2 : 8;
             return Field(
                 DimFieldKind.Choice,
-                angular ? "Zero suppression" : "Leading and trailing",
+                angular
+                    ? CadTexts.Get("ui.dim-style-edit.zero-suppression")
+                    : CadTexts.Get("ui.dim-style-edit.leading-and-trailing"),
                 name.ToUpperInvariant(),
                 () => Whole(name) & (leading | trailing),
                 v => Put(name, (Whole(name) & ~(leading | trailing)) | (int)v),
-                C("None", 0, "Leading", leading, "Trailing", trailing, "Leading and trailing", leading | trailing),
+                C(
+                    CadTexts.Get("ui.dim-style-edit.none"),
+                    0,
+                    CadTexts.Get("ui.dim-style-edit.leading"),
+                    leading,
+                    CadTexts.Get("ui.dim-style-edit.trailing"),
+                    trailing,
+                    CadTexts.Get("ui.dim-style-edit.leading-and-trailing"),
+                    leading | trailing
+                ),
                 enabled
             );
         }
@@ -570,7 +576,7 @@ namespace OpenCAD2D.Wpf
         private DimFieldViewModel Affix(string name, Func<bool> enabled = null) =>
             Field(
                 DimFieldKind.Text,
-                "Prefix and suffix",
+                CadTexts.Get("ui.dim-style-edit.prefix-and-suffix"),
                 name.ToUpperInvariant(),
                 () => Unmarked(Words(name)),
                 v =>
@@ -607,17 +613,17 @@ namespace OpenCAD2D.Wpf
 
         private static IReadOnlyList<DimChoice> Units() =>
             C(
-                "Scientific",
+                CadTexts.Get("ui.dim-style-edit.scientific"),
                 1,
-                "Decimal",
+                CadTexts.Get("ui.dim-style-edit.decimal"),
                 2,
-                "Engineering",
+                CadTexts.Get("ui.dim-style-edit.engineering"),
                 3,
-                "Architectural",
+                CadTexts.Get("ui.dim-style-edit.architectural"),
                 4,
-                "Fractional",
+                CadTexts.Get("ui.dim-style-edit.fractional"),
                 5,
-                "Windows desktop",
+                CadTexts.Get("ui.dim-style-edit.windows-desktop"),
                 6
             );
 
@@ -628,7 +634,16 @@ namespace OpenCAD2D.Wpf
                 new DimChoice("ByBlock", DxfColor.ByBlock),
                 new DimChoice("ByLayer", DxfColor.ByLayer),
             };
-            string[] names = { "Red", "Yellow", "Green", "Cyan", "Blue", "Magenta", "White" };
+            string[] names =
+            {
+                CadTexts.Get("ui.dim-style-edit.red"),
+                CadTexts.Get("ui.dim-style-edit.yellow"),
+                CadTexts.Get("ui.dim-style-edit.green"),
+                CadTexts.Get("ui.dim-style-edit.cyan"),
+                CadTexts.Get("ui.dim-style-edit.blue"),
+                CadTexts.Get("ui.dim-style-edit.magenta"),
+                CadTexts.Get("ui.dim-style-edit.white"),
+            };
 
             for (int i = 0; i < names.Length; i++)
             {
@@ -640,7 +655,9 @@ namespace OpenCAD2D.Wpf
                 && !choices.Any(c => CadDimStyleEditor.Text(c.Value) == CadDimStyleEditor.Text(own))
             )
             {
-                choices.Add(new DimChoice("Colour " + CadDimStyleEditor.Text(own), own));
+                choices.Add(
+                    new DimChoice(CadTexts.Format("ui.dim-style-edit.colour", CadDimStyleEditor.Text(own)), own)
+                );
             }
 
             return choices;
@@ -653,7 +670,7 @@ namespace OpenCAD2D.Wpf
                 .Select(w => new DimChoice(
                     w == DxfLineWeight.ByBlock ? "ByBlock"
                         : w == DxfLineWeight.ByLayer ? "ByLayer"
-                        : w == DxfLineWeight.ByLineWeightDefault ? "Default"
+                        : w == DxfLineWeight.ByLineWeightDefault ? CadTexts.Get("ui.dim-style-edit.default")
                         : ((int)w / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm",
                     w
                 ))
@@ -680,7 +697,7 @@ namespace OpenCAD2D.Wpf
                 .ArrowNames(new[] { Words("Dimblk"), Words("Dimblk1"), Words("Dimblk2"), Words("Dimldrblk") })
                 .Select(n => new DimChoice(n, n, ArrowPicture))
                 .ToList();
-            choices.Add(new DimChoice(UserArrowChooser.UserArrowEntry, UserArrowChooser.UserArrowEntry, ArrowPicture));
+            choices.Add(new DimChoice(UserArrowChooser.UserArrowText, UserArrowChooser.UserArrowEntry, ArrowPicture));
             return choices;
         }
 
@@ -727,10 +744,11 @@ namespace OpenCAD2D.Wpf
         private bool Fractions => Whole("Dimlunit") == 4 || Whole("Dimlunit") == 5;
 
         private string Method =>
-            Flag("Dimlim") ? "Limits"
-            : !Flag("Dimtol") ? "None"
-            : _deviation || Math.Abs(Real("Dimtm") - Real("Dimtp")) > 1E-12 ? "Deviation"
-            : "Symmetrical";
+            Flag("Dimlim") ? CadTexts.Get("ui.dim-style-edit.limits")
+            : !Flag("Dimtol") ? CadTexts.Get("ui.dim-style-edit.none")
+            : _deviation || Math.Abs(Real("Dimtm") - Real("Dimtp")) > 1E-12
+                ? CadTexts.Get("ui.dim-style-edit.deviation")
+            : CadTexts.Get("ui.dim-style-edit.symmetrical");
 
         /// <summary>
         /// The fields of the seven tabs, each a variable of the style, in the design's order and words, set in the group boxes
@@ -739,47 +757,67 @@ namespace OpenCAD2D.Wpf
         private void BuildTabs()
         {
             AddTab(
-                "Lines",
+                CadTexts.Get("ui.dim-style-edit.lines"),
                 Group(
-                    "Dimension lines",
+                    CadTexts.Get("ui.dim-style-edit.dimension-lines"),
                     DimGroupColumn.Left,
-                    Plain(DimFieldKind.Choice, "Colour", "Dimclrd", Colours("Dimclrd")),
-                    Plain(DimFieldKind.Choice, "Linetype", "Dimltype", Linetypes()),
-                    Plain(DimFieldKind.Choice, "Lineweight", "Dimlwd", Weights()),
-                    Plain(DimFieldKind.Number, "Extend beyond ticks", "Dimdle"),
-                    Plain(DimFieldKind.Number, "Baseline spacing", "Dimdli"),
+                    Plain(
+                        DimFieldKind.Choice,
+                        CadTexts.Get("ui.dim-style-edit.colour-2"),
+                        "Dimclrd",
+                        Colours("Dimclrd")
+                    ),
+                    Plain(DimFieldKind.Choice, CadTexts.Get("ui.dim-style-edit.linetype"), "Dimltype", Linetypes()),
+                    Plain(DimFieldKind.Choice, CadTexts.Get("ui.dim-style-edit.lineweight"), "Dimlwd", Weights()),
+                    Plain(DimFieldKind.Number, CadTexts.Get("ui.dim-style-edit.extend-beyond-ticks"), "Dimdle"),
+                    Plain(DimFieldKind.Number, CadTexts.Get("ui.dim-style-edit.baseline-spacing"), "Dimdli"),
                     Pair(
-                        "Suppress",
-                        Plain(DimFieldKind.Flag, "Suppress dim line 1", "Dimsd1"),
-                        Plain(DimFieldKind.Flag, "Suppress dim line 2", "Dimsd2")
+                        CadTexts.Get("ui.dim-style-edit.suppress"),
+                        Plain(DimFieldKind.Flag, CadTexts.Get("ui.dim-style-edit.suppress-dim-line-1"), "Dimsd1"),
+                        Plain(DimFieldKind.Flag, CadTexts.Get("ui.dim-style-edit.suppress-dim-line-2"), "Dimsd2")
                     )
                 ),
                 Wide(
-                    "Extension lines",
+                    CadTexts.Get("ui.dim-style-edit.title.extension-lines"),
                     Rows(
-                        Plain(DimFieldKind.Choice, "Colour", "Dimclre", Colours("Dimclre")),
-                        Plain(DimFieldKind.Choice, "Linetype ext line 1", "Dimltex1", Linetypes()),
-                        Plain(DimFieldKind.Choice, "Linetype ext line 2", "Dimltex2", Linetypes()),
-                        Plain(DimFieldKind.Choice, "Lineweight", "Dimlwe", Weights()),
+                        Plain(
+                            DimFieldKind.Choice,
+                            CadTexts.Get("ui.dim-style-edit.colour-2"),
+                            "Dimclre",
+                            Colours("Dimclre")
+                        ),
+                        Plain(
+                            DimFieldKind.Choice,
+                            CadTexts.Get("ui.dim-style-edit.linetype-ext-line-1"),
+                            "Dimltex1",
+                            Linetypes()
+                        ),
+                        Plain(
+                            DimFieldKind.Choice,
+                            CadTexts.Get("ui.dim-style-edit.linetype-ext-line-2"),
+                            "Dimltex2",
+                            Linetypes()
+                        ),
+                        Plain(DimFieldKind.Choice, CadTexts.Get("ui.dim-style-edit.lineweight"), "Dimlwe", Weights()),
                         Pair(
-                            "Suppress",
-                            Plain(DimFieldKind.Flag, "Suppress ext line 1", "Dimse1"),
-                            Plain(DimFieldKind.Flag, "Suppress ext line 2", "Dimse2")
+                            CadTexts.Get("ui.dim-style-edit.suppress"),
+                            Plain(DimFieldKind.Flag, CadTexts.Get("ui.dim-style-edit.suppress-ext-line-1"), "Dimse1"),
+                            Plain(DimFieldKind.Flag, CadTexts.Get("ui.dim-style-edit.suppress-ext-line-2"), "Dimse2")
                         )
                     ),
                     Rows(
-                        Plain(DimFieldKind.Number, "Extend beyond dim lines", "Dimexe"),
-                        Plain(DimFieldKind.Number, "Offset from origin", "Dimexo"),
+                        Plain(DimFieldKind.Number, CadTexts.Get("ui.dim-style-edit.extend-beyond-dim-lines"), "Dimexe"),
+                        Plain(DimFieldKind.Number, CadTexts.Get("ui.dim-style-edit.offset-from-origin"), "Dimexo"),
                         Field(
                             DimFieldKind.Flag,
-                            "Fixed length extension lines",
+                            CadTexts.Get("ui.dim-style-edit.fixed-length-extension-lines"),
                             "DIMFXLON",
                             () => Get("DimfxlenOn"),
                             v => Put("DimfxlenOn", v)
                         ),
                         Field(
                             DimFieldKind.Number,
-                            "Length",
+                            CadTexts.Get("ui.dim-style-edit.length"),
                             "DIMFXL",
                             () => Get("Dimfxlen"),
                             v => Put("Dimfxlen", v),
@@ -792,13 +830,13 @@ namespace OpenCAD2D.Wpf
 
             IReadOnlyList<DimChoice> arrows = Arrows();
             AddTab(
-                "Symbols and arrows",
+                CadTexts.Get("ui.dim-style-edit.symbols-and-arrows"),
                 Group(
-                    "Arrowheads",
+                    CadTexts.Get("ui.dim-style-edit.arrowheads"),
                     DimGroupColumn.Left,
                     Field(
                         DimFieldKind.Choice,
-                        "First",
+                        CadTexts.Get("ui.dim-style-edit.first"),
                         "DIMBLK1",
                         () => Flag("Dimsah") ? Get("Dimblk1") : Get("Dimblk"),
                         Arrowhead(
@@ -815,7 +853,7 @@ namespace OpenCAD2D.Wpf
                     ),
                     Field(
                         DimFieldKind.Choice,
-                        "Second",
+                        CadTexts.Get("ui.dim-style-edit.second"),
                         "DIMBLK2",
                         () => Flag("Dimsah") ? Get("Dimblk2") : Get("Dimblk"),
                         Arrowhead(
@@ -837,25 +875,25 @@ namespace OpenCAD2D.Wpf
                     ),
                     Field(
                         DimFieldKind.Choice,
-                        "Leader",
+                        CadTexts.Get("ui.dim-style-edit.leader"),
                         "DIMLDRBLK",
                         () => Get("Dimldrblk"),
                         Arrowhead(() => Get("Dimldrblk"), v => Put("Dimldrblk", v)),
                         arrows
                     ),
-                    Plain(DimFieldKind.Number, "Arrow size", "Dimasz")
+                    Plain(DimFieldKind.Number, CadTexts.Get("ui.dim-style-edit.arrow-size"), "Dimasz")
                 ),
                 Group(
-                    "Centre marks",
+                    CadTexts.Get("ui.dim-style-edit.centre-marks"),
                     DimGroupColumn.Left,
                     Field(
                         DimFieldKind.Choice,
-                        "Type",
+                        CadTexts.Get("ui.dim-style-edit.type"),
                         "DIMCEN",
                         () =>
-                            Real("Dimcen") > 0.0 ? "Mark"
-                            : Real("Dimcen") < 0.0 ? "Line"
-                            : "None",
+                            Real("Dimcen") > 0.0 ? CadTexts.Get("ui.dim-style-edit.mark")
+                            : Real("Dimcen") < 0.0 ? CadTexts.Get("ui.dim-style-edit.line")
+                            : CadTexts.Get("ui.dim-style-edit.none"),
                         v =>
                         {
                             double size = Math.Abs(Real("Dimcen")) > 0.0 ? Math.Abs(Real("Dimcen")) : 2.5;
@@ -866,11 +904,18 @@ namespace OpenCAD2D.Wpf
                                     : 0.0
                             );
                         },
-                        C("None", "None", "Mark", "Mark", "Line", "Line")
+                        C(
+                            CadTexts.Get("ui.dim-style-edit.none"),
+                            CadTexts.Get("ui.dim-style-edit.none"),
+                            CadTexts.Get("ui.dim-style-edit.mark"),
+                            CadTexts.Get("ui.dim-style-edit.mark"),
+                            CadTexts.Get("ui.dim-style-edit.line"),
+                            CadTexts.Get("ui.dim-style-edit.line")
+                        )
                     ),
                     Field(
                             DimFieldKind.Number,
-                            "Size",
+                            CadTexts.Get("ui.dim-style-edit.size"),
                             "DIMCEN",
                             () => Math.Abs(Real("Dimcen")),
                             v => Put("Dimcen", Real("Dimcen") < 0.0 ? -(double)v : (double)v),
@@ -880,40 +925,56 @@ namespace OpenCAD2D.Wpf
                         .WithKey("DIMCEN#")
                 ),
                 Group(
-                    "Arc length symbol",
+                    CadTexts.Get("ui.dim-style-edit.title.arc-length-symbol"),
                     DimGroupColumn.Right,
                     Plain(
                         DimFieldKind.Choice,
-                        "Placement",
+                        CadTexts.Get("ui.dim-style-edit.placement"),
                         "Dimarcsym",
-                        C("Preceding dimension text", 0, "Above dimension text", 1, "None", 2)
+                        C(
+                            CadTexts.Get("ui.dim-style-edit.preceding-dimension-text"),
+                            0,
+                            CadTexts.Get("ui.dim-style-edit.above-dimension-text"),
+                            1,
+                            CadTexts.Get("ui.dim-style-edit.none"),
+                            2
+                        )
                     )
                 ),
-                Group("Radius jog dimension", DimGroupColumn.Right, Plain(DimFieldKind.Angle, "Jog angle", "Dimjogang"))
+                Group(
+                    CadTexts.Get("ui.dim-style-edit.title.radius-jog-dimension"),
+                    DimGroupColumn.Right,
+                    Plain(DimFieldKind.Angle, CadTexts.Get("ui.dim-style-edit.jog-angle"), "Dimjogang")
+                )
             );
 
             AddTab(
-                "Text",
+                CadTexts.Get("ui.dim-style-edit.text"),
                 Group(
-                    "Text appearance",
+                    CadTexts.Get("ui.dim-style-edit.text-appearance"),
                     DimGroupColumn.Left,
                     // A style that names no text style writes in Standard, as AutoCAD reads it.
                     Field(
                         DimFieldKind.Choice,
-                        "Text style",
+                        CadTexts.Get("ui.dim-style-edit.text-style"),
                         "DIMTXSTY",
                         () => Words("Dimtxsty").Length > 0 ? Words("Dimtxsty") : "Standard",
                         v => Put("Dimtxsty", v),
                         TextStyleChoices()
                     ),
-                    Plain(DimFieldKind.Choice, "Text colour", "Dimclrt", Colours("Dimclrt")),
+                    Plain(
+                        DimFieldKind.Choice,
+                        CadTexts.Get("ui.dim-style-edit.text-colour"),
+                        "Dimclrt",
+                        Colours("Dimclrt")
+                    ),
                     Field(
                         DimFieldKind.Choice,
-                        "Fill colour",
+                        CadTexts.Get("ui.dim-style-edit.fill-colour"),
                         "DIMTFILL",
                         () =>
-                            Whole("Dimtfill") == 0 ? "None"
-                            : Whole("Dimtfill") == 1 ? (object)"Background"
+                            Whole("Dimtfill") == 0 ? CadTexts.Get("ui.dim-style-edit.none")
+                            : Whole("Dimtfill") == 1 ? (object)CadTexts.Get("ui.dim-style-edit.background")
                             : Get("Dimtfillclr"),
                         v =>
                         {
@@ -924,13 +985,26 @@ namespace OpenCAD2D.Wpf
                                 Put("Dimtfillclr", colour);
                             }
                         },
-                        C("None", "None", "Background", "Background").Concat(Colours("Dimtfillclr")).ToList()
+                        C(
+                                CadTexts.Get("ui.dim-style-edit.none"),
+                                CadTexts.Get("ui.dim-style-edit.none"),
+                                CadTexts.Get("ui.dim-style-edit.background"),
+                                CadTexts.Get("ui.dim-style-edit.background")
+                            )
+                            .Concat(Colours("Dimtfillclr"))
+                            .ToList()
                     ),
-                    Plain(DimFieldKind.Number, "Text height", "Dimtxt"),
-                    Plain(DimFieldKind.Number, "Fraction height scale", "Dimtfac", null, () => Fractions),
+                    Plain(DimFieldKind.Number, CadTexts.Get("ui.dim-style-edit.text-height"), "Dimtxt"),
+                    Plain(
+                        DimFieldKind.Number,
+                        CadTexts.Get("ui.dim-style-edit.fraction-height-scale"),
+                        "Dimtfac",
+                        null,
+                        () => Fractions
+                    ),
                     Field(
                             DimFieldKind.Flag,
-                            "Draw frame around text",
+                            CadTexts.Get("ui.dim-style-edit.draw-frame-around-text"),
                             "DIMGAP",
                             () => Real("Dimgap") < 0.0,
                             v => Put("Dimgap", (bool)v ? -Math.Abs(Real("Dimgap")) : Math.Abs(Real("Dimgap"))),
@@ -941,68 +1015,84 @@ namespace OpenCAD2D.Wpf
                         .WithKey("DIMGAP#")
                 ),
                 Group(
-                    "Text placement",
+                    CadTexts.Get("ui.dim-style-edit.text-placement"),
                     DimGroupColumn.Left,
                     Plain(
                         DimFieldKind.Choice,
-                        "Vertical",
+                        CadTexts.Get("ui.dim-style-edit.vertical"),
                         "Dimtad",
-                        C("Centred", 0, "Above", 1, "Outside", 2, "JIS", 3, "Below", 4)
-                    ),
-                    Plain(
-                        DimFieldKind.Choice,
-                        "Horizontal",
-                        "Dimjust",
                         C(
-                            "Centred",
+                            CadTexts.Get("ui.dim-style-edit.centred"),
                             0,
-                            "At ext line 1",
+                            CadTexts.Get("ui.dim-style-edit.above"),
                             1,
-                            "At ext line 2",
+                            CadTexts.Get("ui.dim-style-edit.outside"),
                             2,
-                            "Over ext line 1",
+                            "JIS",
                             3,
-                            "Over ext line 2",
+                            CadTexts.Get("ui.dim-style-edit.below"),
                             4
                         )
                     ),
                     Plain(
                         DimFieldKind.Choice,
-                        "View direction",
+                        CadTexts.Get("ui.dim-style-edit.horizontal"),
+                        "Dimjust",
+                        C(
+                            CadTexts.Get("ui.dim-style-edit.centred"),
+                            0,
+                            CadTexts.Get("ui.dim-style-edit.at-ext-line-1"),
+                            1,
+                            CadTexts.Get("ui.dim-style-edit.at-ext-line-2"),
+                            2,
+                            CadTexts.Get("ui.dim-style-edit.over-ext-line-1"),
+                            3,
+                            CadTexts.Get("ui.dim-style-edit.over-ext-line-2"),
+                            4
+                        )
+                    ),
+                    Plain(
+                        DimFieldKind.Choice,
+                        CadTexts.Get("ui.dim-style-edit.view-direction"),
                         "Dimtxtdirection",
-                        C("Left to right", false, "Right to left", true)
+                        C(
+                            CadTexts.Get("ui.dim-style-edit.left-to-right"),
+                            false,
+                            CadTexts.Get("ui.dim-style-edit.right-to-left"),
+                            true
+                        )
                     ),
                     Field(
                         DimFieldKind.Number,
-                        "Offset from dim line",
+                        CadTexts.Get("ui.dim-style-edit.offset-from-dim-line"),
                         "DIMGAP",
                         () => Math.Abs(Real("Dimgap")),
                         v => Put("Dimgap", Real("Dimgap") < 0.0 ? -(double)v : (double)v)
                     )
                 ),
                 Group(
-                    "Text alignment",
+                    CadTexts.Get("ui.dim-style-edit.title.text-alignment"),
                     DimGroupColumn.Right,
                     Field(
                         DimFieldKind.Choice,
-                        "Alignment",
+                        CadTexts.Get("ui.dim-style-edit.alignment"),
                         "DIMTIH",
                         () =>
-                            Flag("Dimtih") ? "Horizontal"
-                            : Flag("Dimtoh") ? "ISO standard"
-                            : "Aligned with dimension line",
+                            Flag("Dimtih") ? CadTexts.Get("ui.dim-style-edit.horizontal")
+                            : Flag("Dimtoh") ? CadTexts.Get("ui.dim-style-edit.iso-standard")
+                            : CadTexts.Get("ui.dim-style-edit.aligned-with-dimension-line"),
                         v =>
                         {
                             Put("Dimtih", (string)v == "Horizontal");
                             Put("Dimtoh", (string)v != "Aligned with dimension line");
                         },
                         C(
-                            "Horizontal",
-                            "Horizontal",
-                            "Aligned with dimension line",
-                            "Aligned with dimension line",
-                            "ISO standard",
-                            "ISO standard"
+                            CadTexts.Get("ui.dim-style-edit.horizontal"),
+                            CadTexts.Get("ui.dim-style-edit.horizontal"),
+                            CadTexts.Get("ui.dim-style-edit.aligned-with-dimension-line"),
+                            CadTexts.Get("ui.dim-style-edit.aligned-with-dimension-line"),
+                            CadTexts.Get("ui.dim-style-edit.iso-standard"),
+                            CadTexts.Get("ui.dim-style-edit.iso-standard")
                         ),
                         null,
                         "DIMTIH · DIMTOH"
@@ -1011,23 +1101,23 @@ namespace OpenCAD2D.Wpf
             );
 
             AddTab(
-                "Fit",
+                CadTexts.Get("ui.dim-style-edit.fit"),
                 Stacked(
                     Group(
-                        "Fit options",
+                        CadTexts.Get("ui.dim-style-edit.title.fit-options"),
                         DimGroupColumn.Left,
                         Plain(
                             DimFieldKind.Choice,
-                            "When space is short, move",
+                            CadTexts.Get("ui.dim-style-edit.when-space-is-short-move"),
                             "Dimatfit",
                             C(
-                                "Either the text or the arrows, whichever fits best",
+                                CadTexts.Get("ui.dim-style-edit.either-the-text-or-the-arrows"),
                                 3,
-                                "The arrows",
+                                CadTexts.Get("ui.dim-style-edit.the-arrows"),
                                 1,
-                                "The text",
+                                CadTexts.Get("ui.dim-style-edit.the-text"),
                                 2,
-                                "Both the text and the arrows",
+                                CadTexts.Get("ui.dim-style-edit.both-the-text-and-the-arrows"),
                                 0
                             )
                         )
@@ -1035,106 +1125,185 @@ namespace OpenCAD2D.Wpf
                 ),
                 Stacked(
                     Group(
-                        "Text placement",
+                        CadTexts.Get("ui.dim-style-edit.title.text-placement"),
                         DimGroupColumn.Left,
                         Plain(
                             DimFieldKind.Choice,
-                            "When text is not at the default position",
+                            CadTexts.Get("ui.dim-style-edit.when-text-is-not-at-the"),
                             "Dimtmove",
                             C(
-                                "Beside the dimension line",
+                                CadTexts.Get("ui.dim-style-edit.beside-the-dimension-line"),
                                 0,
-                                "Over the dimension line, with a leader",
+                                CadTexts.Get("ui.dim-style-edit.over-the-dimension-line-with-a"),
                                 1,
-                                "Over the dimension line, without a leader",
+                                CadTexts.Get("ui.dim-style-edit.over-the-dimension-line-without-a"),
                                 2
                             )
                         )
                     )
                 ),
                 Group(
-                    "Scale for dimension features",
+                    CadTexts.Get("ui.dim-style-edit.scale-for-dimension-features"),
                     DimGroupColumn.Right,
-                    Plain(DimFieldKind.Flag, "Annotative", CadDimStyleEditor.AnnotativeKey),
-                    Plain(DimFieldKind.Number, "Overall scale", "Dimscale", null, () =>
+                    Plain(
+                        DimFieldKind.Flag,
+                        CadTexts.Get("ui.dim-style-edit.annotative"),
+                        CadDimStyleEditor.AnnotativeKey
+                    ),
+                    Plain(DimFieldKind.Number, CadTexts.Get("ui.dim-style-edit.overall-scale"), "Dimscale", null, () =>
                         !Flag(CadDimStyleEditor.AnnotativeKey)
                     )
                 ),
                 Group(
-                    "Fine tuning",
+                    CadTexts.Get("ui.dim-style-edit.fine-tuning"),
                     DimGroupColumn.Right,
-                    Plain(DimFieldKind.Flag, "Place text manually", "Dimupt"),
-                    Plain(DimFieldKind.Flag, "Draw dim line between ext lines", "Dimtofl")
+                    Plain(DimFieldKind.Flag, CadTexts.Get("ui.dim-style-edit.place-text-manually"), "Dimupt"),
+                    Plain(
+                        DimFieldKind.Flag,
+                        CadTexts.Get("ui.dim-style-edit.draw-dim-line-between-ext-lines"),
+                        "Dimtofl"
+                    )
                 )
             );
 
             AddTab(
-                "Primary units",
+                CadTexts.Get("ui.dim-style-edit.primary-units"),
                 Group(
-                    "Linear dimensions",
+                    CadTexts.Get("ui.dim-style-edit.linear-dimensions"),
                     DimGroupColumn.Left,
-                    Plain(DimFieldKind.Choice, "Unit format", "Dimlunit", Units()),
-                    Plain(DimFieldKind.Choice, "Precision", "Dimdec", Precision()),
+                    Plain(DimFieldKind.Choice, CadTexts.Get("ui.dim-style-edit.unit-format"), "Dimlunit", Units()),
+                    Plain(DimFieldKind.Choice, CadTexts.Get("ui.dim-style-edit.precision"), "Dimdec", Precision()),
                     Plain(
                         DimFieldKind.Choice,
-                        "Fraction format",
+                        CadTexts.Get("ui.dim-style-edit.fraction-format"),
                         "Dimfrac",
-                        C("Horizontal", 0, "Diagonal", 1, "Not stacked", 2),
+                        C(
+                            CadTexts.Get("ui.dim-style-edit.horizontal"),
+                            0,
+                            CadTexts.Get("ui.dim-style-edit.diagonal"),
+                            1,
+                            CadTexts.Get("ui.dim-style-edit.not-stacked"),
+                            2
+                        ),
                         () => Fractions
                     ),
                     Plain(
                         DimFieldKind.Choice,
-                        "Decimal separator",
+                        CadTexts.Get("ui.dim-style-edit.decimal-separator"),
                         "Dimdsep",
-                        C(". (Period)", '.', ", (Comma)", ',', "  (Space)", ' ')
+                        C(
+                            CadTexts.Get("ui.dim-style-edit.period"),
+                            '.',
+                            CadTexts.Get("ui.dim-style-edit.comma"),
+                            ',',
+                            CadTexts.Get("ui.dim-style-edit.space"),
+                            ' '
+                        )
                     ),
-                    Plain(DimFieldKind.Number, "Round off", "Dimrnd"),
+                    Plain(DimFieldKind.Number, CadTexts.Get("ui.dim-style-edit.round-off"), "Dimrnd"),
                     Affix("Dimpost")
                 ),
-                Group("Measurement scale", DimGroupColumn.Left, Plain(DimFieldKind.Number, "Scale factor", "Dimlfac")),
-                Group("Zero suppression", DimGroupColumn.Left, Zeros("Dimzin", false)),
                 Group(
-                    "Angular dimensions",
+                    CadTexts.Get("ui.dim-style-edit.title.measurement-scale"),
+                    DimGroupColumn.Left,
+                    Plain(DimFieldKind.Number, CadTexts.Get("ui.dim-style-edit.scale-factor"), "Dimlfac")
+                ),
+                Group(
+                    CadTexts.Get("ui.dim-style-edit.title.zero-suppression"),
+                    DimGroupColumn.Left,
+                    Zeros("Dimzin", false)
+                ),
+                Group(
+                    CadTexts.Get("ui.dim-style-edit.angular-dimensions"),
                     DimGroupColumn.Right,
                     Plain(
                         DimFieldKind.Choice,
-                        "Units format",
+                        CadTexts.Get("ui.dim-style-edit.units-format"),
                         "Dimaunit",
-                        C("Decimal degrees", 0, "Degrees minutes seconds", 1, "Gradians", 2, "Radians", 3)
+                        C(
+                            CadTexts.Get("ui.dim-style-edit.decimal-degrees"),
+                            0,
+                            CadTexts.Get("ui.dim-style-edit.degrees-minutes-seconds"),
+                            1,
+                            CadTexts.Get("ui.dim-style-edit.gradians"),
+                            2,
+                            CadTexts.Get("ui.dim-style-edit.radians"),
+                            3
+                        )
                     ),
-                    Plain(DimFieldKind.Choice, "Precision", "Dimadec", Precision()),
+                    Plain(DimFieldKind.Choice, CadTexts.Get("ui.dim-style-edit.precision"), "Dimadec", Precision()),
                     Zeros("Dimazin", true)
                 )
             );
 
             Func<bool> alternate = () => Flag("Dimalt");
             AddTab(
-                "Alternate units",
-                Group("Display", DimGroupColumn.Left, Plain(DimFieldKind.Flag, "Display alternate units", "Dimalt")),
+                CadTexts.Get("ui.dim-style-edit.alternate-units"),
                 Group(
-                    "Alternate units",
+                    CadTexts.Get("ui.dim-style-edit.title.display"),
                     DimGroupColumn.Left,
-                    Plain(DimFieldKind.Choice, "Unit format", "Dimaltu", Units(), alternate),
-                    Plain(DimFieldKind.Choice, "Precision", "Dimaltd", Precision(), alternate),
-                    Plain(DimFieldKind.Number, "Multiplier for alt units", "Dimaltf", null, alternate),
-                    Plain(DimFieldKind.Number, "Round distances to", "Dimaltrnd", null, alternate),
+                    Plain(DimFieldKind.Flag, CadTexts.Get("ui.dim-style-edit.display-alternate-units"), "Dimalt")
+                ),
+                Group(
+                    CadTexts.Get("ui.dim-style-edit.alternate-units"),
+                    DimGroupColumn.Left,
+                    Plain(
+                        DimFieldKind.Choice,
+                        CadTexts.Get("ui.dim-style-edit.unit-format"),
+                        "Dimaltu",
+                        Units(),
+                        alternate
+                    ),
+                    Plain(
+                        DimFieldKind.Choice,
+                        CadTexts.Get("ui.dim-style-edit.precision"),
+                        "Dimaltd",
+                        Precision(),
+                        alternate
+                    ),
+                    Plain(
+                        DimFieldKind.Number,
+                        CadTexts.Get("ui.dim-style-edit.multiplier-for-alt-units"),
+                        "Dimaltf",
+                        null,
+                        alternate
+                    ),
+                    Plain(
+                        DimFieldKind.Number,
+                        CadTexts.Get("ui.dim-style-edit.round-distances-to"),
+                        "Dimaltrnd",
+                        null,
+                        alternate
+                    ),
                     Affix("Dimapost", alternate)
                 ),
-                Group("Zero suppression", DimGroupColumn.Left, Zeros("Dimaltz", false, alternate)),
                 Group(
-                    "Placement",
+                    CadTexts.Get("ui.dim-style-edit.title.zero-suppression"),
+                    DimGroupColumn.Left,
+                    Zeros("Dimaltz", false, alternate)
+                ),
+                Group(
+                    CadTexts.Get("ui.dim-style-edit.title.placement"),
                     DimGroupColumn.Right,
                     Field(
                             DimFieldKind.Choice,
-                            "Alternate units shown",
+                            CadTexts.Get("ui.dim-style-edit.alternate-units-shown"),
                             "DIMPOST",
-                            () => Words("Dimpost").EndsWith(Below, StringComparison.Ordinal) ? "Below" : "After",
+                            () =>
+                                Words("Dimpost").EndsWith(Below, StringComparison.Ordinal)
+                                    ? CadTexts.Get("ui.dim-style-edit.below")
+                                    : CadTexts.Get("ui.dim-style-edit.after"),
                             v =>
                             {
                                 string post = Unmarked(Words("Dimpost"));
                                 Put("Dimpost", (string)v == "Below" ? post + Below : post);
                             },
-                            C("After primary value", "After", "Below primary value", "Below"),
+                            C(
+                                CadTexts.Get("ui.dim-style-edit.after-primary-value"),
+                                CadTexts.Get("ui.dim-style-edit.after"),
+                                CadTexts.Get("ui.dim-style-edit.below-primary-value"),
+                                CadTexts.Get("ui.dim-style-edit.below")
+                            ),
                             alternate,
                             "DIMPOST \\X"
                         )
@@ -1144,13 +1313,13 @@ namespace OpenCAD2D.Wpf
 
             Func<bool> tolerance = () => Method != "None";
             AddTab(
-                "Tolerances",
+                CadTexts.Get("ui.dim-style-edit.tolerances"),
                 Group(
-                    "Tolerance format",
+                    CadTexts.Get("ui.dim-style-edit.tolerance-format"),
                     DimGroupColumn.Left,
                     Field(
                         DimFieldKind.Choice,
-                        "Method",
+                        CadTexts.Get("ui.dim-style-edit.method"),
                         "DIMTOL",
                         () => Method,
                         v =>
@@ -1165,14 +1334,29 @@ namespace OpenCAD2D.Wpf
                                 Put("Dimtm", Real("Dimtp"));
                             }
                         },
-                        C("None", "None", "Symmetrical", "Symmetrical", "Deviation", "Deviation", "Limits", "Limits"),
+                        C(
+                            CadTexts.Get("ui.dim-style-edit.none"),
+                            CadTexts.Get("ui.dim-style-edit.none"),
+                            CadTexts.Get("ui.dim-style-edit.symmetrical"),
+                            CadTexts.Get("ui.dim-style-edit.symmetrical"),
+                            CadTexts.Get("ui.dim-style-edit.deviation"),
+                            CadTexts.Get("ui.dim-style-edit.deviation"),
+                            CadTexts.Get("ui.dim-style-edit.limits"),
+                            CadTexts.Get("ui.dim-style-edit.limits")
+                        ),
                         null,
                         "DIMTOL · DIMLIM"
                     ),
-                    Plain(DimFieldKind.Choice, "Precision", "Dimtdec", Precision(), tolerance),
+                    Plain(
+                        DimFieldKind.Choice,
+                        CadTexts.Get("ui.dim-style-edit.precision"),
+                        "Dimtdec",
+                        Precision(),
+                        tolerance
+                    ),
                     Field(
                         DimFieldKind.Number,
-                        "Upper value",
+                        CadTexts.Get("ui.dim-style-edit.upper-value"),
                         "DIMTP",
                         () => Get("Dimtp"),
                         v =>
@@ -1188,188 +1372,206 @@ namespace OpenCAD2D.Wpf
                         null,
                         tolerance
                     ),
-                    Plain(DimFieldKind.Number, "Lower value", "Dimtm", null, () =>
+                    Plain(DimFieldKind.Number, CadTexts.Get("ui.dim-style-edit.lower-value"), "Dimtm", null, () =>
                         Method == "Deviation" || Method == "Limits"
                     ),
-                    Plain(DimFieldKind.Number, "Scaling for height", "Dimtfac", null, tolerance),
+                    Plain(
+                        DimFieldKind.Number,
+                        CadTexts.Get("ui.dim-style-edit.scaling-for-height"),
+                        "Dimtfac",
+                        null,
+                        tolerance
+                    ),
                     Plain(
                         DimFieldKind.Choice,
-                        "Vertical position",
+                        CadTexts.Get("ui.dim-style-edit.vertical-position"),
                         "Dimtolj",
-                        C("Bottom", 0, "Middle", 1, "Top", 2),
+                        C(
+                            CadTexts.Get("ui.dim-style-edit.bottom"),
+                            0,
+                            CadTexts.Get("ui.dim-style-edit.middle"),
+                            1,
+                            CadTexts.Get("ui.dim-style-edit.top"),
+                            2
+                        ),
                         tolerance
                     )
                 ),
-                Group("Tolerance zero suppression", DimGroupColumn.Left, Zeros("Dimtzin", false, tolerance))
+                Group(
+                    CadTexts.Get("ui.dim-style-edit.title.tolerance-zero-suppression"),
+                    DimGroupColumn.Left,
+                    Zeros("Dimtzin", false, tolerance)
+                )
             );
         }
 
         /// <summary>The description of a tab, in the design's words, from the variables set.</summary>
         private string Describe(string tab)
         {
-            string name = StyleName + " · ";
+            string name = StyleName;
 
             switch (tab)
             {
                 case "Lines":
-                    return name
-                        + "dimension lines "
-                        + Colour("Dimclrd")
-                        + ", baseline spacing "
-                        + N(Real("Dimdli"))
-                        + " · extension lines "
-                        + N(Real("Dimexe"))
-                        + " beyond, "
-                        + N(Real("Dimexo"))
-                        + " offset.";
+                    return CadTexts.Format(
+                        "ui.dim-style-edit.describe-lines",
+                        name,
+                        Colour("Dimclrd"),
+                        N(Real("Dimdli")),
+                        N(Real("Dimexe")),
+                        N(Real("Dimexo"))
+                    );
                 case "Symbols and arrows":
                     double centre = Real("Dimcen");
                     string arrow = CadDimStyleEditor
                         .Text(Flag("Dimsah") ? Get("Dimblk1") : Get("Dimblk"))
                         .ToLowerInvariant();
                     string symbol =
-                        Whole("Dimarcsym") == 0 ? "before the text"
-                        : Whole("Dimarcsym") == 1 ? "above the text"
-                        : "none";
-                    return name
-                        + "arrows "
-                        + arrow
-                        + " "
-                        + N(Real("Dimasz"))
-                        + " · "
-                        + (
-                            centre > 0.0 ? "centre mark " + N(centre)
-                            : centre < 0.0 ? "centre line " + N(-centre)
-                            : "no centre mark"
-                        )
-                        + " · arc length symbol "
-                        + symbol
-                        + ".";
+                        Whole("Dimarcsym") == 0 ? CadTexts.Get("ui.dim-style-edit.before-the-text")
+                        : Whole("Dimarcsym") == 1 ? CadTexts.Get("ui.dim-style-edit.above-the-text")
+                        : CadTexts.Get("ui.dim-style-edit.none-2");
+                    string mark =
+                        centre > 0.0 ? CadTexts.Format("ui.dim-style-edit.centre-mark", N(centre))
+                        : centre < 0.0 ? CadTexts.Format("ui.dim-style-edit.centre-line", N(-centre))
+                        : CadTexts.Get("ui.dim-style-edit.no-centre-mark");
+                    return CadTexts.Format(
+                        "ui.dim-style-edit.describe-arrows",
+                        name,
+                        arrow,
+                        N(Real("Dimasz")),
+                        mark,
+                        symbol
+                    );
                 case "Text":
                     string[] vertical =
                     {
-                        "centred on the line",
-                        "above the line",
-                        "outside the line",
-                        "placed as JIS",
-                        "below the line",
+                        CadTexts.Get("ui.dim-style-edit.centred-on-the-line"),
+                        CadTexts.Get("ui.dim-style-edit.above-the-line"),
+                        CadTexts.Get("ui.dim-style-edit.outside-the-line"),
+                        CadTexts.Get("ui.dim-style-edit.placed-as-jis"),
+                        CadTexts.Get("ui.dim-style-edit.below-the-line"),
                     };
                     string[] horizontal =
                     {
-                        "centred",
-                        "at extension line 1",
-                        "at extension line 2",
-                        "over extension line 1",
-                        "over extension line 2",
+                        CadTexts.Get("ui.dim-style-edit.centred-2"),
+                        CadTexts.Get("ui.dim-style-edit.at-extension-line-1"),
+                        CadTexts.Get("ui.dim-style-edit.at-extension-line-2"),
+                        CadTexts.Get("ui.dim-style-edit.over-extension-line-1"),
+                        CadTexts.Get("ui.dim-style-edit.over-extension-line-2"),
                     };
                     string aligned =
-                        Flag("Dimtih") ? "horizontal"
-                        : Flag("Dimtoh") ? "aligned as ISO"
-                        : "aligned with the line";
-                    return name
-                        + "text "
-                        + N(Real("Dimtxt"))
-                        + " in "
-                        + (Words("Dimtxsty").Length > 0 ? Words("Dimtxsty") : "Standard")
-                        + ", "
-                        + Pick(vertical, Whole("Dimtad"))
-                        + ", "
-                        + Pick(horizontal, Whole("Dimjust"))
-                        + ", offset "
-                        + N(Math.Abs(Real("Dimgap")))
-                        + ", "
-                        + aligned
-                        + ".";
+                        Flag("Dimtih") ? CadTexts.Get("ui.dim-style-edit.horizontal-2")
+                        : Flag("Dimtoh") ? CadTexts.Get("ui.dim-style-edit.aligned-as-iso")
+                        : CadTexts.Get("ui.dim-style-edit.aligned-with-the-line");
+                    return CadTexts.Format(
+                        "ui.dim-style-edit.describe-text",
+                        name,
+                        N(Real("Dimtxt")),
+                        Words("Dimtxsty").Length > 0 ? Words("Dimtxsty") : "Standard",
+                        Pick(vertical, Whole("Dimtad")),
+                        Pick(horizontal, Whole("Dimjust")),
+                        N(Math.Abs(Real("Dimgap"))),
+                        aligned
+                    );
                 case "Fit":
                     string[] moves =
                     {
-                        "text and arrows moved together",
-                        "arrows moved",
-                        "text moved",
-                        "text or arrows moved, whichever fits best",
+                        CadTexts.Get("ui.dim-style-edit.text-and-arrows-moved-together"),
+                        CadTexts.Get("ui.dim-style-edit.arrows-moved"),
+                        CadTexts.Get("ui.dim-style-edit.text-moved"),
+                        CadTexts.Get("ui.dim-style-edit.text-or-arrows-moved-whichever-fits"),
                     };
-                    return name
-                        + Pick(moves, Whole("Dimatfit"))
-                        + " · overall scale "
-                        + N(Real("Dimscale"))
-                        + " · line "
-                        + (Flag("Dimtofl") ? "drawn" : "not drawn")
-                        + " between the extension lines.";
+                    return Flag("Dimtofl")
+                        ? CadTexts.Format(
+                            "ui.dim-style-edit.describe-fit-drawn",
+                            name,
+                            Pick(moves, Whole("Dimatfit")),
+                            N(Real("Dimscale"))
+                        )
+                        : CadTexts.Format(
+                            "ui.dim-style-edit.describe-fit-not-drawn",
+                            name,
+                            Pick(moves, Whole("Dimatfit")),
+                            N(Real("Dimscale"))
+                        );
                 case "Primary units":
                     string separator = Get("Dimdsep") is char c
                         ? (
-                            c == ',' ? "comma"
-                            : c == ' ' ? "space"
-                            : "point"
+                            c == ',' ? CadTexts.Get("ui.dim-style-edit.comma-2")
+                            : c == ' ' ? CadTexts.Get("ui.dim-style-edit.space-2")
+                            : CadTexts.Get("ui.dim-style-edit.point")
                         )
-                        : "point";
+                        : CadTexts.Get("ui.dim-style-edit.point");
                     string post = Unmarked(Words("Dimpost"));
-                    string[] angles = { "decimal degrees", "degrees, minutes and seconds", "gradians", "radians" };
-                    return name
-                        + UnitName(Whole("Dimlunit"))
-                        + ", "
-                        + Whole("Dimdec").ToString(CultureInfo.InvariantCulture)
-                        + " places, "
-                        + separator
-                        + " separator · "
-                        + Affixes(post)
-                        + " · angles in "
-                        + Pick(angles, Whole("Dimaunit"))
-                        + ", "
-                        + Whole("Dimadec").ToString(CultureInfo.InvariantCulture)
-                        + " places.";
+                    string[] angles =
+                    {
+                        CadTexts.Get("ui.dim-style-edit.decimal-degrees-2"),
+                        CadTexts.Get("ui.dim-style-edit.degrees-minutes-and-seconds"),
+                        CadTexts.Get("ui.dim-style-edit.gradians-2"),
+                        CadTexts.Get("ui.dim-style-edit.radians-2"),
+                    };
+                    return CadTexts.Format(
+                        "ui.dim-style-edit.describe-primary",
+                        name,
+                        UnitName(Whole("Dimlunit")),
+                        Whole("Dimdec").ToString(CultureInfo.InvariantCulture),
+                        separator,
+                        Affixes(post),
+                        Pick(angles, Whole("Dimaunit")),
+                        Whole("Dimadec").ToString(CultureInfo.InvariantCulture)
+                    );
                 case "Alternate units":
                     if (!Flag("Dimalt"))
                     {
-                        return name + "alternate units off.";
+                        return CadTexts.Format("ui.dim-style-edit.alternate-units-off", name);
                     }
 
-                    return name
-                        + "alternate units on: "
-                        + UnitName(Whole("Dimaltu"))
-                        + ", "
-                        + Whole("Dimaltd").ToString(CultureInfo.InvariantCulture)
-                        + " places, multiplier "
-                        + N(Real("Dimaltf"))
-                        + ", shown "
-                        + (Words("Dimpost").EndsWith(Below, StringComparison.Ordinal) ? "below" : "after")
-                        + " the primary value.";
+                    return Words("Dimpost").EndsWith(Below, StringComparison.Ordinal)
+                        ? CadTexts.Format(
+                            "ui.dim-style-edit.describe-alternate-below",
+                            name,
+                            UnitName(Whole("Dimaltu")),
+                            Whole("Dimaltd").ToString(CultureInfo.InvariantCulture),
+                            N(Real("Dimaltf"))
+                        )
+                        : CadTexts.Format(
+                            "ui.dim-style-edit.describe-alternate-after",
+                            name,
+                            UnitName(Whole("Dimaltu")),
+                            Whole("Dimaltd").ToString(CultureInfo.InvariantCulture),
+                            N(Real("Dimaltf"))
+                        );
                 default:
                     switch (Method)
                     {
                         case "None":
-                            return name + "no tolerance.";
+                            return CadTexts.Format("ui.dim-style-edit.no-tolerance", name);
                         case "Symmetrical":
-                            return name
-                                + "symmetrical tolerance, plus or minus "
-                                + N(Real("Dimtp"))
-                                + ", "
-                                + Whole("Dimtdec").ToString(CultureInfo.InvariantCulture)
-                                + " places, text height scale "
-                                + N(Real("Dimtfac"))
-                                + ".";
+                            return CadTexts.Format(
+                                "ui.dim-style-edit.describe-symmetrical",
+                                name,
+                                N(Real("Dimtp")),
+                                Whole("Dimtdec").ToString(CultureInfo.InvariantCulture),
+                                N(Real("Dimtfac"))
+                            );
                         case "Limits":
-                            return name
-                                + "limits, upper "
-                                + N(Real("Dimtp"))
-                                + " and lower "
-                                + N(Real("Dimtm"))
-                                + ", "
-                                + Whole("Dimtdec").ToString(CultureInfo.InvariantCulture)
-                                + " places, text height scale "
-                                + N(Real("Dimtfac"))
-                                + ".";
+                            return CadTexts.Format(
+                                "ui.dim-style-edit.describe-limits",
+                                name,
+                                N(Real("Dimtp")),
+                                N(Real("Dimtm")),
+                                Whole("Dimtdec").ToString(CultureInfo.InvariantCulture),
+                                N(Real("Dimtfac"))
+                            );
                         default:
-                            return name
-                                + "deviation tolerance, plus "
-                                + N(Real("Dimtp"))
-                                + " and minus "
-                                + N(Real("Dimtm"))
-                                + ", "
-                                + Whole("Dimtdec").ToString(CultureInfo.InvariantCulture)
-                                + " places, text height scale "
-                                + N(Real("Dimtfac"))
-                                + ".";
+                            return CadTexts.Format(
+                                "ui.dim-style-edit.describe-deviation",
+                                name,
+                                N(Real("Dimtp")),
+                                N(Real("Dimtm")),
+                                Whole("Dimtdec").ToString(CultureInfo.InvariantCulture),
+                                N(Real("Dimtfac"))
+                            );
                     }
             }
         }
@@ -1390,14 +1592,34 @@ namespace OpenCAD2D.Wpf
 
             if (prefix.Length == 0)
             {
-                return suffix.Length == 0 ? "no prefix or suffix" : "suffix " + suffix;
+                return suffix.Length == 0
+                    ? CadTexts.Get("ui.dim-style-edit.no-prefix-or-suffix")
+                    : CadTexts.Format("ui.dim-style-edit.suffix", suffix);
             }
 
-            return suffix.Length == 0 ? "prefix " + prefix : "prefix " + prefix + " and suffix " + suffix;
+            return suffix.Length == 0
+                ? CadTexts.Format("ui.dim-style-edit.prefix", prefix)
+                : CadTexts.Format("ui.dim-style-edit.prefix-and-suffix-2", prefix, suffix);
         }
 
-        private static string UnitName(int unit) =>
-            Units().FirstOrDefault(u => (int)u.Value == unit)?.Label.ToLowerInvariant() ?? "decimal";
+        private static string UnitName(int unit)
+        {
+            switch (unit)
+            {
+                case 1:
+                    return CadTexts.Get("ui.dim-style-edit.scientific-2");
+                case 3:
+                    return CadTexts.Get("ui.dim-style-edit.engineering-2");
+                case 4:
+                    return CadTexts.Get("ui.dim-style-edit.architectural-2");
+                case 5:
+                    return CadTexts.Get("ui.dim-style-edit.fractional-2");
+                case 6:
+                    return CadTexts.Get("ui.dim-style-edit.windows-desktop-2");
+                default:
+                    return CadTexts.Get("ui.dim-style-edit.decimal-2");
+            }
+        }
 
         private static string Pick(string[] words, int index) =>
             index >= 0 && index < words.Length ? words[index] : words[0];
@@ -1449,10 +1671,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>The notice of Override: what OK writes, and into how many dimensions.</summary>
         internal static string Override(int count) =>
             count == 0
-                ? "OK sets the changes as overrides of the current style, which the dimensions drawn next take; the style is kept."
-                : "OK writes the changes as overrides into the "
-                    + count.ToString(CultureInfo.InvariantCulture)
-                    + (count == 1 ? " dimension" : " dimensions")
-                    + " selected; the style is kept.";
+                ? CadTexts.Get("ui.dim-style-edit.ok-sets-the-changes-as-overrides")
+                : CadTexts.Plural("ui.dim-style-edit.ok-writes-the-changes-as-overrides", count);
     }
 }

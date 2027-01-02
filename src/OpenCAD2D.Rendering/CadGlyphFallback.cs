@@ -19,7 +19,7 @@ namespace OpenCAD2D.Wpf
     /// </remarks>
     internal static class CadGlyphFallback
     {
-        private static readonly string[] Families = { "Arial", "Segoe UI", "Tahoma", "Times New Roman" };
+        private static readonly string[] Families = { "Arial", "Segoe UI", "Tahoma", "Times New Roman" }; // not translated: the PDF's own syntax or names, a fault of the writer, or what Remote reads
 
         private readonly struct ChosenKey : IEquatable<ChosenKey>
         {

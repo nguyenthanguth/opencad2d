@@ -32,6 +32,10 @@ jobs:
           dotnet tool restore
           dotnet csharpier check .
 
+      - name: The setup speaks the app's ten languages
+        # Reads tools/installer/OpenCAD2D.iss and its language files; no Inno Setup needed.
+        run: python -I tools/installer/check-languages.py
+
       - name: Build
         run: dotnet build OpenCAD2D.slnx -c Release -warnaserror --no-incremental
 

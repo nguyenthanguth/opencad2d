@@ -147,7 +147,9 @@ namespace OpenCAD2D
 
                 if (CadLayerEditor.IsLocked(document.Database, insert.Layer))
                 {
-                    return CadEditResult.Refuse("The block reference " + handle + " is on a locked layer.");
+                    return CadEditResult.Refuse(
+                        CadTexts.Format("error.dynamic-blocks.the-block-reference-is-on-a", handle)
+                    );
                 }
 
                 string error = Parse(property, text.Trim(), out object value);
@@ -176,7 +178,9 @@ namespace OpenCAD2D
 
             if (planned.Count == 0)
             {
-                return CadEditResult.Refuse("No dynamic block selected has the property " + name + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.dynamic-blocks.no-dynamic-block-selected-has-the", name)
+                );
             }
 
             CadEditResult result = document.ApplyEdit("Properties", planned, s =>
@@ -209,12 +213,12 @@ namespace OpenCAD2D
         /// </summary>
         private static string ReadOnlyWords(DxfBlockReference insert, string name) =>
             HeldByTable(insert, name)
-                ? "The property "
-                    + name
-                    + " is read only, as AutoCAD keeps it: the block properties table holds it. Set "
-                    + insert.DynamicBlockTableRecord.BlockPropertiesTable.Name
-                    + " to a row. A row is given by its place from 0."
-                : "The property " + name + " is read only.";
+                ? CadTexts.Format(
+                    "cmd.dynamic-blocks.the-property-is-read-only-as",
+                    name,
+                    insert.DynamicBlockTableRecord.BlockPropertiesTable.Name
+                )
+                : CadTexts.Format("cmd.dynamic-blocks.the-property-is-read-only", name);
 
         // A state other than the two of a flip, or a row the block properties table has not: said in words of the app, not
         // in those of the exception the library would throw.
@@ -228,23 +232,22 @@ namespace OpenCAD2D
             {
                 return chosen == 0 || chosen == 1
                     ? null
-                    : "The value of "
-                        + property.PropertyName
-                        + " must be "
-                        + property.StateNames[0]
-                        + " or "
-                        + property.StateNames[1]
-                        + ".";
+                    : CadTexts.Format(
+                        "cmd.dynamic-blocks.the-value-of-must-be-or",
+                        property.PropertyName,
+                        property.StateNames[0],
+                        property.StateNames[1]
+                    );
             }
 
             DxfBlockPropertiesTable table = insert.DynamicBlockTableRecord?.BlockPropertiesTable;
             return table == null || table.Name != property.PropertyName || chosen >= 0 && chosen < table.Rows.Count
                 ? null
-                : "The value of "
-                    + property.PropertyName
-                    + " must be a row of the table, by its place from 0 to "
-                    + (table.Rows.Count - 1).ToString(CultureInfo.InvariantCulture)
-                    + ".";
+                : CadTexts.Format(
+                    "cmd.dynamic-blocks.the-value-of-must-be-a",
+                    property.PropertyName,
+                    (table.Rows.Count - 1).ToString(CultureInfo.InvariantCulture)
+                );
         }
 
         /// <summary>Whether a property is a column of a block properties table to match, which its rows set; an attribute of its name is none.</summary>
@@ -282,14 +285,12 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                string sentence =
-                    count.ToString(CultureInfo.InvariantCulture)
-                    + (count == 1 ? " object" : " objects")
-                    + " of the block \""
-                    + dynamic.Name
-                    + "\", not being read from the DWG, "
-                    + (count == 1 ? "is" : "are")
-                    + " not shown by a block reference whose properties are changed.";
+                string sentence = CadTexts.Plural(
+                    "cmd.dynamic-blocks.objects-of-the-block-not-being",
+                    count,
+                    count.ToString(CultureInfo.InvariantCulture),
+                    dynamic.Name
+                );
 
                 if (!said.Contains(sentence))
                 {
@@ -341,14 +342,16 @@ namespace OpenCAD2D
 
                 if (CadLayerEditor.IsLocked(document.Database, insert.Layer))
                 {
-                    return CadEditResult.Refuse("The block reference " + handle + " is on a locked layer.");
+                    return CadEditResult.Refuse(
+                        CadTexts.Format("error.dynamic-blocks.the-block-reference-is-on-a", handle)
+                    );
                 }
 
                 planned.Add(
                     new CadEditRecord(
                         CadEditRecordKind.Reshaped,
                         handle,
-                        "Reset block",
+                        "Reset block", // not translated: the name of an edit, read by programs
                         insert.Name,
                         insert.DynamicBlockTableRecord.Name
                     )
@@ -443,7 +446,7 @@ namespace OpenCAD2D
 
             if (grip.Kind != CadGripKind.CustomFlip)
             {
-                return CadEditResult.Refuse("The grip is not a flip grip.");
+                return CadEditResult.Refuse(CadTexts.Get("error.dynamic-blocks.the-grip-is-not-a-flip"));
             }
 
             var insert = (DxfBlockReference)document.FindEntity(handle);
@@ -453,7 +456,7 @@ namespace OpenCAD2D
             return Apply(
                 document,
                 handle,
-                "Grip " + gripIndex,
+                "Grip " + gripIndex, // not translated: the name of an edit, read by programs
                 Convert.ToString(now, CultureInfo.InvariantCulture),
                 flipped.ToString(CultureInfo.InvariantCulture),
                 i => Set(i, name, flipped)
@@ -570,7 +573,7 @@ namespace OpenCAD2D
             int place = ((IList<string>)values).IndexOf(value);
 
             return place < 0
-                ? CadEditResult.Refuse("The grip lists no value " + value + ".")
+                ? CadEditResult.Refuse(CadTexts.Format("error.dynamic-blocks.the-grip-lists-no-value", value))
                 : ChooseAt(document, handle, gripIndex, place);
         }
 
@@ -584,13 +587,13 @@ namespace OpenCAD2D
 
             if (place < 0 || place >= values.Count)
             {
-                return CadEditResult.Refuse("The grip lists no value at " + place + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.dynamic-blocks.the-grip-lists-no-value-at", place));
             }
 
             DxfDynamicBlockGrip custom = CadGrips.Of(document.FindEntity(handle))[gripIndex].Custom;
             string name = custom.PropertyNames[0];
             object set = custom.GripType == DxfDynamicBlockGripType.BlockTable ? (short)place : (object)values[place];
-            return Apply(document, handle, "Grip " + gripIndex, current, values[place], i => Set(i, name, set));
+            return Apply(document, handle, "Grip " + gripIndex, current, values[place], i => Set(i, name, set)); // not translated: the name of an edit, read by programs
         }
 
         /// <summary>
@@ -646,7 +649,7 @@ namespace OpenCAD2D
                 case CadGripKind.CustomFlip:
                     return Click(document, handle, grip.Index);
                 case CadGripKind.CustomList:
-                    return CadEditResult.Refuse("Click the grip to choose from its list.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.dynamic-blocks.click-the-grip-to-choose-from"));
             }
 
             Action<DxfBlockReference> write = Plan(
@@ -661,7 +664,7 @@ namespace OpenCAD2D
                 : Apply(
                     document,
                     handle,
-                    "Grip " + grip.Index,
+                    "Grip " + grip.Index, // not translated: the name of an edit, read by programs
                     CadCommands.Values(grip.Point.X, grip.Point.Y),
                     CadCommands.Values(to.X, to.Y),
                     write
@@ -714,7 +717,7 @@ namespace OpenCAD2D
 
                     if (!Guard.IsFinite(by.X) || !Guard.IsFinite(by.Y))
                     {
-                        refused = "The grip point is not finite.";
+                        refused = CadTexts.Get("error.dynamic-blocks.the-grip-point-is-not-finite");
                         return null;
                     }
 
@@ -738,7 +741,7 @@ namespace OpenCAD2D
 
                 if (!(distance > Tolerance.Default.EqualPoint) || !Guard.IsFinite(distance))
                 {
-                    refused = "The distance must be above nought.";
+                    refused = CadTexts.Get("error.dynamic-blocks.the-distance-must-be-above-nought");
                     return null;
                 }
 
@@ -749,7 +752,7 @@ namespace OpenCAD2D
             // The rest are worked in the block's own coordinates: the INSERT may be turned, mirrored or scaled.
             if (!insert.BlockTransform.TryGetInverse(out GeoTransform3 inverse, Tolerance.Default))
             {
-                refused = "The block reference cannot be worked back to its block's coordinates.";
+                refused = CadTexts.Get("error.dynamic-blocks.the-block-reference-cannot-be-worked");
                 return null;
             }
 
@@ -784,7 +787,7 @@ namespace OpenCAD2D
                         || (setsY && (!(y > Tolerance.Default.EqualPoint) || !Guard.IsFinite(y)))
                     )
                     {
-                        refused = "The distances must be above nought.";
+                        refused = CadTexts.Get("error.dynamic-blocks.the-distances-must-be-above-nought");
                         return null;
                     }
 
@@ -794,7 +797,7 @@ namespace OpenCAD2D
 
                     if (!Guard.IsFinite(moves.X) || !Guard.IsFinite(moves.Y) || !Guard.IsFinite(moves.Z))
                     {
-                        refused = "The grip point is not finite.";
+                        refused = CadTexts.Get("error.dynamic-blocks.the-grip-point-is-not-finite");
                         return null;
                     }
 
@@ -827,7 +830,7 @@ namespace OpenCAD2D
 
                         if (!Guard.IsFinite(by.X) || !Guard.IsFinite(by.Y))
                         {
-                            refused = "The grip point is not finite.";
+                            refused = CadTexts.Get("error.dynamic-blocks.the-grip-point-is-not-finite");
                             return null;
                         }
 
@@ -840,7 +843,7 @@ namespace OpenCAD2D
 
                     if (!(distance > Tolerance.Default.EqualPoint) || !Guard.IsFinite(distance))
                     {
-                        refused = "The distance must be above nought.";
+                        refused = CadTexts.Get("error.dynamic-blocks.the-distance-must-be-above-nought");
                         return null;
                     }
 
@@ -856,7 +859,7 @@ namespace OpenCAD2D
 
                     if (!(dist > Tolerance.Default.EqualPoint) || !Guard.IsFinite(dist))
                     {
-                        refused = "The point must be off the base point of the rotation.";
+                        refused = CadTexts.Get("error.dynamic-blocks.the-point-must-be-off-the");
                         return null;
                     }
 
@@ -865,7 +868,7 @@ namespace OpenCAD2D
                 }
 
                 default:
-                    refused = "The grip is not dragged.";
+                    refused = CadTexts.Get("error.dynamic-blocks.the-grip-is-not-dragged");
                     return null;
             }
         }
@@ -918,7 +921,7 @@ namespace OpenCAD2D
 
             if (shown == null)
             {
-                refused = "The grip is not dragged.";
+                refused = CadTexts.Get("error.dynamic-blocks.the-grip-is-not-dragged");
                 return null;
             }
 
@@ -941,7 +944,7 @@ namespace OpenCAD2D
 
             if (!(value > Tolerance.Default.EqualPoint) || !Guard.IsFinite(value))
             {
-                refused = "The distance must be above nought.";
+                refused = CadTexts.Get("error.dynamic-blocks.the-distance-must-be-above-nought");
                 return null;
             }
 
@@ -980,7 +983,7 @@ namespace OpenCAD2D
             {
                 if (!insert.BlockTransform.TryGetInverse(out GeoTransform3 inverse, Tolerance.Default))
                 {
-                    refused = "The block reference cannot be worked back to its block's coordinates.";
+                    refused = CadTexts.Get("error.dynamic-blocks.the-block-reference-cannot-be-worked");
                     return null;
                 }
 
@@ -1006,7 +1009,7 @@ namespace OpenCAD2D
 
             if (!(value > Tolerance.Default.EqualPoint) || !Guard.IsFinite(value))
             {
-                refused = "The distance must be above nought.";
+                refused = CadTexts.Get("error.dynamic-blocks.the-distance-must-be-above-nought");
                 return null;
             }
 
@@ -1015,7 +1018,7 @@ namespace OpenCAD2D
             {
                 DxfDynamicBlockReferenceProperty property = Find(i, name)
                     ?? throw new InvalidOperationException(
-                        "The block reference " + i.Handle + " has no property " + name + "."
+                        CadTexts.Format("cmd.dynamic-blocks.the-block-reference-has-no-property", i.Handle, name)
                     );
                 SetValue(property, value);
             };
@@ -1192,7 +1195,7 @@ namespace OpenCAD2D
         {
             if (CadLayerEditor.IsLocked(document.Database, document.FindEntity(handle).Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             var record = new CadEditRecord(CadEditRecordKind.Reshaped, handle, property, was, went);
@@ -1209,7 +1212,7 @@ namespace OpenCAD2D
 
             if (!(entity is DxfBlockReference))
             {
-                refused = "The drawing has no block reference " + handle + ".";
+                refused = CadTexts.Format("error.dynamic-blocks.the-drawing-has-no-block-reference", handle);
                 return null;
             }
 
@@ -1217,7 +1220,7 @@ namespace OpenCAD2D
 
             if (gripIndex < 0 || gripIndex >= grips.Count || grips[gripIndex].Custom == null)
             {
-                refused = "The block reference has no custom grip " + gripIndex + ".";
+                refused = CadTexts.Format("error.dynamic-blocks.the-block-reference-has-no-custom", gripIndex);
                 return null;
             }
 
@@ -1276,7 +1279,7 @@ namespace OpenCAD2D
         {
             DxfDynamicBlockReferenceProperty property = (visibleOnly ? FindVisible(insert, name) : Find(insert, name))
                 ?? throw new InvalidOperationException(
-                    "The block reference " + insert.Handle + " has no property " + name + "."
+                    CadTexts.Format("cmd.dynamic-blocks.the-block-reference-has-no-property", insert.Handle, name)
                 );
             SetValue(property, value);
         }
@@ -1299,7 +1302,7 @@ namespace OpenCAD2D
         {
             DxfDynamicBlockReferenceProperty property = Find(insert, name)
                 ?? throw new InvalidOperationException(
-                    "The block reference " + insert.Handle + " has no property " + name + "."
+                    CadTexts.Format("cmd.dynamic-blocks.the-block-reference-has-no-property", insert.Handle, name)
                 );
             property.MoveBasePoint(by);
         }
@@ -1309,7 +1312,7 @@ namespace OpenCAD2D
         {
             DxfDynamicBlockReferenceProperty property = Find(insert, name)
                 ?? throw new InvalidOperationException(
-                    "The block reference " + insert.Handle + " has no property " + name + "."
+                    CadTexts.Format("cmd.dynamic-blocks.the-block-reference-has-no-property", insert.Handle, name)
                 );
             property.MoveEndPoint(to);
         }
@@ -1319,7 +1322,7 @@ namespace OpenCAD2D
         {
             DxfDynamicBlockReferenceProperty property = Find(insert, name)
                 ?? throw new InvalidOperationException(
-                    "The block reference " + insert.Handle + " has no property " + name + "."
+                    CadTexts.Format("cmd.dynamic-blocks.the-block-reference-has-no-property", insert.Handle, name)
                 );
             property.MoveCornerPoint(to, takesXFromEnd);
         }
@@ -1384,7 +1387,7 @@ namespace OpenCAD2D
                         || double.IsInfinity(number)
                     )
                     {
-                        return "The value of " + property.PropertyName + " must be a number.";
+                        return CadTexts.Format("cmd.dynamic-blocks.the-value-of-must-be-a-2", property.PropertyName);
                     }
 
                     double scaled =
@@ -1394,7 +1397,7 @@ namespace OpenCAD2D
 
                     if (!Guard.IsFinite(scaled))
                     {
-                        return "The value of " + property.PropertyName + " must be a number.";
+                        return CadTexts.Format("cmd.dynamic-blocks.the-value-of-must-be-a-2", property.PropertyName);
                     }
 
                     value = scaled;
@@ -1411,15 +1414,14 @@ namespace OpenCAD2D
 
                     if (!short.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out short whole))
                     {
-                        return "The value of "
-                            + property.PropertyName
-                            + " must be "
-                            + (
-                                property.StateNames.Count == 2
-                                    ? property.StateNames[0] + " or " + property.StateNames[1]
-                                    : "a whole number"
+                        return property.StateNames.Count == 2
+                            ? CadTexts.Format(
+                                "cmd.dynamic-blocks.the-value-of-must-be-or",
+                                property.PropertyName,
+                                property.StateNames[0],
+                                property.StateNames[1]
                             )
-                            + ".";
+                            : CadTexts.Format("cmd.dynamic-blocks.the-value-of-must-be-a-whole", property.PropertyName);
                     }
 
                     value = whole;

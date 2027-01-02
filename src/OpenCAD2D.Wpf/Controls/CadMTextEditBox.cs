@@ -403,7 +403,9 @@ namespace OpenCAD2D.Wpf
             {
                 // The ruler's own menu, Set Mtext Width and Height; elsewhere the editor's.
                 bool onRuler = _model.IsRulerShown && at.Y >= 0.0 && at.Y <= RulerHeight;
-                IReadOnlyList<CadMenuItemViewModel> items = _model.Menu(onRuler ? "Ruler" : "Editor");
+                IReadOnlyList<CadMenuItemViewModel> items = _model.Menu(
+                    onRuler ? CadTexts.Get("ui.mtext-edit-box.ruler") : CadTexts.Get("ui.mtext-edit-box.editor")
+                );
 
                 // On a word not in the dictionary the words nearest it, Add Word and Ignore All come first.
                 if (!onRuler)
@@ -770,13 +772,13 @@ namespace OpenCAD2D.Wpf
                     _model.FindReplaceCommand.Execute(null);
                     return true;
                 case System.Windows.Input.Key.B:
-                    _model.ToggleCommand.Execute("Bold");
+                    _model.ToggleCommand.Execute("Bold"); // not translated: the name of the format
                     return true;
                 case System.Windows.Input.Key.I:
-                    _model.ToggleCommand.Execute("Italic");
+                    _model.ToggleCommand.Execute("Italic"); // not translated: the name of the format
                     return true;
                 case System.Windows.Input.Key.U:
-                    _model.ToggleCommand.Execute("Underline");
+                    _model.ToggleCommand.Execute("Underline"); // not translated: the name of the format
                     return true;
                 case System.Windows.Input.Key.Z:
                     editor.Undo();
@@ -1147,7 +1149,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>The tip: during a drag its value, over a marker after 400 ms its name and value, 4 px under the ruler at the pointer.</summary>
         private void DrawTip(DrawingContext dc)
         {
-            string tip = _ruler?.DragTip ?? _tip;
+            string tip = CadUiLanguage.Show(_ruler?.DragTip ?? _tip);
 
             if (string.IsNullOrEmpty(tip))
             {
@@ -1158,7 +1160,7 @@ namespace OpenCAD2D.Wpf
                 tip,
                 CultureInfo.InvariantCulture,
                 FlowDirection.LeftToRight,
-                new Typeface("Segoe UI"),
+                new Typeface("Segoe UI"), // not translated: a font
                 11.0,
                 TipText,
                 1.0
@@ -1460,7 +1462,7 @@ namespace OpenCAD2D.Wpf
 
         // A family the tests hide is asked for under a name Windows has not.
         private static FontFamily Named(string family) =>
-            new FontFamily(CadTrueTypeFonts.Unlisted?.Invoke(family) == true ? family + " (hidden)" : family);
+            new FontFamily(CadTrueTypeFonts.Unlisted?.Invoke(family) == true ? family + " (hidden)" : family); // not translated: a font
 
         /// <summary>Whether a font's name is the full path of a TrueType file that is there and is none of Windows's own.</summary>
         internal static bool IsFileOfAFolder(string fontName)

@@ -14,9 +14,11 @@ namespace OpenCAD2D.Wpf
         public BlockCloseWindow(string name)
         {
             InitializeComponent();
-            Question.Text = "Save changes to " + name + "?";
-            SaveTitle.Text = "Save the changes to " + name;
-            SaveDetail.Text = "Every reference to " + name + " in the drawing updates. Enter.";
+            Question.Text = CadUiLanguage.Show(CadTexts.Format("ui.block-close.save-changes-to", name));
+            SaveTitle.Text = CadUiLanguage.Show(CadTexts.Format("ui.block-close.save-the-changes-to", name));
+            SaveDetail.Text = CadUiLanguage.Show(
+                CadTexts.Format("ui.block-close.every-reference-to-in-the-drawing", name)
+            );
         }
 
         /// <summary>Gets the question's content, so that a screenshot can draw it with no window shown.</summary>

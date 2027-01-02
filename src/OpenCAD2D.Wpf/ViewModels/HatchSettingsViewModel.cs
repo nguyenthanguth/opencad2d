@@ -49,8 +49,19 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed partial class HatchSettingsViewModel : ObservableObject
     {
-        private static readonly string[] TypeNames = { "Pattern", "User defined", "Solid", "Gradient" };
-        private static readonly string[] StyleNames = { "Normal", "Outer", "Ignore" };
+        private static readonly string[] TypeNames =
+        {
+            CadTexts.Get("ui.hatch-settings.pattern"),
+            CadTexts.Get("ui.hatch-settings.user-defined"),
+            CadTexts.Get("ui.hatch-settings.solid"),
+            CadTexts.Get("ui.hatch-settings.gradient"),
+        };
+        private static readonly string[] StyleNames =
+        {
+            CadTexts.Get("ui.hatch-settings.normal"),
+            CadTexts.Get("ui.hatch-settings.outer"),
+            CadTexts.Get("ui.hatch-settings.ignore"),
+        };
 
         private readonly CadDocument _document;
         private readonly DelegateCommand _builtInCommand;
@@ -76,7 +87,9 @@ namespace OpenCAD2D.Wpf
         {
             _document = document ?? throw new ArgumentNullException(nameof(document));
             Settings = (settings ?? throw new ArgumentNullException(nameof(settings))).Clone();
-            Title = editing ? "Hatch Editor" : "Hatch Creation";
+            Title = editing
+                ? CadTexts.Get("ui.hatch-settings.title.hatch-editor")
+                : CadTexts.Get("ui.hatch-settings.title.hatch-creation");
             CanPickOrigin = true;
             string own = Settings.PatternFile;
             _patternFile = string.IsNullOrWhiteSpace(own) || CadPatternFile.IsBuiltInName(own) ? null : own;
@@ -192,7 +205,8 @@ namespace OpenCAD2D.Wpf
         public bool IsBuiltInFile => _patternFile == null;
 
         /// <summary>Gets the words of the Pattern file box: "Built-in (OpenCAD2D.pat)", or the path of the file chosen.</summary>
-        public string PatternFileText => _patternFile ?? "Built-in (" + CadPatternFile.BuiltInName + ")";
+        public string PatternFileText =>
+            _patternFile ?? CadTexts.Format("ui.hatch-settings.built-in-2", CadPatternFile.BuiltInName);
 
         /// <summary>
         /// Gets the line under the Pattern file box: "48 built-in patterns.", or with a file chosen "The 48 built-in patterns,
@@ -207,12 +221,12 @@ namespace OpenCAD2D.Wpf
                 );
                 string count = own.ToString(CultureInfo.InvariantCulture);
                 return _patternFile == null
-                    ? count + " built-in patterns."
-                    : "The "
-                        + count
-                        + " built-in patterns, then "
-                        + _fromFile.ToString(CultureInfo.InvariantCulture)
-                        + " from this file; a built-in name wins.";
+                    ? CadTexts.Format("ui.hatch-settings.built-in-patterns", count)
+                    : CadTexts.Format(
+                        "ui.hatch-settings.the-built-in-patterns-then-from",
+                        count,
+                        _fromFile.ToString(CultureInfo.InvariantCulture)
+                    );
             }
         }
 
@@ -249,7 +263,7 @@ namespace OpenCAD2D.Wpf
         public string PatternCaption =>
             _pattern == null ? string.Empty
             : _patternFile != null && string.Equals(_pattern.File, _patternFile, StringComparison.OrdinalIgnoreCase)
-                ? _pattern.Name + " · from " + _pattern.Source
+                ? CadTexts.Format("ui.hatch-settings.from", _pattern.Name, _pattern.Source)
             : _pattern.Description;
 
         /// <summary>Gets or sets the angle in degrees, as typed.</summary>
@@ -272,7 +286,7 @@ namespace OpenCAD2D.Wpf
                         }
                     },
                     false,
-                    "The angle"
+                    CadTexts.Get("ui.hatch-settings.the-angle")
                 );
         }
 
@@ -282,7 +296,15 @@ namespace OpenCAD2D.Wpf
             get => _scale;
             set
             {
-                if (Number(ref _scale, value, v => Settings.Scale = v, true, "The scale"))
+                if (
+                    Number(
+                        ref _scale,
+                        value,
+                        v => Settings.Scale = v,
+                        true,
+                        CadTexts.Get("ui.hatch-settings.the-scale")
+                    )
+                )
                 {
                     Set(ref _isoPenWidth, null, nameof(IsoPenWidth));
                 }
@@ -293,7 +315,14 @@ namespace OpenCAD2D.Wpf
         public string Spacing
         {
             get => _spacing;
-            set => Number(ref _spacing, value, v => Settings.Spacing = v, true, "The spacing");
+            set =>
+                Number(
+                    ref _spacing,
+                    value,
+                    v => Settings.Spacing = v,
+                    true,
+                    CadTexts.Get("ui.hatch-settings.the-spacing")
+                );
         }
 
         /// <summary>Gets or sets whether lines of the user's are crossed by as many square to them.</summary>
@@ -335,14 +364,28 @@ namespace OpenCAD2D.Wpf
         public string OriginX
         {
             get => _originX;
-            set => Number(ref _originX, value, v => Settings.OriginX = v, false, "The origin");
+            set =>
+                Number(
+                    ref _originX,
+                    value,
+                    v => Settings.OriginX = v,
+                    false,
+                    CadTexts.Get("ui.hatch-settings.the-origin")
+                );
         }
 
         /// <summary>Gets or sets the y of the origin, as typed.</summary>
         public string OriginY
         {
             get => _originY;
-            set => Number(ref _originY, value, v => Settings.OriginY = v, false, "The origin");
+            set =>
+                Number(
+                    ref _originY,
+                    value,
+                    v => Settings.OriginY = v,
+                    false,
+                    CadTexts.Get("ui.hatch-settings.the-origin")
+                );
         }
 
         /// <summary>Gets or sets whether the hatch follows the objects its loops are made of.</summary>
@@ -534,7 +577,9 @@ namespace OpenCAD2D.Wpf
                 || (positive && !(number > 0.0))
             )
             {
-                Message = what + (positive ? " is a number above nought." : " is a number.");
+                Message = positive
+                    ? CadTexts.Format("ui.hatch-settings.is-a-number-above-nought", what)
+                    : CadTexts.Format("ui.hatch-settings.is-a-number", what);
                 return false;
             }
 
@@ -588,7 +633,7 @@ namespace OpenCAD2D.Wpf
             if (chosen != null)
             {
                 IReadOnlyList<CadHatchPattern> patterns = Read(chosen, out bool read);
-                fault = read ? null : "Cannot read pattern file \"" + chosen + "\".";
+                fault = read ? null : CadTexts.Format("ui.hatch-settings.cannot-read-pattern-file", chosen);
                 Add(patterns, p => chosen, SafeFileName(chosen));
             }
 

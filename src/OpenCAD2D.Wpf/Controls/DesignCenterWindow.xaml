@@ -197,7 +197,7 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close (ADCCLOSE)"
+                        ToolTip="{local:T ui.design-center.tip.close-adcclose}"
                     />
                     <TextBlock
                         Text="DESIGNCENTER"
@@ -219,62 +219,62 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <ToggleButton
                             Style="{StaticResource DcToggle}"
-                            Content="Tree"
+                            Content="{local:T ui.design-center.tree}"
                             IsChecked="{Binding ShowTree, Mode=TwoWay}"
-                            ToolTip="Tree View Toggle: show or hide the tree"
+                            ToolTip="{local:T ui.design-center.tip.tree-view-toggle-show-or-hide}"
                         />
                         <ToggleButton
                             Style="{StaticResource DcToggle}"
-                            Content="Preview"
+                            Content="{local:T ui.design-center.preview}"
                             IsChecked="{Binding ShowPreview, Mode=TwoWay}"
-                            ToolTip="Preview: show or hide the picture of the row selected"
+                            ToolTip="{local:T ui.design-center.tip.preview-show-or-hide-the-picture}"
                         />
                         <ToggleButton
                             Style="{StaticResource DcToggle}"
-                            Content="Description"
+                            Content="{local:T ui.design-center.description}"
                             IsChecked="{Binding ShowDescription, Mode=TwoWay}"
-                            ToolTip="Description: show or hide the description of the row selected"
+                            ToolTip="{local:T ui.design-center.tip.description-show-or-hide-the-description}"
                             Margin="0"
                         />
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource DcTool}"
-                            Content="Load…"
+                            Content="{local:T ui.design-center.load}"
                             Command="{Binding LoadCommand}"
-                            ToolTip="Load: show a drawing file's content"
+                            ToolTip="{local:T ui.design-center.tip.load-show-a-drawing-files-content}"
                         />
                         <Button
                             Style="{StaticResource DcTool}"
-                            Content="◀ Back"
+                            Content="{local:T ui.design-center.back}"
                             Command="{Binding BackCommand}"
-                            ToolTip="Back"
+                            ToolTip="{local:T ui.design-center.tip.back}"
                         />
                         <Button
                             Style="{StaticResource DcTool}"
-                            Content="Forward ▶"
+                            Content="{local:T ui.design-center.forward}"
                             Command="{Binding ForwardCommand}"
-                            ToolTip="Forward"
+                            ToolTip="{local:T ui.design-center.tip.forward}"
                         />
                         <Button
                             Style="{StaticResource DcTool}"
-                            Content="▲ Up"
+                            Content="{local:T ui.design-center.up}"
                             Command="{Binding UpCommand}"
-                            ToolTip="Up: the folder above"
+                            ToolTip="{local:T ui.design-center.tip.up-the-folder-above}"
                         />
                         <Button
                             Style="{StaticResource DcTool}"
-                            Content="Search"
+                            Content="{local:T ui.design-center.search}"
                             IsEnabled="False"
                             ToolTipService.ShowOnDisabled="True"
-                            ToolTip="Search: not offered"
+                            ToolTip="{local:T ui.design-center.tip.search-not-offered}"
                         />
                         <Button
                             Style="{StaticResource DcTool}"
-                            Content="Favorites"
+                            Content="{local:T ui.design-center.favorites}"
                             IsEnabled="False"
                             ToolTipService.ShowOnDisabled="True"
-                            ToolTip="Favorites: not offered"
+                            ToolTip="{local:T ui.design-center.tip.favorites-not-offered}"
                         />
                     </StackPanel>
                 </DockPanel>
@@ -291,7 +291,8 @@
                         x:Name="FoldersTab"
                         Style="{StaticResource StyleTab}"
                         GroupName="Source"
-                        Content="Folders"
+                        Content="{local:T ui.design-center.folders}"
+                        Tag="{local:En ui.design-center.folders}"
                         IsChecked="True"
                         Checked="OnTab"
                     />
@@ -299,14 +300,16 @@
                         x:Name="OpenTab"
                         Style="{StaticResource StyleTab}"
                         GroupName="Source"
-                        Content="Open Drawings"
+                        Content="{local:T ui.design-center.open-drawings}"
+                        Tag="{local:En ui.design-center.open-drawings}"
                         Checked="OnTab"
                     />
                     <RadioButton
                         x:Name="HistoryTab"
                         Style="{StaticResource StyleTab}"
                         GroupName="Source"
-                        Content="History"
+                        Content="{local:T ui.design-center.history}"
+                        Tag="{local:En ui.design-center.history}"
                         Checked="OnTab"
                     />
                 </StackPanel>
@@ -322,8 +325,8 @@
                 <TextBlock
                     TextTrimming="CharacterEllipsis"
                     Foreground="{StaticResource GhTextMuted}"
-                    Text="{Binding Message}"
-                    ToolTip="{Binding Message}"
+                    Text="{local:Shown Message}"
+                    ToolTip="{local:Shown Message}"
                 />
             </Border>
 
@@ -346,7 +349,7 @@
                         <TextBlock
                             TextWrapping="Wrap"
                             Foreground="{StaticResource GhTextMuted}"
-                            Text="{Binding Description}"
+                            Text="{local:Shown Description}"
                         />
                     </ScrollViewer>
                 </DockPanel>
@@ -373,7 +376,11 @@
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
-                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource GhTextMuted}" Text="{Binding Description}" />
+                <TextBlock
+                    TextWrapping="Wrap"
+                    Foreground="{StaticResource GhTextMuted}"
+                    Text="{local:Shown Description}"
+                />
             </Border>
 
             <DockPanel Margin="12,8,12,8">
@@ -385,9 +392,9 @@
                     Margin="0,0,0,8"
                 >
                     <TextBlock
-                        Text="{Binding Location}"
+                        Text="{local:Shown Location}"
                         TextTrimming="CharacterEllipsis"
-                        ToolTip="{Binding Location}"
+                        ToolTip="{local:Shown Location}"
                         Foreground="{StaticResource GhTextMuted}"
                     />
                 </Border>
@@ -409,7 +416,7 @@
                         Padding="4,4"
                         Foreground="{StaticResource GhText}"
                         ItemContainerStyle="{StaticResource DcTreeItem}"
-                        AutomationProperties.Name="DesignCenter tree"
+                        AutomationProperties.Name="{local:T ui.design-center.reader.designcenter-tree}"
                     >
                         <TreeView.ItemTemplate>
                             <HierarchicalDataTemplate
@@ -418,10 +425,10 @@
                                 ItemContainerStyle="{StaticResource DcTreeItem}"
                             >
                                 <TextBlock
-                                    Text="{Binding Text}"
+                                    Text="{local:Shown Text}"
                                     Margin="2,0"
                                     VerticalAlignment="Center"
-                                    ToolTip="{Binding Path}"
+                                    ToolTip="{local:Shown Path}"
                                 />
                             </HierarchicalDataTemplate>
                         </TreeView.ItemTemplate>
@@ -443,7 +450,7 @@
                         PreviewMouseMove="OnItemMouseMove"
                         PreviewMouseLeftButtonDown="OnItemMouseDown"
                         ContextMenuOpening="OnItemMenuOpening"
-                        AutomationProperties.Name="DesignCenter content"
+                        AutomationProperties.Name="{local:T ui.design-center.reader.designcenter-content}"
                     >
                         <ListBox.ItemTemplate>
                             <DataTemplate DataType="{x:Type local:DesignCenterItemViewModel}">
@@ -460,13 +467,13 @@
                                     </Border>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock
-                                            Text="{Binding Name}"
+                                            Text="{local:Shown Name}"
                                             FontWeight="SemiBold"
                                             Foreground="{StaticResource GhText}"
                                             TextTrimming="CharacterEllipsis"
                                         />
                                         <TextBlock
-                                            Text="{Binding Description}"
+                                            Text="{local:Shown Description}"
                                             Foreground="{StaticResource GhTextMuted}"
                                             TextTrimming="CharacterEllipsis"
                                         />

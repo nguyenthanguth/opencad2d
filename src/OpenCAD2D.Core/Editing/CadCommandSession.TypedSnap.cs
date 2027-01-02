@@ -129,7 +129,7 @@ namespace OpenCAD2D
                 CadSnapModes.ApparentIntersection,
                 "APP",
                 "APPINT",
-                "App Int",
+                "App Int", // not translated: a keyword
                 "APPARENT"
             ),
             new BuiltInSnapWord(CadSnapKind.Parallel, CadSnapModes.Parallel, "PAR", "PARALLEL", "Par"),
@@ -759,7 +759,9 @@ namespace OpenCAD2D
 
         /// <summary>The words AutoCAD says where a snap finds nothing under a point typed: "No Endpoint found for specified point."; "No found for specified point." for a snap it gives no name.</summary>
         private static string NotFound(string name) =>
-            "No " + (name.Length > 0 ? name + " " : string.Empty) + "found for specified point.";
+            name.Length > 0
+                ? CadTexts.Format("cmd.typed-snap.none-found", name)
+                : CadTexts.Get("cmd.typed-snap.none-found-unnamed");
 
         /// <summary>
         /// INT or APP typed over one object: " and" asks for a second, whose point (typed or clicked) gives the crossing of the
@@ -778,7 +780,7 @@ namespace OpenCAD2D
                     FirstZ = LastPointZ,
                 }
             );
-            Prompt = CadPrompt.ForPoint(" and").WithoutColon();
+            Prompt = CadPrompt.ForPoint(CadTexts.Join(" ", CadTexts.Get("cmd.typed-snap.and"))).WithoutColon();
             Changed();
         }
 
@@ -825,12 +827,12 @@ namespace OpenCAD2D
                 {
                     return _option == "Window" || _option == "Crossing" || _option == "BOX"
                         ? InvalidWindow(null)
-                        : Invalid("Invalid response.");
+                        : Invalid(CadTexts.Get("cmd.typed-snap.invalid-response"));
                 }
 
                 if (ReferenceEquals(outermost.Outer, _windowFirst))
                 {
-                    return Invalid("Invalid window specification.");
+                    return Invalid(CadTexts.Get("cmd.common.invalid-window"));
                 }
 
                 return RefuseAs(outermost.Outer, null);

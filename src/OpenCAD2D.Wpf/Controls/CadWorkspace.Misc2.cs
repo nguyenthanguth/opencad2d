@@ -15,6 +15,7 @@ namespace OpenCAD2D.Wpf
         /// <param name="address">The address or the full path.</param>
         /// <returns>Whether the system took it.</returns>
         private static bool OpenWithSystem(string address) =>
+            // not translated: a log
             OpenWithSystem(address, "CadWorkspace: the hyperlink " + address + " was not opened.");
 
         private static bool OpenWithSystem(string target, string failureMessage)

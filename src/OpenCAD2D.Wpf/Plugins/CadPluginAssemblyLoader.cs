@@ -111,13 +111,23 @@ namespace OpenCAD2D.Wpf.Plugins
         /// </summary>
         private static List<string> PackageLines(string tool, IReadOnlyList<CadPackage> packages)
         {
-            var lines = new List<string> { tool + " needs these packages from nuget.org:" };
+            var lines = new List<string>
+            {
+                CadTexts.Format("ui.plugin-assembly-loader.needs-these-packages-from-nuget-org", tool),
+            };
 
             foreach (CadPackage package in packages)
             {
                 if (!package.IsCached)
                 {
-                    lines.Add("  " + package + (package.IsDirect ? string.Empty : " (needed by another)"));
+                    lines.Add(
+                        package.IsDirect
+                            ? "  " + package
+                            : CadTexts.Join(
+                                "  ",
+                                CadTexts.Format("ui.plugin-assembly-loader.needed-by-another", package)
+                            )
+                    );
                 }
             }
 
@@ -297,6 +307,7 @@ namespace OpenCAD2D.Wpf.Plugins
             );
 
             internal PluginContext(string name, string folder, string probeFolder, CadPackageSet packages)
+                // not translated: the name of a load context
                 : base("OpenCAD2D plugin " + name, true)
             {
                 _folder = folder;

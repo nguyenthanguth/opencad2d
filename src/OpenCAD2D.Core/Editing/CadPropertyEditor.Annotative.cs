@@ -17,7 +17,7 @@ namespace OpenCAD2D
         private const string HatchContextMarker = "AcDbHatchObjectContextData";
 
         /// <summary>The name <see cref="WriteHatchScales"/> is given for the pattern MATCHPROP lays on a hatch.</summary>
-        internal const string MatchedPattern = "Match Properties";
+        internal const string MatchedPattern = "Match Properties"; // not translated: the name of an edit, read by programs
 
         /// <summary>
         /// Writes a row of an annotative object that each scale keeps for itself, or that leaves the object not annotative; false

@@ -42,14 +42,21 @@ namespace OpenCAD2D.Wpf
                 .ToList();
             items.Add(
                 new CadMenuItemViewModel(
-                    "Recent",
+                    CadTexts.Get("ui.sheet-set-manager.recent"),
                     recent.Count > 0,
-                    recent.Count > 0 ? recent : new List<CadMenuItemViewModel> { Item("None", () => { }, false) }
+                    recent.Count > 0
+                        ? recent
+                        : new List<CadMenuItemViewModel>
+                        {
+                            Item(CadTexts.Get("ui.sheet-set-manager.none"), () => { }, false),
+                        }
                 )
             );
             items.Add(CadMenuItemViewModel.Separator());
-            items.Add(Item("New Sheet Set…", () => _main.StartCommand("NEWSHEETSET")));
-            items.Add(Item("Open…", OpenFromDialog));
+            items.Add(
+                Item(CadTexts.Get("ui.sheet-set-manager.new-sheet-set"), () => _main.StartCommand("NEWSHEETSET"))
+            );
+            items.Add(Item(CadTexts.Get("ui.sheet-set-manager.open"), OpenFromDialog));
             return items;
         }
 
@@ -92,7 +99,7 @@ namespace OpenCAD2D.Wpf
 
                 if (part == null)
                 {
-                    _main.Say("The part " + node.Text + " is no longer in the sheet set: refresh the palette.");
+                    _main.Say(CadTexts.Line("ui.sheet-set-manager.the-part-is-no-longer-in", node.Text));
                     return;
                 }
 
@@ -185,53 +192,82 @@ namespace OpenCAD2D.Wpf
             bool hasDocument = _main.HasDocument;
             return new List<CadMenuItemViewModel>
             {
-                Item("Close Sheet Set", CloseSet),
+                Item(CadTexts.Get("ui.sheet-set-manager.close-sheet-set"), CloseSet),
                 CadMenuItemViewModel.Separator(),
-                Item("New Sheet…", () => Ask(SheetSetDialog.NewSheet, node, "New Sheet"), change),
-                Item("New Subset…", () => Ask(SheetSetDialog.NewSubset, node, "New Subset"), change),
                 Item(
-                    "Import Layout as Sheet…",
-                    () => Ask(SheetSetDialog.ImportLayouts, node, "Import Layouts as Sheets"),
+                    CadTexts.Get("ui.sheet-set-manager.new-sheet"),
+                    () => Ask(SheetSetDialog.NewSheet, node, CadTexts.Get("ui.sheet-set-manager.new-sheet-2")),
+                    change
+                ),
+                Item(
+                    CadTexts.Get("ui.sheet-set-manager.new-subset"),
+                    () => Ask(SheetSetDialog.NewSubset, node, CadTexts.Get("ui.sheet-set-manager.new-subset-2")),
+                    change
+                ),
+                Item(
+                    CadTexts.Get("ui.sheet-set-manager.import-layout-as-sheet"),
+                    () =>
+                        Ask(
+                            SheetSetDialog.ImportLayouts,
+                            node,
+                            CadTexts.Get("ui.sheet-set-manager.import-layouts-as-sheets")
+                        ),
                     change
                 ),
                 CadMenuItemViewModel.Separator(),
-                Item("Resave All Sheets", () => ResaveAllSheets(), change),
+                Item(CadTexts.Get("ui.sheet-set-manager.resave-all-sheets"), () => ResaveAllSheets(), change),
                 CadMenuItemViewModel.Separator(),
                 new CadMenuItemViewModel(
-                    "Publish",
+                    CadTexts.Get("ui.sheet-set-manager.publish"),
                     true,
                     new List<CadMenuItemViewModel>
                     {
-                        Item("Publish to PDF", () => Publish(CadPublishTo.Pdf, null, new[] { node })),
-                        Item("Publish to Plotter", () =>
+                        Item(CadTexts.Get("ui.sheet-set-manager.publish-to-pdf"), () =>
+                            Publish(CadPublishTo.Pdf, null, new[] { node })
+                        ),
+                        Item(CadTexts.Get("ui.sheet-set-manager.publish-to-plotter"), () =>
                             Publish(CadPublishTo.PlotterNamedInPageSetup, null, new[] { node })
                         ),
                         OverrideItem(overrides, new[] { node }),
                         CadMenuItemViewModel.Separator(),
                         Item(
-                            "Publish in Reverse Order",
+                            CadTexts.Get("ui.sheet-set-manager.publish-in-reverse-order"),
                             ToggleReverseOrder,
                             change,
                             isChecked: _current.SheetSet.PublishOptions.ReverseOrder
                         ),
                         CadMenuItemViewModel.Separator(),
                         Item(
-                            "Sheet Set PDF Publish Options…",
+                            CadTexts.Get("ui.sheet-set-manager.sheet-set-pdf-publish-options"),
                             () => _main.EditSheetSetPublishOptions(_current),
                             change
                         ),
-                        Item("Publish Dialog Box…", () =>
+                        Item(CadTexts.Get("ui.sheet-set-manager.publish-dialog-box"), () =>
                             WithParts(new[] { node }, parts => _main.PublishSheetSetDialog(_current, parts))
                         ),
                     }
                 ),
                 Item("eTransmit…", () => WithParts(new[] { node }, parts => _main.TransmitSheetSet(_current, parts))),
                 CadMenuItemViewModel.Separator(),
-                Item("Insert Sheet List Table…", () => _main.InsertSheetListTable(_current), table),
-                Item("Manage Page Setups…", () => _main.StartCommand("PAGESETUP"), hasDocument),
-                Item("Plot Stamp Settings…", () => _main.StartCommand("PLOTSTAMP"), hasDocument),
+                Item(
+                    CadTexts.Get("ui.sheet-set-manager.insert-sheet-list-table"),
+                    () => _main.InsertSheetListTable(_current),
+                    table
+                ),
+                Item(
+                    CadTexts.Get("ui.sheet-set-manager.manage-page-setups"),
+                    () => _main.StartCommand("PAGESETUP"),
+                    hasDocument
+                ),
+                Item(
+                    CadTexts.Get("ui.sheet-set-manager.plot-stamp-settings"),
+                    () => _main.StartCommand("PLOTSTAMP"),
+                    hasDocument
+                ),
                 CadMenuItemViewModel.Separator(),
-                Item("Properties…", () => Ask(SheetSetDialog.Properties, node, "Sheet Set Properties")),
+                Item(CadTexts.Get("ui.sheet-set-manager.properties"), () =>
+                    Ask(SheetSetDialog.Properties, node, CadTexts.Get("ui.sheet-set-manager.sheet-set-properties"))
+                ),
             };
         }
 
@@ -240,29 +276,53 @@ namespace OpenCAD2D.Wpf
             bool overrides = _current.SheetSet.PageSetupOverrideNames().Count > 0;
             return new List<CadMenuItemViewModel>
             {
-                Item("New Sheet…", () => Ask(SheetSetDialog.NewSheet, node, "New Sheet"), change),
-                Item("New Subset…", () => Ask(SheetSetDialog.NewSubset, node, "New Subset"), change),
                 Item(
-                    "Import Layout as Sheet…",
-                    () => Ask(SheetSetDialog.ImportLayouts, node, "Import Layouts as Sheets"),
+                    CadTexts.Get("ui.sheet-set-manager.new-sheet"),
+                    () => Ask(SheetSetDialog.NewSheet, node, CadTexts.Get("ui.sheet-set-manager.new-sheet-2")),
                     change
                 ),
-                Item("Remove Subset", () => Remove(new[] { node }), change && node.Children.Count == 0),
-                Item("Rename Subset…", () => Ask(SheetSetDialog.RenameSubset, node, "Subset Properties"), change),
+                Item(
+                    CadTexts.Get("ui.sheet-set-manager.new-subset"),
+                    () => Ask(SheetSetDialog.NewSubset, node, CadTexts.Get("ui.sheet-set-manager.new-subset-2")),
+                    change
+                ),
+                Item(
+                    CadTexts.Get("ui.sheet-set-manager.import-layout-as-sheet"),
+                    () =>
+                        Ask(
+                            SheetSetDialog.ImportLayouts,
+                            node,
+                            CadTexts.Get("ui.sheet-set-manager.import-layouts-as-sheets")
+                        ),
+                    change
+                ),
+                Item(
+                    CadTexts.Get("ui.sheet-set-manager.remove-subset"),
+                    () => Remove(new[] { node }),
+                    change && node.Children.Count == 0
+                ),
+                Item(
+                    CadTexts.Get("ui.sheet-set-manager.rename-subset"),
+                    () =>
+                        Ask(SheetSetDialog.RenameSubset, node, CadTexts.Get("ui.sheet-set-manager.subset-properties")),
+                    change
+                ),
                 CadMenuItemViewModel.Separator(),
                 new CadMenuItemViewModel(
-                    "Publish",
+                    CadTexts.Get("ui.sheet-set-manager.publish"),
                     true,
                     new List<CadMenuItemViewModel>
                     {
-                        Item("Publish to PDF", () => Publish(CadPublishTo.Pdf, null, new[] { node })),
-                        Item("Publish to Plotter", () =>
+                        Item(CadTexts.Get("ui.sheet-set-manager.publish-to-pdf"), () =>
+                            Publish(CadPublishTo.Pdf, null, new[] { node })
+                        ),
+                        Item(CadTexts.Get("ui.sheet-set-manager.publish-to-plotter"), () =>
                             Publish(CadPublishTo.PlotterNamedInPageSetup, null, new[] { node })
                         ),
                         OverrideItem(overrides, new[] { node }),
                         CadMenuItemViewModel.Separator(),
                         Item(
-                            "Publish Sheets in Subset",
+                            CadTexts.Get("ui.sheet-set-manager.publish-sheets-in-subset"),
                             () =>
                                 Change(set =>
                                 {
@@ -273,20 +333,22 @@ namespace OpenCAD2D.Wpf
                             isChecked: (_current.SheetSet.Find(node.Id) as CadSheetSubset)?.PublishSheets ?? true
                         ),
                         Item(
-                            "Publish in Reverse Order",
+                            CadTexts.Get("ui.sheet-set-manager.publish-in-reverse-order"),
                             ToggleReverseOrder,
                             change,
                             isChecked: _current.SheetSet.PublishOptions.ReverseOrder
                         ),
                         CadMenuItemViewModel.Separator(),
-                        Item("Publish Dialog Box…", () =>
+                        Item(CadTexts.Get("ui.sheet-set-manager.publish-dialog-box"), () =>
                             WithParts(new[] { node }, parts => _main.PublishSheetSetDialog(_current, parts))
                         ),
                     }
                 ),
                 Item("eTransmit…", () => WithParts(new[] { node }, parts => _main.TransmitSheetSet(_current, parts))),
                 CadMenuItemViewModel.Separator(),
-                Item("Properties…", () => Ask(SheetSetDialog.Properties, node, "Subset Properties")),
+                Item(CadTexts.Get("ui.sheet-set-manager.properties"), () =>
+                    Ask(SheetSetDialog.Properties, node, CadTexts.Get("ui.sheet-set-manager.subset-properties"))
+                ),
             };
         }
 
@@ -302,57 +364,81 @@ namespace OpenCAD2D.Wpf
             bool included = !chosen[0].IsExcluded;
             return new List<CadMenuItemViewModel>
             {
-                Item("Open", () => OpenSheets(chosen, false), openable, isDefault: true),
-                Item("Open Read-Only", () => OpenSheets(chosen, true), openable),
-                CadMenuItemViewModel.Separator(),
-                Item("New Sheet…", () => Ask(SheetSetDialog.NewSheet, node, "New Sheet"), change),
                 Item(
-                    "Rename & Renumber…",
-                    () => Ask(SheetSetDialog.RenameAndRenumber, chosen[0], "Rename & Renumber Sheet"),
+                    CadTexts.Get("ui.sheet-set-manager.open-2"),
+                    () => OpenSheets(chosen, false),
+                    openable,
+                    isDefault: true
+                ),
+                Item(CadTexts.Get("ui.sheet-set-manager.open-read-only"), () => OpenSheets(chosen, true), openable),
+                CadMenuItemViewModel.Separator(),
+                Item(
+                    CadTexts.Get("ui.sheet-set-manager.new-sheet"),
+                    () => Ask(SheetSetDialog.NewSheet, node, CadTexts.Get("ui.sheet-set-manager.new-sheet-2")),
                     change
                 ),
-                Item("Remove Sheet", () => Remove(chosen), change),
+                Item(
+                    CadTexts.Get("ui.sheet-set-manager.rename-renumber"),
+                    () =>
+                        Ask(
+                            SheetSetDialog.RenameAndRenumber,
+                            chosen[0],
+                            CadTexts.Get("ui.sheet-set-manager.rename-renumber-sheet")
+                        ),
+                    change
+                ),
+                Item(CadTexts.Get("ui.sheet-set-manager.remove-sheet"), () => Remove(chosen), change),
                 CadMenuItemViewModel.Separator(),
                 new CadMenuItemViewModel(
-                    "Publish",
+                    CadTexts.Get("ui.sheet-set-manager.publish"),
                     true,
                     new List<CadMenuItemViewModel>
                     {
-                        Item("Publish to PDF", () => Publish(CadPublishTo.Pdf, null, chosen)),
-                        Item("Publish to Plotter", () => Publish(CadPublishTo.PlotterNamedInPageSetup, null, chosen)),
+                        Item(CadTexts.Get("ui.sheet-set-manager.publish-to-pdf"), () =>
+                            Publish(CadPublishTo.Pdf, null, chosen)
+                        ),
+                        Item(CadTexts.Get("ui.sheet-set-manager.publish-to-plotter"), () =>
+                            Publish(CadPublishTo.PlotterNamedInPageSetup, null, chosen)
+                        ),
                         OverrideItem(overrides, chosen),
                         CadMenuItemViewModel.Separator(),
                         Item(
-                            "Include for Publish",
+                            CadTexts.Get("ui.sheet-set-manager.include-for-publish"),
                             () => IncludeForPublish(chosen, !included),
                             change,
                             isChecked: included
                         ),
                         CadMenuItemViewModel.Separator(),
-                        Item("Publish Dialog Box…", () =>
+                        Item(CadTexts.Get("ui.sheet-set-manager.publish-dialog-box"), () =>
                             WithParts(chosen, parts => _main.PublishSheetSetDialog(_current, parts))
                         ),
                     }
                 ),
                 Item("eTransmit…", () => WithParts(chosen, parts => _main.TransmitSheetSet(_current, parts))),
                 CadMenuItemViewModel.Separator(),
-                Item("Insert Sheet List Table…", () => _main.InsertSheetListTable(_current), table),
+                Item(
+                    CadTexts.Get("ui.sheet-set-manager.insert-sheet-list-table"),
+                    () => _main.InsertSheetListTable(_current),
+                    table
+                ),
                 CadMenuItemViewModel.Separator(),
-                Item("Properties…", () => Ask(SheetSetDialog.Properties, chosen[0], "Sheet Properties")),
+                Item(CadTexts.Get("ui.sheet-set-manager.properties"), () =>
+                    Ask(SheetSetDialog.Properties, chosen[0], CadTexts.Get("ui.sheet-set-manager.sheet-properties"))
+                ),
             };
         }
 
         /// <summary>Publish Using Page Setup Override: the page setups of the set's overrides file, greyed where the set names none.</summary>
         private CadMenuItemViewModel OverrideItem(bool overrides, IReadOnlyList<SheetSetNodeViewModel> nodes)
         {
-            const string header = "Publish Using Page Setup Override";
+            var header = CadTexts.Get("ui.sheet-set-manager.publish-using-page-setup-override");
 
             if (!overrides)
             {
                 return new CadMenuItemViewModel(
                     header,
                     false,
-                    new List<CadMenuItemViewModel> { Item("None", () => { }, false) }
+                    new List<CadMenuItemViewModel> { Item(CadTexts.Get("ui.sheet-set-manager.none"), () => { }, false) }
                 );
             }
 
@@ -401,7 +487,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            Ask(SheetSetDialog.ImportLayouts, _root, "Import Layouts as Sheets");
+            Ask(SheetSetDialog.ImportLayouts, _root, CadTexts.Get("ui.sheet-set-manager.import-layouts-as-sheets"));
             return true;
         }
 
@@ -413,7 +499,7 @@ namespace OpenCAD2D.Wpf
 
             if (!args.Handled)
             {
-                _main.Say("The " + name + " dialog is shown by the window; there is none to show it here.");
+                _main.Say(CadTexts.Format("ui.sheet-set-manager.the-dialog-is-shown-by-the", name));
             }
         }
     }

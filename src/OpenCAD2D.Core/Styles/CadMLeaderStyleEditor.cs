@@ -399,7 +399,7 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                return CadEditResult.Refuse("The drawing has no multileader style \"" + name + "\".");
+                return CadEditResult.Refuse(CadTexts.Format("cmd.common.no-mleader-style", name));
             }
 
             string set = style.Name;
@@ -443,25 +443,31 @@ namespace OpenCAD2D
             });
             return result.Succeeded
                 ? result
-                : CadEditResult.Refuse("\"" + set + "\" cannot be made current: " + result.Message);
+                : CadEditResult.Refuse(
+                    CadTexts.Format("error.mleader-style-editor.cannot-be-made-current", set, result.Message)
+                );
         }
 
         /// <summary>Why a name cannot be given to a new dictionary style, in the words Add refuses it in; null where it can.</summary>
-        internal static string WhyNotNewStyleName(string name, string kindLower, string kindTitle, bool exists)
+        internal static string WhyNotNewStyleName(string name, bool table, bool exists)
         {
             string trimmed = (name ?? string.Empty).Trim();
 
             if (trimmed.Length == 0)
             {
-                return "A " + kindLower + " style needs a name.";
+                return table
+                    ? CadTexts.Get("error.mleader-style-editor.a-table-style-needs-a-name")
+                    : CadTexts.Get("error.mleader-style-editor.a-multileader-style-needs-a-name");
             }
 
             if (!CadLayerEditor.IsLayerName(trimmed))
             {
-                return "The name \"" + trimmed + "\" has a letter AutoCAD does not take in a name.";
+                return CadTexts.Format("error.mleader-style-editor.the-name-has-a-letter-autocad", trimmed);
             }
 
-            return exists ? kindTitle + " style \"" + trimmed + "\" already exists." : null;
+            return !exists ? null
+                : table ? CadTexts.Format("error.table-style-editor.table-style-already-exists", trimmed)
+                : CadTexts.Format("error.mleader-style-editor.multileader-style-already-exists", trimmed);
         }
 
         /// <summary>Why a name cannot be given to a new style, in the words Add refuses it in: empty, with a letter AutoCAD does not take, or taken; null where it can.</summary>
@@ -469,12 +475,7 @@ namespace OpenCAD2D
         /// <param name="name">The name.</param>
         /// <returns>The reason, or null.</returns>
         internal static string WhyNotNew(DxfDatabase database, string name) =>
-            WhyNotNewStyleName(
-                name,
-                "multileader",
-                "Multileader",
-                Find(database, (name ?? string.Empty).Trim()) != null
-            );
+            WhyNotNewStyleName(name, false, Find(database, (name ?? string.Empty).Trim()) != null);
 
         /// <summary>
         /// Adds a style, as New of the Multileader Style Manager: a copy of the settings of another (Start with), under a name
@@ -507,13 +508,15 @@ namespace OpenCAD2D
 
             if (document.Database.NamedObjectsDictionary == null)
             {
-                return CadEditResult.Refuse("This drawing format does not support multileader styles.");
+                return CadEditResult.Refuse(
+                    CadTexts.Get("error.mleader-style-editor.this-drawing-format-does-not-support")
+                );
             }
 
             // A multileader points at its style by handle: a style made is read by none, unless it is Standard, which a
             // multileader of a drawing that has none may name: those that name it are drawn again.
             bool standard = string.Equals(trimmed, "Standard", StringComparison.OrdinalIgnoreCase);
-            var made = new CadEditRecord(CadEditRecordKind.TableChanged, null, "New multileader style", null, trimmed)
+            var made = new CadEditRecord(CadEditRecordKind.TableChanged, null, "New multileader style", null, trimmed) // not translated: the name of an edit, read by programs
             {
                 DrawsNothing = !standard,
             };
@@ -576,7 +579,7 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                return CadEditResult.Refuse("The drawing has no multileader style \"" + name + "\".");
+                return CadEditResult.Refuse(CadTexts.Format("cmd.common.no-mleader-style", name));
             }
 
             CadMLeaderStyleSettings old = CadMLeaderStyleSettings.Of(style);
@@ -598,12 +601,12 @@ namespace OpenCAD2D
             var planned = new List<CadEditRecord>
             {
                 // The multileaders drawn in the style follow as records of their own: only they are drawn again.
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multileader style " + set, null, set)
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multileader style " + set, null, set) // not translated: the name of an edit, read by programs
                 {
                     Redrawn = Array.Empty<CadEditRecord>(),
                 },
             };
-            PlanReaders(document, uses, "Multileader style", set, planned);
+            PlanReaders(document, uses, "Multileader style", set, planned); // not translated: written into the drawing, or the name of an edit
 
             return document.ApplyEdit("MLEADERSTYLE", planned, s =>
             {
@@ -647,7 +650,7 @@ namespace OpenCAD2D
                 new[]
                 {
                     // Only a style no multileader is drawn in is deleted.
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete multileader style", set, null)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete multileader style", set, null) // not translated: the name of an edit, read by programs
                     {
                         DrawsNothing = true,
                     },
@@ -677,7 +680,7 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                return CadEditResult.Refuse("The drawing has no multileader style \"" + (name ?? string.Empty) + "\".");
+                return CadEditResult.Refuse(CadTexts.Format("cmd.common.no-mleader-style", (name ?? string.Empty)));
             }
 
             string set = style.Name;
@@ -685,12 +688,14 @@ namespace OpenCAD2D
 
             if (string.Equals(set, "Standard", StringComparison.OrdinalIgnoreCase))
             {
-                return CadEditResult.Refuse("The Standard style cannot be renamed.");
+                return CadEditResult.Refuse(
+                    CadTexts.Get("error.mleader-style-editor.the-standard-style-cannot-be-renamed")
+                );
             }
 
             if (!CadLayerEditor.IsLayerName(wanted))
             {
-                return CadEditResult.Refuse("Invalid multileader style name.");
+                return CadEditResult.Refuse(CadTexts.Get("error.mleader-style-editor.invalid-multileader-style-name"));
             }
 
             if (string.Equals(wanted, set, StringComparison.Ordinal))
@@ -703,7 +708,9 @@ namespace OpenCAD2D
                 && document.Database.MLeaderStyleDictionary.Contains(wanted)
             )
             {
-                return CadEditResult.Refuse("Multileader style \"" + wanted + "\" already exists.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.mleader-style-editor.multileader-style-already-exists", wanted)
+                );
             }
 
             bool current = string.Equals(Current(document.Database), set, StringComparison.Ordinal);
@@ -712,7 +719,7 @@ namespace OpenCAD2D
                 new[]
                 {
                     // The multileaders point at the style by its handle: nothing drawn names it.
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename multileader style", set, wanted)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename multileader style", set, wanted) // not translated: the name of an edit, read by programs
                     {
                         DrawsNothing = true,
                     },
@@ -745,27 +752,22 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                return "The drawing has no multileader style \"" + name + "\".";
+                return CadTexts.Format("cmd.common.no-mleader-style", name);
             }
 
             if (string.Equals(style.Name, "Standard", StringComparison.OrdinalIgnoreCase))
             {
-                return "The Standard multileader style cannot be deleted.";
+                return CadTexts.Get("error.mleader-style-editor.the-standard-multileader-style-cannot-be");
             }
 
             if (string.Equals(style.Name, Current(database), StringComparison.OrdinalIgnoreCase))
             {
-                return "The current multileader style cannot be deleted.";
+                return CadTexts.Get("error.mleader-style-editor.the-current-multileader-style-cannot-be");
             }
 
             int uses = Uses(database, style.Name).Count;
             return uses > 0
-                ? "\""
-                    + style.Name
-                    + "\" is in use by "
-                    + uses
-                    + (uses == 1 ? " multileader" : " multileaders")
-                    + " and cannot be deleted."
+                ? CadTexts.Plural("error.mleader-style-editor.is-in-use-by-multileaders-and", uses, style.Name)
                 : null;
         }
 
@@ -793,7 +795,9 @@ namespace OpenCAD2D
 
             if (document.Database.NamedObjectsDictionary == null)
             {
-                return CadEditResult.Refuse("This drawing format does not support multileader styles.");
+                return CadEditResult.Refuse(
+                    CadTexts.Get("error.mleader-style-editor.this-drawing-format-does-not-support")
+                );
             }
 
             CadEditRecord made = NewStandardRecord();
@@ -912,7 +916,7 @@ namespace OpenCAD2D
         /// which are none, and no display list is dropped.
         /// </summary>
         internal static CadEditRecord NewStandardRecord() =>
-            new CadEditRecord(CadEditRecordKind.TableChanged, null, "New multileader style", null, "Standard");
+            new CadEditRecord(CadEditRecordKind.TableChanged, null, "New multileader style", null, "Standard"); // not translated: the name of an edit, read by programs
 
         /// <summary>
         /// Sets <see cref="CadEditRecord.Redrawn"/> of the record of the style Standard made, once the edit has made it: the
@@ -1596,7 +1600,7 @@ namespace OpenCAD2D
 
                 double size =
                     settings.TextHeight > 0.0 && !double.IsInfinity(settings.TextHeight) ? settings.TextHeight : 2.5;
-                string words = settings.ContentType == DxfContentType.MTextContent ? "Default Text" : null;
+                string words = settings.ContentType == DxfContentType.MTextContent ? "Default Text" : null; // not translated: written into the drawing, or the name of an edit
                 DxfMLeader mleader = Make(
                     style,
                     style.Scale > 0.0 && !double.IsInfinity(style.Scale) ? style.Scale : 1.0,
@@ -1648,7 +1652,7 @@ namespace OpenCAD2D
 
             if (!(settings.TextHeight > 0.0) || double.IsInfinity(settings.TextHeight))
             {
-                return "Text height must be a number above nought.";
+                return CadTexts.Get("cmd.mleader-style-editor.text-height-must-be-a-number");
             }
 
             if (
@@ -1659,22 +1663,22 @@ namespace OpenCAD2D
                 || !Size(settings.Scale)
             )
             {
-                return "Sizes and the scale must be numbers of nought or more.";
+                return CadTexts.Get("cmd.mleader-style-editor.sizes-and-the-scale-must-be");
             }
 
             if (settings.MaxLeaderPoints != 0 && settings.MaxLeaderPoints < 2)
             {
-                return "Maximum leader points must be 2 or more.";
+                return CadTexts.Get("cmd.mleader-style-editor.maximum-leader-points-must-be-2");
             }
 
             if (!database.TextStyleTable.Has(settings.TextStyle ?? string.Empty))
             {
-                return "The drawing has no text style \"" + settings.TextStyle + "\".";
+                return CadTexts.Format("cmd.common.no-text-style", settings.TextStyle);
             }
 
             if (!database.LinetypeTable.Has(settings.LeaderLinetype ?? string.Empty))
             {
-                return "The drawing has no linetype \"" + settings.LeaderLinetype + "\".";
+                return CadTexts.Format("cmd.mleader-style-editor.the-drawing-has-no-linetype", settings.LeaderLinetype);
             }
 
             if (
@@ -1684,7 +1688,7 @@ namespace OpenCAD2D
                 && (!database.BlockTable.Has(settings.Arrowhead) || database.BlockTable[settings.Arrowhead].IsLayout)
             )
             {
-                return "The drawing has no arrowhead \"" + settings.Arrowhead + "\".";
+                return CadTexts.Format("cmd.common.no-arrowhead", settings.Arrowhead);
             }
 
             if (settings.ContentType == DxfContentType.BlockContent)
@@ -1693,18 +1697,18 @@ namespace OpenCAD2D
                 {
                     if (!database.BlockTable.Has(settings.BlockName))
                     {
-                        return "The drawing has no block \"" + settings.BlockName + "\".";
+                        return CadTexts.Format("cmd.mleader-style-editor.the-drawing-has-no-block", settings.BlockName);
                     }
 
                     if (database.BlockTable[settings.BlockName].IsLayout)
                     {
-                        return "A layout block cannot be used as multileader content.";
+                        return CadTexts.Get("cmd.mleader-style-editor.a-layout-block-cannot-be-used");
                     }
                 }
 
                 if (!(settings.BlockScale > 0.0) || double.IsInfinity(settings.BlockScale))
                 {
-                    return "The scale of the block must be a number above nought.";
+                    return CadTexts.Get("cmd.mleader-style-editor.the-scale-of-the-block-must");
                 }
             }
 
@@ -1783,7 +1787,7 @@ namespace OpenCAD2D
             if (database.NamedObjectsDictionary == null)
             {
                 throw new InvalidOperationException(
-                    "The drawing has no named objects dictionary for " + kind + " styles."
+                    CadTexts.Format("cmd.mleader-style-editor.the-drawing-has-no-named-objects", kind)
                 );
             }
 

@@ -50,8 +50,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Filter = "Hatch pattern files (*.pat)|*.pat|All files (*.*)|*.*",
-                Title = "Select Pattern File",
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.hatch-settings.hatch-pattern-files-pat-pat-all")),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.hatch-settings.title.select-pattern-file")),
             };
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }

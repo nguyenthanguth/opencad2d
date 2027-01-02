@@ -22,7 +22,7 @@ namespace OpenCAD2D.SheetSets
     public sealed class CadSheetSetHint
     {
         internal const string DictionaryName = "AcSheetSetData";
-        private const string TimeFormat = "yyyy/MM/dd HH:mm:ss.fff";
+        private const string TimeFormat = "yyyy/MM/dd HH:mm:ss.fff"; // not translated: a format of a date
 
         private CadSheetSetHint(
             string sheetSetFileName,
@@ -136,9 +136,7 @@ namespace OpenCAD2D.SheetSets
             DxfDBDictionary names = database.NamedObjectsDictionary;
             if (names == null)
             {
-                throw new NotSupportedException(
-                    "A drawing of this version has no named object dictionary to hold the mark."
-                );
+                throw new NotSupportedException(CadTexts.Get("cmd.sheet-set-hint.a-drawing-of-this-version-has"));
             }
 
             int count = Number(Find(database), "UpdateCount") + 1;

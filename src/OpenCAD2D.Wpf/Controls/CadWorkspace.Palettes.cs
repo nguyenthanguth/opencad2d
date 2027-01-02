@@ -66,12 +66,12 @@ namespace OpenCAD2D.Wpf
         {
             string[] titles =
             {
-                "PROPERTIES",
-                "TOOL PALETTES",
-                "DESIGNCENTER",
-                "EXTERNAL REFERENCES",
-                "SHEET SET MANAGER",
-                "BLOCKS",
+                CadTexts.Get("ui.workspace.palette.properties"),
+                CadTexts.Get("ui.workspace.palette.tool-palettes"),
+                CadTexts.Get("ui.workspace.palette.designcenter"),
+                CadTexts.Get("ui.workspace.palette.external-references"),
+                CadTexts.Get("ui.workspace.palette.sheet-set-manager"),
+                CadTexts.Get("ui.workspace.palette.blocks"),
             };
 
             for (int i = 0; i < titles.Length; i++)
@@ -555,7 +555,6 @@ namespace OpenCAD2D.Wpf
         {
             var window = new Window
             {
-                Title = "Properties",
                 WindowStyle = WindowStyle.None,
                 ResizeMode = ResizeMode.CanResize,
                 ShowInTaskbar = false,
@@ -567,6 +566,7 @@ namespace OpenCAD2D.Wpf
                 Height = 600.0,
                 WindowStartupLocation = WindowStartupLocation.Manual,
             };
+            CadUiLanguage.Say(window, Window.TitleProperty, CadTexts.Get("ui.workspace.title.properties"));
             window.SetResourceReference(BackgroundProperty, "GhPanel");
             window.Resources.MergedDictionaries.Add(Resources);
             WindowChrome.SetWindowChrome(
@@ -1188,29 +1188,33 @@ namespace OpenCAD2D.Wpf
 
             if (floating)
             {
-                Item("Move", () => LayerManagerWindow.SendSysCommand(slot.Window, LayerManagerWindow.ScMove));
-                Item("Size", () => LayerManagerWindow.SendSysCommand(slot.Window, LayerManagerWindow.ScSize));
+                Item(CadTexts.Get("ui.workspace.move"), () =>
+                    LayerManagerWindow.SendSysCommand(slot.Window, LayerManagerWindow.ScMove)
+                );
+                Item(CadTexts.Get("ui.workspace.size"), () =>
+                    LayerManagerWindow.SendSysCommand(slot.Window, LayerManagerWindow.ScSize)
+                );
                 menu.Items.Add(new Separator { Style = TryFindResource("GhMenuSeparator") as Style });
             }
 
             Item(
-                "Allow Docking",
+                CadTexts.Get("ui.workspace.allow-docking"),
                 () => _model.KeepPaletteState(name, state.WithAllowDocking(!state.AllowDocking)),
                 check: true,
                 isChecked: state.AllowDocking
             );
             Item(
-                "Dock Left",
+                CadTexts.Get("ui.workspace.dock-left"),
                 () => DockPalette(name, CadPaletteState.Left),
                 state.AllowDocking && where != CadPaletteState.Left && MayDockAt(name, CadPaletteState.Left)
             );
             Item(
-                "Dock Right",
+                CadTexts.Get("ui.workspace.dock-right"),
                 () => DockPalette(name, CadPaletteState.Right),
                 state.AllowDocking && where != CadPaletteState.Right && MayDockAt(name, CadPaletteState.Right)
             );
-            Item("Float", () => DockPalette(name, CadPaletteState.Float), !floating);
-            Item("Close", () => ClosePaletteByTitle(name));
+            Item(CadTexts.Get("ui.workspace.float"), () => DockPalette(name, CadPaletteState.Float), !floating);
+            Item(CadTexts.Get("ui.workspace.close"), () => ClosePaletteByTitle(name));
             AddToolItems(menu, name);
             return menu;
         }

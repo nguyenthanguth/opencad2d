@@ -30,7 +30,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (_outputTab == null)
                 {
-                    _outputTab = new CadBuiltInTab("Output", new OutputRibbonViewModel(this));
+                    _outputTab = new CadBuiltInTab(CadTexts.Get("ui.main.output"), new OutputRibbonViewModel(this));
                     _builtInTabs.Add(_outputTab);
                 }
 

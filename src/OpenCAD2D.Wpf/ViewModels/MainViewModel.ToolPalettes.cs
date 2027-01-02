@@ -79,7 +79,7 @@ namespace OpenCAD2D.Wpf
                     "MainViewModel: the tool palettes were not saved to " + ToolPalettesPath + ".",
                     exception
                 );
-                SayFromDesignCenter("Cannot save the tool palettes: " + exception.Message);
+                SayFromDesignCenter(CadTexts.Format("ui.main.cannot-save-the-tool-palettes", exception.Message));
                 return false;
             }
         }
@@ -237,19 +237,13 @@ namespace OpenCAD2D.Wpf
                 SaveToolPalettes();
             }
 
+            string added = CadTexts.Format(
+                "ui.main.tools-added-to",
+                CadTexts.Plural("ui.main.count-tools", made.Count),
+                palette.Name
+            );
             SayFromDesignCenter(
-                made.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    + (made.Count == 1 ? " tool" : " tools")
-                    + " added to "
-                    + palette.Name
-                    + "."
-                    + (
-                        left > 0
-                            ? " "
-                                + left.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                                + " not drawn by any tool."
-                            : string.Empty
-                    )
+                left > 0 ? CadTexts.Join(added, CadTexts.Format("ui.main.not-drawn-by-any-tool", left)) : added
             );
             return made;
         }
@@ -297,14 +291,14 @@ namespace OpenCAD2D.Wpf
                         "MainViewModel: the blocks of " + file + " were not read for a tool palette.",
                         exception
                     );
-                    SayFromDesignCenter("Cannot read " + file + ": " + exception.Message);
+                    SayFromDesignCenter(CadTexts.Format("ui.main.cannot-read", file, exception.Message));
                     return null;
                 }
             }
 
             if (blocks.Count == 0)
             {
-                SayFromDesignCenter(Path.GetFileName(file) + " has no block to make a tool palette of.");
+                SayFromDesignCenter(CadTexts.Format("ui.main.has-no-block-to-make-a", Path.GetFileName(file)));
                 return null;
             }
 
@@ -316,11 +310,12 @@ namespace OpenCAD2D.Wpf
             SaveToolPalettes();
             ToolPalettesChanged?.Invoke(this, EventArgs.Empty);
             SayFromDesignCenter(
-                "Tool palette "
-                    + palette.Name
-                    + " made of "
-                    + blocks.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    + (blocks.Count == 1 ? " block." : " blocks.")
+                CadTexts.Plural(
+                    "ui.main.tool-palette-made-of-blocks",
+                    blocks.Count,
+                    palette.Name,
+                    blocks.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                )
             );
             return palette;
         }

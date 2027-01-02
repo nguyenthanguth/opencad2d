@@ -78,7 +78,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> AttributeExtract(CadCommandContext c)
         {
             yield return CadPrompt.ForKeyword(
-                "Enter extraction type or enable object selection",
+                CadTexts.Get("cmd.attext.enter-extraction-type-or-enable-object"),
                 new[] { "Cdf", "Sdf", "Dxf", "Objects" },
                 "C"
             );
@@ -93,10 +93,10 @@ namespace OpenCAD2D
 
             if (kind == "Objects")
             {
-                yield return CadPrompt.ForSelection("Select objects");
+                yield return CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects"));
                 selected = c.Input.Handles ?? Array.Empty<string>();
                 yield return CadPrompt.ForKeyword(
-                    "Enter attribute extraction type",
+                    CadTexts.Get("cmd.attext.enter-attribute-extraction-type"),
                     new[] { "Cdf", "Sdf", "Dxf" },
                     "C"
                 );
@@ -119,7 +119,7 @@ namespace OpenCAD2D
 
                 while (templatePath == null)
                 {
-                    yield return CadPrompt.ForString("Enter template file name", remembered);
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.attext.enter-template-file-name"), remembered);
                     string typed = Typed(c, remembered ?? string.Empty).Trim().Trim('"');
 
                     if (typed.Length == 0)
@@ -129,13 +129,13 @@ namespace OpenCAD2D
 
                     if (!TryExtractPath(c.Document, typed, ".txt", out string path))
                     {
-                        c.Write("\"" + typed + "\": Invalid file name.");
+                        c.Write(CadTexts.Format("cmd.attext.invalid-file-name", typed));
                         continue;
                     }
 
                     if (!FileThere(c, path))
                     {
-                        c.Write("\"" + Path.GetFileName(path) + "\": Can't find file.");
+                        c.Write(CadTexts.Format("cmd.common.file-not-found", Path.GetFileName(path)));
                         continue;
                     }
 
@@ -155,7 +155,7 @@ namespace OpenCAD2D
                         || exception is NotSupportedException
                     )
                 {
-                    c.Write("Cannot read \"" + templatePath + "\": " + exception.Message);
+                    c.Write(CadTexts.Format("cmd.attext.cannot-read", templatePath, exception.Message));
                     yield break;
                 }
 
@@ -170,7 +170,7 @@ namespace OpenCAD2D
 
             while (extractPath == null)
             {
-                yield return CadPrompt.ForString("Enter extract file name", title);
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.attext.enter-extract-file-name"), title);
                 string typed = Typed(c, title).Trim().Trim('"');
 
                 if (typed.Length == 0)
@@ -180,11 +180,11 @@ namespace OpenCAD2D
 
                 if (!TryExtractPath(c.Document, typed, dxf ? ".dxx" : ".txt", out string path))
                 {
-                    c.Write("\"" + typed + "\":  Invalid file name.");
+                    c.Write(CadTexts.Format("cmd.attext.invalid-file-name-2", typed));
 
                     if (templatePath != null)
                     {
-                        c.Write("The template and extract files cannot be the same.");
+                        c.Write(CadTexts.Get("cmd.attext.the-template-and-extract-files-cannot"));
                     }
 
                     continue;
@@ -199,7 +199,7 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    c.Write("The template and extract files cannot be the same.");
+                    c.Write(CadTexts.Get("cmd.attext.the-template-and-extract-files-cannot"));
                     continue;
                 }
 
@@ -263,9 +263,9 @@ namespace OpenCAD2D
                                 || exception is NotSupportedException
                             ) { }
 
-                        c.Write("** Error writing extract file.");
-                        c.Write("Extract file deleted.");
-                        c.Write("*Invalid*");
+                        c.Write(CadTexts.Get("cmd.attext.error-writing-extract-file"));
+                        c.Write(CadTexts.Get("cmd.attext.extract-file-deleted"));
+                        c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                         return;
                     }
 
@@ -286,13 +286,14 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("** Error writing extract file.");
+                c.Write(CadTexts.Get("cmd.attext.error-writing-extract-file"));
                 return;
             }
 
             c.Write(
-                written.ToString(CultureInfo.InvariantCulture)
-                    + (dxf ? " objects in extract file." : " records in extract file.")
+                dxf
+                    ? CadTexts.Plural("cmd.attext.objects-in-extract-file", written)
+                    : CadTexts.Plural("cmd.attext.records-in-extract-file", written)
             );
         }
 
@@ -430,7 +431,7 @@ namespace OpenCAD2D
 
                 if (words.Length < 2 || !IsFormat(words[1]))
                 {
-                    c.Write("** Invalid field specification:");
+                    c.Write(CadTexts.Get("cmd.attext.invalid-field-specification"));
                     c.Write(line);
                     return null;
                 }
@@ -439,7 +440,7 @@ namespace OpenCAD2D
 
                 if (!names.Add(words[0]))
                 {
-                    c.Write("** Duplicate field specification:");
+                    c.Write(CadTexts.Get("cmd.attext.duplicate-field-specification"));
                     c.Write(line);
                     return null;
                 }
@@ -457,7 +458,7 @@ namespace OpenCAD2D
 
             if (template.Fields.Count == 0)
             {
-                c.Write("** No Attribute fields specified.");
+                c.Write(CadTexts.Get("cmd.attext.no-attribute-fields-specified"));
                 return null;
             }
 
@@ -546,10 +547,11 @@ namespace OpenCAD2D
                         )
                         {
                             c.Write(
-                                "** Bad numeric value for field "
-                                    + field.Name
-                                    + ", record "
-                                    + record.ToString(CultureInfo.InvariantCulture)
+                                CadTexts.Format(
+                                    "cmd.attext.bad-numeric-value-for-field-record",
+                                    field.Name,
+                                    record.ToString(CultureInfo.InvariantCulture)
+                                )
                             );
                             parsed = 0.0;
                         }
@@ -605,7 +607,12 @@ namespace OpenCAD2D
 
             if (overflowed)
             {
-                c.Write("** Field overflow in record " + record.ToString(CultureInfo.InvariantCulture));
+                c.Write(
+                    CadTexts.Format(
+                        "cmd.attext.field-overflow-in-record",
+                        record.ToString(CultureInfo.InvariantCulture)
+                    )
+                );
             }
 
             return line.ToString();

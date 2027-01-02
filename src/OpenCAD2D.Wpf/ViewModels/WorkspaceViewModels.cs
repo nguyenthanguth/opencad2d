@@ -162,7 +162,10 @@ namespace OpenCAD2D.Wpf
 
         public bool CanDelete => _selected != null;
 
-        public string DeleteText => _selected != null && _selected.Saved.IsDrafting ? "Reset" : "Delete";
+        public string DeleteText =>
+            _selected != null && _selected.Saved.IsDrafting
+                ? CadTexts.Get("ui.workspace.reset")
+                : CadTexts.Get("ui.workspace.delete");
 
         internal void MoveUp() => Move(-1);
 
@@ -170,7 +173,11 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>The question Rename asks, which stays open with the reason while the name is refused.</summary>
         internal ToolPaletteNameViewModel RenameDialog() =>
-            new ToolPaletteNameViewModel("Rename Workspace", "Workspace name:", _selected?.Name)
+            new ToolPaletteNameViewModel(
+                CadTexts.Get("ui.workspace.title.rename-workspace"),
+                CadTexts.Get("ui.workspace.workspace-name"),
+                _selected?.Name
+            )
             {
                 Refusal = RenameRefusal,
             };

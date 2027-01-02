@@ -55,10 +55,10 @@ namespace OpenCAD2D
         public const double StartOffset = 0.1;
 
         /// <summary>The font AutoCAD starts with: Times New Roman.</summary>
-        public const string StartFont = "Times New Roman";
+        public const string StartFont = "Times New Roman"; // not translated: a font and a file's name
 
         /// <summary>The log file AutoCAD starts with: my plot log.log.</summary>
-        public const string StartLogFile = "my plot log.log";
+        public const string StartLogFile = "my plot log.log"; // not translated: a font and a file's name
 
         /// <summary>Gets or sets whether plots are stamped; off to start with.</summary>
         public bool On { get; set; }

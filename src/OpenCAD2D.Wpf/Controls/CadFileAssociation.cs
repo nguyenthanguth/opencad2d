@@ -47,6 +47,7 @@ namespace OpenCAD2D.Wpf
         /// <param name="iconPath">The icon of a drawing file: a .ico file, or an exe and the index of its icon.</param>
         internal static void Register(ICadUserClasses classes, string appName, string exePath, string iconPath)
         {
+            // not translated: the file type's name, kept in the registry
             classes.SetValue(ProgId, "", "Drawing (" + appName + ")");
             classes.SetValue(ProgId + @"\DefaultIcon", "", iconPath);
             classes.SetValue(ProgId + @"\shell\open\command", "", "\"" + exePath + "\" \"%1\"");

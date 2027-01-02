@@ -302,8 +302,8 @@ namespace OpenCAD2D
             int places = Math.Max(0, Math.Min(8, luprec));
             bool inches = lunits == 3 || lunits == 4;
             string lenUnit = inches ? " in" : string.Empty;
-            string areaUnit = inches ? " sq in" : string.Empty;
-            string momentUnit = inches ? " sq in sq in" : string.Empty;
+            string areaUnit = inches ? " sq in" : string.Empty; // not translated: a unit
+            string momentUnit = inches ? " sq in sq in" : string.Empty; // not translated: a unit
             string N(double value) => CadCommandContext.FormatFixed(value, places);
 
             if (!IsOnXyPlane)
@@ -311,12 +311,12 @@ namespace OpenCAD2D
                 return new List<string>
                 {
                     " ----------------   REGIONS   ----------------",
-                    "Area:                    " + N(Area) + areaUnit,
-                    "Perimeter:               " + N(Perimeter) + lenUnit,
-                    "Bounding box:         X: " + N(BoxMin3.X) + "  --  " + N(BoxMax3.X) + lenUnit,
+                    CadTexts.Format("cmd.mass-properties.area", N(Area), areaUnit),
+                    CadTexts.Format("cmd.mass-properties.perimeter", N(Perimeter), lenUnit),
+                    CadTexts.Format("cmd.mass-properties.bounding-box-x", N(BoxMin3.X), N(BoxMax3.X), lenUnit),
                     "                      Y: " + N(BoxMin3.Y) + "  --  " + N(BoxMax3.Y) + lenUnit,
                     "                      Z: " + N(BoxMin3.Z) + "  --  " + N(BoxMax3.Z) + lenUnit,
-                    "Centroid:             X: " + N(Centroid3.X) + lenUnit,
+                    CadTexts.Format("cmd.mass-properties.centroid-x", N(Centroid3.X), lenUnit),
                     "                      Y: " + N(Centroid3.Y) + lenUnit,
                     "                      Z: " + N(Centroid3.Z) + lenUnit,
                 };
@@ -325,34 +325,22 @@ namespace OpenCAD2D
             return new List<string>
             {
                 " ----------------   REGIONS   ----------------",
-                "Area:                    " + N(Area) + areaUnit,
-                "Perimeter:               " + N(Perimeter) + lenUnit,
-                "Bounding box:         X: " + N(BoxMin.X) + "  --  " + N(BoxMax.X) + lenUnit,
+                CadTexts.Format("cmd.mass-properties.area", N(Area), areaUnit),
+                CadTexts.Format("cmd.mass-properties.perimeter", N(Perimeter), lenUnit),
+                CadTexts.Format("cmd.mass-properties.bounding-box-x", N(BoxMin.X), N(BoxMax.X), lenUnit),
                 "                      Y: " + N(BoxMin.Y) + "  --  " + N(BoxMax.Y) + lenUnit,
-                "Centroid:             X: " + N(Centroid.X) + lenUnit,
+                CadTexts.Format("cmd.mass-properties.centroid-x", N(Centroid.X), lenUnit),
                 "                      Y: " + N(Centroid.Y) + lenUnit,
-                "Moments of inertia:   X: " + N(MomentX) + momentUnit,
+                CadTexts.Format("cmd.mass-properties.moments-of-inertia-x", N(MomentX), momentUnit),
                 "                      Y: " + N(MomentY) + momentUnit,
-                "Product of inertia:  XY: " + N(ProductXY) + momentUnit,
-                "Radii of gyration:    X: " + N(RadiusX) + lenUnit,
+                CadTexts.Format("cmd.mass-properties.product-of-inertia-xy", N(ProductXY), momentUnit),
+                CadTexts.Format("cmd.mass-properties.radii-of-gyration-x", N(RadiusX), lenUnit),
                 "                      Y: " + N(RadiusY) + lenUnit,
                 inches
-                    ? "Principal moments (sq in sq in) and X-Y directions about centroid:"
-                    : "Principal moments and X-Y directions about centroid:",
-                "                      I: "
-                    + N(PrincipalI)
-                    + " along ["
-                    + N(DirectionI.X)
-                    + " "
-                    + N(DirectionI.Y)
-                    + "]",
-                "                      J: "
-                    + N(PrincipalJ)
-                    + " along ["
-                    + N(DirectionJ.X)
-                    + " "
-                    + N(DirectionJ.Y)
-                    + "]",
+                    ? CadTexts.Get("cmd.mass-properties.principal-moments-sq-in-sq-in")
+                    : CadTexts.Get("cmd.mass-properties.principal-moments-and-x-y-directions"),
+                CadTexts.Format("cmd.mass-properties.i-along", N(PrincipalI), N(DirectionI.X), N(DirectionI.Y)),
+                CadTexts.Format("cmd.mass-properties.j-along", N(PrincipalJ), N(DirectionJ.X), N(DirectionJ.Y)),
             };
         }
 

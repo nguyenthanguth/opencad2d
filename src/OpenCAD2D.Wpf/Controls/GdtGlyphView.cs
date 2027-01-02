@@ -99,7 +99,7 @@ namespace OpenCAD2D.Wpf
                     CultureInfo.InvariantCulture,
                     FlowDirection.LeftToRight,
                     new Typeface(
-                        new FontFamily("Segoe UI"),
+                        new FontFamily("Segoe UI"), // not translated: a font
                         FontStyles.Normal,
                         FontWeights.Medium,
                         FontStretches.Normal

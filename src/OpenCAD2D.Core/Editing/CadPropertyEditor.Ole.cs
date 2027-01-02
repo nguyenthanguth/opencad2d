@@ -14,10 +14,10 @@ namespace OpenCAD2D
             "Position Y",
             "Width",
             "Height",
-            "Scale width",
-            "Scale height",
-            "Lock aspect",
-            "Plot quality",
+            CadTexts.Get("cmd.property-editor.scale-width"),
+            CadTexts.Get("cmd.property-editor.scale-height"),
+            CadTexts.Get("cmd.property-editor.lock-aspect"),
+            CadTexts.Get("cmd.property-editor.plot-quality"),
         };
 
         /// <summary>
@@ -35,7 +35,7 @@ namespace OpenCAD2D
                 {
                     if (!Number(text, out double at))
                     {
-                        return label + " is a number.";
+                        return CadTexts.Format("cmd.property-editor.is-a-number", label);
                     }
 
                     bool x = label == "Position X";
@@ -59,7 +59,7 @@ namespace OpenCAD2D
 
                     if (!Number(number, out double size) || !(size > 0.0))
                     {
-                        return label + " is a number above nought.";
+                        return CadTexts.Format("cmd.property-editor.is-a-number-above-nought", label);
                     }
 
                     switch (label)
@@ -87,7 +87,7 @@ namespace OpenCAD2D
 
                     if (!yes && !string.Equals(text, "No", StringComparison.OrdinalIgnoreCase))
                     {
-                        return "Lock aspect is Yes or No.";
+                        return CadTexts.Get("cmd.property-editor.lock-aspect-is-yes-or-no");
                     }
 
                     write = e => ((DxfOle2Frame)e).LockAspect = yes;
@@ -104,7 +104,7 @@ namespace OpenCAD2D
 
                     if (quality < 0)
                     {
-                        return "Plot quality is Monochrome, Low graphics or High graphics.";
+                        return CadTexts.Get("cmd.property-editor.plot-quality-is-monochrome-low-graphics");
                     }
 
                     write = e => ((DxfOle2Frame)e).OutputQuality = (byte)quality;

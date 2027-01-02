@@ -31,8 +31,9 @@ namespace OpenCAD2D.Wpf
             Name = System.IO.Path.GetFileName(path);
             Kind =
                 System.IO.Path.GetExtension(path).Equals(".dwt", StringComparison.OrdinalIgnoreCase)
-                    ? "Drawing template"
-                : System.IO.Path.GetExtension(path).Equals(".dwg", StringComparison.OrdinalIgnoreCase) ? "Drawing"
+                    ? CadTexts.Get("ui.select-template.drawing-template")
+                : System.IO.Path.GetExtension(path).Equals(".dwg", StringComparison.OrdinalIgnoreCase)
+                    ? CadTexts.Get("ui.select-template.drawing")
                 : "DXF";
         }
 
@@ -86,7 +87,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets what the list says where it holds no template.</summary>
         public string EmptyText { get; internal set; } =
-            "No template in this folder. Save a drawing as a .dwt (SAVEAS, Files of type: Drawing Template) and put it here, browse for another, or open with no template.";
+            CadTexts.Get("ui.select-template.no-template-in-this-folder-save");
 
         /// <summary>Gets or sets the template selected in the list; the first at the start, null where there is none.</summary>
         public SelectTemplateRow SelectedTemplate

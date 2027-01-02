@@ -77,9 +77,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the words of the star, <c>Add DOOR_900 to Favorites</c>, or why it is off.</summary>
         public string StarTip =>
-            !CanStar ? "Save the drawing first"
-            : IsFavorite ? "Remove " + Name + " from Favorites"
-            : "Add " + Name + " to Favorites";
+            !CanStar ? CadTexts.Get("ui.block.save-the-drawing-first")
+            : IsFavorite ? CadTexts.Format("ui.block.remove-from-favorites", Name)
+            : CadTexts.Format("ui.block.add-to-favorites", Name);
     }
 
     // The favorites of the palette: the star of a block and of a folder, and the Favorites tab. A favorite block is a drawing's
@@ -184,9 +184,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the words of the folder's star.</summary>
         public string FolderStarTip =>
-            !CanStarFolder ? "Save the drawing first"
-            : IsFolderFavorite ? "Remove folder from Favorites"
-            : "Add folder to Favorites";
+            !CanStarFolder ? CadTexts.Get("ui.block.save-the-drawing-first")
+            : IsFolderFavorite ? CadTexts.Get("ui.block.remove-folder-from-favorites")
+            : CadTexts.Get("ui.block.add-folder-to-favorites");
 
         private string OtherFolder =>
             _otherFile == null ? null : System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_otherFile));
@@ -338,7 +338,7 @@ namespace OpenCAD2D.Wpf
                         {
                             Kind = BlockTileKind.Folder,
                             Path = folder,
-                            Place = there ? folder : "Folder not found",
+                            Place = there ? folder : CadTexts.Get("ui.block.folder-not-found"),
                             IsMissing = !there,
                             IsFavorite = true,
                             CanStar = true,
@@ -368,7 +368,7 @@ namespace OpenCAD2D.Wpf
             }
             else if (!_servers.Answers(favorite.Path) || !File.Exists(favorite.Path))
             {
-                problem = "File not found";
+                problem = CadTexts.Get("ui.block.file-not-found");
             }
             else if (SourceOf(favorite.Path) is FavoriteSource source)
             {
@@ -377,7 +377,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                problem = "File cannot be read";
+                problem = CadTexts.Get("ui.block.file-cannot-be-read");
             }
 
             DxfBlockTableRecord record = null;
@@ -401,7 +401,7 @@ namespace OpenCAD2D.Wpf
                     record = null;
                 }
 
-                problem = record == null ? "Block not found" : null;
+                problem = record == null ? CadTexts.Get("ui.block.block-not-found") : null;
             }
 
             return new BlockTileViewModel(
@@ -479,20 +479,19 @@ namespace OpenCAD2D.Wpf
         {
             if (_favoriteFolder != null)
             {
-                return _favoriteFolder + " · " + Counted(Tiles.Count, "drawing");
+                return CadTexts.Join(_favoriteFolder, " · ", CadTexts.Plural("ui.block.counted-drawings", Tiles.Count));
             }
 
             if (HasNoFavorites)
             {
-                return "No favorites";
+                return CadTexts.Get("ui.block.no-favorites");
             }
 
-            return Counted(Favorites.FavoriteFolders.Count, "folder")
-                + " · "
-                + Counted(Favorites.FavoriteBlocks.Count, "block");
+            return CadTexts.Join(
+                CadTexts.Plural("ui.block.counted-folders", Favorites.FavoriteFolders.Count),
+                " · ",
+                CadTexts.Plural("ui.block.counted-blocks", Favorites.FavoriteBlocks.Count)
+            );
         }
-
-        private static string Counted(int count, string what) =>
-            count.ToString(CultureInfo.InvariantCulture) + " " + what + (count == 1 ? string.Empty : "s");
     }
 }

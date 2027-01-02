@@ -50,7 +50,7 @@ namespace OpenCAD2D
             {
                 while (true)
                 {
-                    yield return CadPrompt.ForString("Enter file name", offered);
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.common.enter-file-name"), offered);
                     file =
                         c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0
                             ? c.Input.Text.Trim().Trim('"')
@@ -61,7 +61,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("Invalid file name.");
+                    c.Write(CadTexts.Get("cmd.common.invalid-file-name"));
                 }
 
                 if (!Path.IsPathRooted(file))
@@ -103,7 +103,9 @@ namespace OpenCAD2D
         /// <summary>"Select objects or &lt;all objects and viewports&gt;:", then the image, its file named, handed to the window to draw and write; objects picked through a viewport worked in are drawn in model space through the canvas's view of the viewport.</summary>
         private static IEnumerable<CadPrompt> WriteImage(CadCommandContext c, string name, CadImageJob job)
         {
-            yield return CadPrompt.ForSelection("Select objects or <all objects and viewports>");
+            yield return CadPrompt.ForSelection(
+                CadTexts.Prompt("cmd.image-out.select-objects-or", null, "<all objects and viewports>")
+            );
             job.Handles = c.Input.Handles == null || c.Input.Handles.Count == 0 ? null : c.Input.Handles;
 
             if (job.Handles != null && c.Document.ActiveViewport != null)
@@ -127,7 +129,7 @@ namespace OpenCAD2D
 
             if (!c.Session.Request("IMAGEOUT", c.Document, job))
             {
-                c.Write(name + " needs the window to draw the image: nothing was written.");
+                c.Write(CadTexts.Format("cmd.image-out.needs-the-window-to-draw-the", name));
             }
         }
 

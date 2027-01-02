@@ -54,7 +54,9 @@ namespace OpenCAD2D
 
             if (!InTable(table, row, column))
             {
-                return CadEditResult.Refuse("The table has no cell " + CellName(row, column) + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.table-editor.the-table-has-no-cell", CellName(row, column))
+                );
             }
 
             DxfDatabase database = document.Database;
@@ -62,22 +64,24 @@ namespace OpenCAD2D
 
             if (block == null || block.IsLayout || block.IsAnonymous)
             {
-                return CadEditResult.Refuse("The drawing has no block " + blockName + " to put in a cell.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.table-editor.the-drawing-has-no-block-to", blockName)
+                );
             }
 
             if (!database.File.Supports(1021))
             {
-                return CadEditResult.Refuse("A drawing before R2007 holds no block cell: save it as R2007 or later.");
+                return CadEditResult.Refuse(CadTexts.Get("error.table-editor.a-drawing-before-r2007-holds-no-2"));
             }
 
             if (!autoFit && !(scale > 0.0 && !double.IsInfinity(scale)))
             {
-                return CadEditResult.Refuse("A block is put in a cell at a scale above nought.");
+                return CadEditResult.Refuse(CadTexts.Get("error.table-editor.a-block-is-put-in-a"));
             }
 
             if (!Guard.IsFinite(rotation))
             {
-                return CadEditResult.Refuse("A block's rotation must be a finite angle.");
+                return CadEditResult.Refuse(CadTexts.Get("error.table-editor.a-blocks-rotation-must-be-a"));
             }
 
             var one = new DxfCellRange(row, column, row, column);
@@ -88,7 +92,7 @@ namespace OpenCAD2D
                 return refused;
             }
 
-            return Edit(document, handle, "Insert block", CellName(row, column), blockName, t =>
+            return Edit(document, handle, "Insert block", CellName(row, column), blockName, t => // not translated: the name of an edit, read by programs
             {
                 t.SetBlockTableRecord(row, column, block, autoFit);
 
@@ -151,7 +155,9 @@ namespace OpenCAD2D
 
             if (!InTable(table, row, column))
             {
-                return CadEditResult.Refuse("The table has no cell " + CellName(row, column) + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.table-editor.the-table-has-no-cell", CellName(row, column))
+                );
             }
 
             refused = FieldRefusal(document, table, row, column);
@@ -165,14 +171,16 @@ namespace OpenCAD2D
 
             if (draft == null || draft.Children.Count != 1)
             {
-                return CadEditResult.Refuse("The words " + fieldCode + " are not one field.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.table-editor.the-words-are-not-one-field", fieldCode)
+                );
             }
 
             return Edit(
                 document,
                 handle,
                 "TABLEDIT",
-                "Insert field",
+                "Insert field", // not translated: the name of an edit, read by programs
                 CellName(row, column),
                 fieldCode,
                 t => t.SetFieldCode(row, column, 0, fieldCode.Trim()),
@@ -214,7 +222,9 @@ namespace OpenCAD2D
 
             if (!InTable(table, row, column))
             {
-                return CadEditResult.Refuse("The table has no cell " + CellName(row, column) + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.table-editor.the-table-has-no-cell", CellName(row, column))
+                );
             }
 
             refused = FieldRefusal(document, table, row, column);
@@ -232,10 +242,10 @@ namespace OpenCAD2D
                 || text.IndexOfAny(new[] { '\r', '\n' }) >= 0
             )
             {
-                return CadEditResult.Refuse("A formula is written from its =, as =Sum(A1:B3), on one line.");
+                return CadEditResult.Refuse(CadTexts.Get("error.table-editor.a-formula-is-written-from-its"));
             }
 
-            return Edit(document, handle, "Insert formula", CellName(row, column), text, t =>
+            return Edit(document, handle, "Insert formula", CellName(row, column), text, t => // not translated: the name of an edit, read by programs
                 t.SetFormula(row, column, 0, text)
             );
         }
@@ -244,12 +254,14 @@ namespace OpenCAD2D
         {
             if (!document.Database.File.Supports(1018))
             {
-                return CadEditResult.Refuse("A drawing before R2004 holds no field: save it as R2004 or later.");
+                return CadEditResult.Refuse(CadTexts.Get("error.table-editor.a-drawing-before-r2004-holds-no"));
             }
 
             if (table.CellType(row, column) == DxfTableCellType.BlockCell)
             {
-                return CadEditResult.Refuse("The cell " + CellName(row, column) + " holds a block: empty it first.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.table-editor.the-cell-holds-a-block-empty", CellName(row, column))
+                );
             }
 
             return LockedIn(table, new DxfCellRange(row, column, row, column), true, false);
@@ -295,7 +307,7 @@ namespace OpenCAD2D
                 return refused;
             }
 
-            return Edit(document, handle, "Data format", Name(range), format, t => Each(range, (r, c) =>
+            return Edit(document, handle, "Data format", Name(range), format, t => Each(range, (r, c) => // not translated: the name of an edit, read by programs
                 {
                     if (t.CellType(r, c) == DxfTableCellType.BlockCell)
                     {

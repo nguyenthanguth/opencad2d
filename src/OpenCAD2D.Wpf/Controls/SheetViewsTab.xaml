@@ -27,8 +27,8 @@
                 <Button
                     Style="{StaticResource SsmTabTool}"
                     Click="OnNewCategory"
-                    ToolTip="New View Category"
-                    AutomationProperties.Name="New View Category"
+                    ToolTip="{local:T ui.sheet-views-tab.tip.new-view-category}"
+                    AutomationProperties.Name="{local:T ui.sheet-views-tab.reader.new-view-category}"
                 >
                     <local:SheetSetIcon Glyph="category-add" Size="18" />
                 </Button>
@@ -37,8 +37,8 @@
                     Style="{StaticResource SsmTabToggle}"
                     GroupName="SsmViewBy"
                     IsChecked="{Binding ViewsByCategory, Mode=TwoWay}"
-                    ToolTip="View by Category"
-                    AutomationProperties.Name="View by Category"
+                    ToolTip="{local:T ui.sheet-views-tab.tip.view-by-category}"
+                    AutomationProperties.Name="{local:T ui.sheet-views-tab.reader.view-by-category}"
                 >
                     <local:SheetSetIcon Glyph="category" Size="18" />
                 </RadioButton>
@@ -46,8 +46,8 @@
                     Style="{StaticResource SsmTabToggle}"
                     GroupName="SsmViewBy"
                     IsChecked="{Binding ViewsBySheet, Mode=TwoWay}"
-                    ToolTip="View by Sheet"
-                    AutomationProperties.Name="View by Sheet"
+                    ToolTip="{local:T ui.sheet-views-tab.tip.view-by-sheet}"
+                    AutomationProperties.Name="{local:T ui.sheet-views-tab.reader.view-by-sheet}"
                 >
                     <local:SheetSetIcon Glyph="page" Size="18" />
                 </RadioButton>
@@ -76,7 +76,7 @@
                 PreviewKeyDown="OnTreeKeyDown"
             />
             <TextBlock
-                Text="{Binding ViewsHint}"
+                Text="{local:Shown ViewsHint}"
                 Foreground="{StaticResource GhTextMuted}"
                 TextAlignment="Center"
                 TextWrapping="Wrap"

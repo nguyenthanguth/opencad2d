@@ -92,19 +92,26 @@ namespace OpenCAD2D.SheetSets
             string path = CadSheetSetDrawings.Full(drawingFile);
             if (!IoFile.Exists(path))
             {
-                throw new FileNotFoundException("The drawing " + path + " is not there.", path);
+                throw new FileNotFoundException(
+                    CadTexts.Format("cmd.sheet-set-sheet.the-drawing-is-not-there", path),
+                    path
+                );
             }
 
             if (!CadDrawingFile.IsDwgName(path))
             {
-                throw new InvalidOperationException("Only a layout of a DWG can be a sheet, not one of " + path + ".");
+                throw new InvalidOperationException(
+                    CadTexts.Format("cmd.sheet-set-sheet.only-a-layout-of-a-dwg", path)
+                );
             }
 
             DxfDatabase database = CadDrawingFile.Open(path);
             DxfLayout layout = CadSheetSetDrawings.Find(database, layoutName);
             if (layout == null)
             {
-                throw new InvalidOperationException("The drawing " + path + " has no layout \"" + layoutName + "\".");
+                throw new InvalidOperationException(
+                    CadTexts.Format("cmd.sheet-set-sheet.the-drawing-has-no-layout", path, layoutName)
+                );
             }
 
             CadSheetImportLayout check = CadSheetSetDrawings
@@ -173,7 +180,7 @@ namespace OpenCAD2D.SheetSets
             if ((layoutChanges || fileChanges) && found.IsMissing)
             {
                 throw new InvalidOperationException(
-                    "The sheet's layout is missing, so its layout and its drawing cannot be renamed."
+                    CadTexts.Get("cmd.sheet-set-sheet.the-sheets-layout-is-missing-so")
                 );
             }
 
@@ -195,7 +202,7 @@ namespace OpenCAD2D.SheetSets
             bool samePlace = CadSheetSetDrawings.Same(newPath, oldPath);
             if (moves && !samePlace && IoFile.Exists(newPath))
             {
-                throw new IOException("The file " + newPath + " is there already.");
+                throw new IOException(CadTexts.Format("cmd.sheet-set-sheet.the-file-is-there-already", newPath));
             }
 
             List<CadSheetSetSheet> allSheets = AllSheetsOf().ToList();
@@ -227,7 +234,7 @@ namespace OpenCAD2D.SheetSets
             if (layout == null)
             {
                 throw new InvalidOperationException(
-                    "The sheet's layout is missing, so its layout and its drawing cannot be renamed."
+                    CadTexts.Get("cmd.sheet-set-sheet.the-sheets-layout-is-missing-so")
                 );
             }
 
@@ -247,7 +254,7 @@ namespace OpenCAD2D.SheetSets
                 if (other != null && !same)
                 {
                     throw new InvalidOperationException(
-                        "The drawing has a layout named \"" + layoutName + "\" already."
+                        CadTexts.Format("cmd.sheet-set-sheet.the-drawing-has-a-layout-named", layoutName)
                     );
                 }
 

@@ -7,6 +7,28 @@ using System.Windows.Input;
 
 namespace OpenCAD2D.Wpf
 {
+    // The names of the constraint types as the window lists them, in the order of CadConstraintType.
+    internal static class ConstraintTypeWords
+    {
+        private static readonly string[] Words =
+        {
+            CadTexts.Get("ui.constraint-settings.coincident"),
+            CadTexts.Get("ui.constraint-settings.collinear"),
+            CadTexts.Get("ui.constraint-settings.concentric"),
+            CadTexts.Get("ui.constraint-settings.fix"),
+            CadTexts.Get("ui.constraint-settings.parallel"),
+            CadTexts.Get("ui.constraint-settings.perpendicular"),
+            CadTexts.Get("ui.constraint-settings.horizontal"),
+            CadTexts.Get("ui.constraint-settings.vertical"),
+            CadTexts.Get("ui.constraint-settings.tangent"),
+            CadTexts.Get("ui.constraint-settings.smooth"),
+            CadTexts.Get("ui.constraint-settings.symmetric"),
+            CadTexts.Get("ui.constraint-settings.equal"),
+        };
+
+        internal static string Of(CadConstraintType type) => Words[(int)type];
+    }
+
     /// <summary>One line of the AutoConstrain list of the Constraint Settings dialog: a constraint type with the box that lets AUTOCONSTRAIN apply it.</summary>
     public sealed class AutoConstrainRuleViewModel : ObservableObject
     {
@@ -22,7 +44,7 @@ namespace OpenCAD2D.Wpf
         public CadConstraintType Type { get; }
 
         /// <summary>Gets the name of the type as AutoCAD lists it.</summary>
-        public string Name => Type.ToString();
+        public string Name => ConstraintTypeWords.Of(Type);
 
         /// <summary>Gets or sets whether AUTOCONSTRAIN applies the type.</summary>
         public bool Enabled
@@ -47,7 +69,7 @@ namespace OpenCAD2D.Wpf
         public CadConstraintType Type { get; }
 
         /// <summary>Gets the name of the type.</summary>
-        public string Name => Type.ToString();
+        public string Name => ConstraintTypeWords.Of(Type);
 
         /// <summary>Gets or sets whether the bars show the type.</summary>
         public bool Shown
@@ -218,7 +240,13 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the choices of the name format, in the order of CONSTRAINTNAMEFORMAT.</summary>
-        public IReadOnlyList<string> NameFormats { get; } = new[] { "Name", "Value", "Name and Expression" };
+        public IReadOnlyList<string> NameFormats { get; } =
+            new[]
+            {
+                CadTexts.Get("ui.constraint-settings.name"),
+                CadTexts.Get("ui.constraint-settings.value"),
+                CadTexts.Get("ui.constraint-settings.name-and-expression"),
+            };
 
         /// <summary>Gets or sets whether new dimensional constraints are annotational (CCONSTRAINTFORM 1) rather than dynamic.</summary>
         public bool Annotational
@@ -351,8 +379,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets what is wrong with the dialog; empty where all is well.</summary>
         public string Message =>
             !TryNumber(_distanceText, _shownDistance, out _)
-                ? "The distance tolerance must be a number, nought or more."
-            : !TryNumber(_angleText, _shownAngle, out _) ? "The angle tolerance must be a number, nought or more."
+                ? CadTexts.Get("ui.constraint-settings.the-distance-tolerance-must-be-a")
+            : !TryNumber(_angleText, _shownAngle, out _)
+                ? CadTexts.Get("ui.constraint-settings.the-angle-tolerance-must-be-a")
             : string.Empty;
 
         /// <summary>Gives the settings the dialog holds to the request, as OK does, and sets its action to OK.</summary>

@@ -256,7 +256,7 @@ namespace OpenCAD2D
             if (loop == null || !loop.CanRun)
             {
                 throw new InvalidOperationException(
-                    "A question can be asked inside a command, or by a window of the app on its own thread; there is neither."
+                    "A question can be asked inside a command, or by a window of the app on its own thread; there is neither." // not translated: for programmers of plugins (D9), or a thread's name
                 );
             }
 
@@ -316,12 +316,12 @@ namespace OpenCAD2D
         {
             if (_thread != null && Thread.CurrentThread != _thread)
             {
-                throw new InvalidOperationException("A question is asked on the thread the command runs on.");
+                throw new InvalidOperationException("A question is asked on the thread the command runs on."); // not translated: for programmers of plugins (D9), or a thread's name
             }
 
             if (_handling > 0)
             {
-                throw new InvalidOperationException("A handler called while a question is asked may not ask one.");
+                throw new InvalidOperationException("A handler called while a question is asked may not ask one."); // not translated: for programmers of plugins (D9), or a thread's name
             }
 
             // As AskOutside: the answer is typed in the drawing, not in a tool's palette.
@@ -356,7 +356,7 @@ namespace OpenCAD2D
                         return AskOutside(Session, prompt);
                     }
 
-                    throw new OperationCanceledException("The command was cancelled.");
+                    throw new OperationCanceledException(CadTexts.Get("cmd.code-run.the-command-was-cancelled"));
                 }
 
                 return CadInput.Escaped;
@@ -413,7 +413,7 @@ namespace OpenCAD2D
             {
                 if (++_cancelled > CancelledAsks)
                 {
-                    throw new OperationCanceledException("The command was cancelled.");
+                    throw new OperationCanceledException(CadTexts.Get("cmd.code-run.the-command-was-cancelled"));
                 }
 
                 return CadInput.Escaped;
@@ -472,7 +472,7 @@ namespace OpenCAD2D
 
             if (_abandoned)
             {
-                throw new OperationCanceledException("The command was cancelled.");
+                throw new OperationCanceledException(CadTexts.Get("cmd.code-run.the-command-was-cancelled"));
             }
 
             T result = default;
@@ -643,7 +643,7 @@ namespace OpenCAD2D
             })
             {
                 IsBackground = true,
-                Name = "Command " + _command.Name,
+                Name = "Command " + _command.Name, // not translated: for programmers of plugins (D9), or a thread's name
             };
             _thread.SetApartmentState(ApartmentState.STA);
             Interlocked.Increment(ref _threads);

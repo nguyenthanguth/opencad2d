@@ -81,7 +81,7 @@ namespace OpenCAD2D
             if (!c.Session.Request("DATALINK", c.Document, new CadDataLinkManagerRequest(c.Document)))
             {
                 ListDataLinks(c);
-                c.Write("The Data Link Manager dialog is shown by the window.");
+                c.Write(CadTexts.Get("cmd.data-links.the-data-link-manager-dialog-is"));
             }
 
             yield break;
@@ -89,7 +89,7 @@ namespace OpenCAD2D
 
         private static void ListDataLinks(CadCommandContext c)
         {
-            c.Write("Data links in Drawing:");
+            c.Write(CadTexts.Get("cmd.data-links.data-links-in-drawing"));
             c.Write("----------------------");
 
             foreach (CadDataLinkInfo link in CadDataLinks.List(c.Document))
@@ -109,14 +109,14 @@ namespace OpenCAD2D
         {
             if (CadDataLinks.List(c.Document).Count == 0)
             {
-                c.Write("No data links exist in the current drawing.");
-                c.Write("To create a data link, use the DATALINK command.");
+                c.Write(CadTexts.Get("cmd.data-links.no-data-links-exist-in-the"));
+                c.Write(CadTexts.Get("cmd.data-links.to-create-a-data-link-use"));
                 yield break;
             }
 
             string option = c.Remembered("datalinkupdate.write", 0.0) > 0.5 ? "Write" : "Update";
             yield return CadPrompt.ForKeyword(
-                "Select an option",
+                CadTexts.Get("cmd.data-links.select-an-option"),
                 new[] { "Update data link", "Write data link" },
                 option
             );
@@ -144,7 +144,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForSelection("Select objects", new[] { "Data link", "all data linKs" });
+                yield return CadPrompt.ForSelection(
+                    CadTexts.Get("cmd.common.select-objects"),
+                    new[] { "Data link", "all data linKs" }
+                );
 
                 if (c.Input.Is("Data link"))
                 {
@@ -152,7 +155,11 @@ namespace OpenCAD2D
 
                     while (named == null)
                     {
-                        yield return CadPrompt.ForKeywordOrText("Enter data link name or", new[] { "?" }, null);
+                        yield return CadPrompt.ForKeywordOrText(
+                            CadTexts.Get("cmd.data-links.enter-data-link-name-or"),
+                            new[] { "?" },
+                            null
+                        );
 
                         if (c.Input.Is("?"))
                         {
@@ -171,7 +178,7 @@ namespace OpenCAD2D
 
                         if (named == null)
                         {
-                            c.Write("Data link " + typed + " does not exist.");
+                            c.Write(CadTexts.Format("cmd.data-links.data-link-does-not-exist", typed));
                         }
                     }
 
@@ -208,7 +215,7 @@ namespace OpenCAD2D
                         }
                     }
 
-                    c.Write(objects.ToString(CultureInfo.InvariantCulture) + " object(s) found.");
+                    c.Write(CadTexts.Plural("cmd.data-links.object-s-found", objects));
                 }
 
                 break;
@@ -225,7 +232,7 @@ namespace OpenCAD2D
             {
                 if (notLinked > 0)
                 {
-                    c.Write(notLinked.ToString(CultureInfo.InvariantCulture) + " object(s) could not be updated.");
+                    c.Write(CadTexts.Plural("cmd.data-links.object-s-could-not-be-updated", notLinked));
                 }
 
                 yield break;
@@ -244,44 +251,47 @@ namespace OpenCAD2D
 
             if (!run.Edit.Succeeded)
             {
-                c.Write(run.Edit.Message ?? "The data links could not be changed.");
+                c.Write(run.Edit.Message ?? CadTexts.Get("cmd.data-links.the-data-links-could-not-be"));
             }
-
-            string n(int count) => count.ToString(CultureInfo.InvariantCulture);
 
             if (write)
             {
                 if (run.NotAllowed > 0)
                 {
-                    c.Write(n(run.NotAllowed) + " data link(s) do not allow their data to be written out.");
+                    c.Write(CadTexts.Plural("cmd.data-links.data-link-s-do-not-allow", run.NotAllowed));
                 }
 
                 if (run.Failed > 0)
                 {
-                    c.Write(n(run.Failed) + " data link(s) could not be written out.");
+                    c.Write(CadTexts.Plural("cmd.data-links.data-link-s-could-not-be", run.Failed));
                 }
 
                 if (run.Succeeded > 0)
                 {
-                    c.Write(n(run.Succeeded) + " data link(s) written out successfully.");
+                    c.Write(CadTexts.Plural("cmd.data-links.data-link-s-written-out-successfully", run.Succeeded));
                 }
             }
             else
             {
                 if (run.Failed > 0 || !run.Edit.Succeeded)
                 {
-                    c.Write(n(run.Edit.Succeeded ? run.Failed : chosen.Count) + " data link(s) could not be updated.");
+                    c.Write(
+                        CadTexts.Plural(
+                            "cmd.data-links.data-link-s-could-not-be-2",
+                            run.Edit.Succeeded ? run.Failed : chosen.Count
+                        )
+                    );
                 }
 
                 if (run.Succeeded > 0)
                 {
-                    c.Write(n(run.Succeeded) + " data link(s) updated successfully.");
+                    c.Write(CadTexts.Plural("cmd.data-links.data-link-s-updated-successfully", run.Succeeded));
                 }
             }
 
             if (notLinked > 0)
             {
-                c.Write(n(notLinked) + " object(s) could not be updated.");
+                c.Write(CadTexts.Plural("cmd.data-links.object-s-could-not-be-updated", notLinked));
             }
         }
 
@@ -295,7 +305,7 @@ namespace OpenCAD2D
 
             if (link == null)
             {
-                c.Write("Data link not found.");
+                c.Write(CadTexts.Get("cmd.data-links.data-link-not-found"));
                 yield break;
             }
 
@@ -311,7 +321,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify insertion point");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-insertion-point"));
 
             if (!c.Input.IsPoint)
             {
@@ -373,7 +383,7 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    throw new InvalidOperationException("The table has no size.");
+                    throw new InvalidOperationException(CadTexts.Get("cmd.data-links.the-table-has-no-size"));
                 }
 
                 var table = new DxfTable(P3(top), rows, columns, heights[heights.Length - 1], 63.5);
@@ -462,7 +472,7 @@ namespace OpenCAD2D
 
             if (!result.Succeeded && string.IsNullOrEmpty(result.Message))
             {
-                c.Write("The table could not be made.");
+                c.Write(CadTexts.Get("cmd.data-links.the-table-could-not-be-made"));
             }
 
             return result.Succeeded ? handle : null;
@@ -501,7 +511,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                yield return CadPrompt.ForSelection("Select objects");
+                yield return CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects"));
 
                 if (c.Input.Kind == CadInputKind.Selection)
                 {
@@ -536,7 +546,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForKeywordOrText(
-                    "Enter name of an existing data extraction file or",
+                    CadTexts.Get("cmd.data-links.enter-name-of-an-existing-data"),
                     new[] { "New" },
                     "New"
                 );
@@ -555,7 +565,7 @@ namespace OpenCAD2D
 
                 if (!FileThere(c, path))
                 {
-                    c.Write("\"" + Path.GetFileName(path) + "\": Can't find file.");
+                    c.Write(CadTexts.Format("cmd.common.file-not-found", Path.GetFileName(path)));
                     continue;
                 }
 
@@ -570,7 +580,7 @@ namespace OpenCAD2D
                         || exception is UnauthorizedAccessException
                     )
                 {
-                    c.Write("Cannot read \"" + path + "\": " + exception.Message);
+                    c.Write(CadTexts.Format("cmd.data-links.cannot-read", path, exception.Message));
                     continue;
                 }
 
@@ -579,11 +589,15 @@ namespace OpenCAD2D
 
             if (loaded == null)
             {
-                yield return CadPrompt.ForKeyword("Extract from", new[] { "Drawing", "Selection" }, "Drawing");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.data-links.extract-from"),
+                    new[] { "Drawing", "Selection" },
+                    "Drawing"
+                );
 
                 if (c.Input.Is("Selection"))
                 {
-                    yield return CadPrompt.ForSelection("Select objects");
+                    yield return CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects"));
                     settings.SelectedHandles = (c.Input.Handles ?? Array.Empty<string>()).ToList();
                 }
             }
@@ -593,7 +607,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForKeywordOrText(
-                    "Enter the object types to extract, separated by commas, or",
+                    CadTexts.Get("cmd.data-links.enter-the-object-types-to-extract"),
                     new[] { "All", "?" },
                     settings.SelectedTypes == null ? "All" : string.Join(",", settings.SelectedTypes)
                 );
@@ -639,7 +653,7 @@ namespace OpenCAD2D
 
                 if (unknown != null)
                 {
-                    c.Write("Object type \"" + unknown + "\" not found.");
+                    c.Write(CadTexts.Format("cmd.data-links.object-type-not-found", unknown));
                     continue;
                 }
 
@@ -652,7 +666,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForKeywordOrText(
-                    "Enter the properties to extract, separated by commas, or",
+                    CadTexts.Get("cmd.data-links.enter-the-properties-to-extract-separated"),
                     new[] { "All", "?" },
                     settings.SelectedProperties == null ? "All" : string.Join(",", settings.SelectedProperties)
                 );
@@ -701,7 +715,7 @@ namespace OpenCAD2D
 
                 if (unknown != null)
                 {
-                    c.Write("Property \"" + unknown + "\" not found.");
+                    c.Write(CadTexts.Format("cmd.data-links.property-not-found", unknown));
                     continue;
                 }
 
@@ -711,20 +725,28 @@ namespace OpenCAD2D
 
             string Yes(bool on) => on ? "Yes" : "No";
             yield return CadPrompt.ForKeyword(
-                "Combine identical rows",
+                CadTexts.Get("cmd.data-links.combine-identical-rows"),
                 new[] { "Yes", "No" },
                 Yes(settings.CombineIdenticalRows)
             );
             settings.CombineIdenticalRows = c.Input.Is("Yes") || (c.Input.IsNone && settings.CombineIdenticalRows);
-            yield return CadPrompt.ForKeyword("Show Count column", new[] { "Yes", "No" }, Yes(settings.ShowCount));
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.data-links.show-count-column"),
+                new[] { "Yes", "No" },
+                Yes(settings.ShowCount)
+            );
             settings.ShowCount = c.Input.Is("Yes") || (c.Input.IsNone && settings.ShowCount);
-            yield return CadPrompt.ForKeyword("Show Name column", new[] { "Yes", "No" }, Yes(settings.ShowName));
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.data-links.show-name-column"),
+                new[] { "Yes", "No" },
+                Yes(settings.ShowName)
+            );
             settings.ShowName = c.Input.Is("Yes") || (c.Input.IsNone && settings.ShowName);
 
             while (true)
             {
                 yield return CadPrompt.ForKeywordOrText(
-                    "Enter the column to sort by (Count, Name or a property) or",
+                    CadTexts.Get("cmd.data-links.enter-the-column-to-sort-by"),
                     new[] { "None" },
                     "None"
                 );
@@ -747,18 +769,22 @@ namespace OpenCAD2D
 
                 if (key == null)
                 {
-                    c.Write("Column \"" + word + "\" not found.");
+                    c.Write(CadTexts.Format("cmd.data-links.column-not-found", word));
                     continue;
                 }
 
-                yield return CadPrompt.ForKeyword("Sort in descending order", new[] { "Yes", "No" }, "No");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.data-links.sort-in-descending-order"),
+                    new[] { "Yes", "No" },
+                    "No"
+                );
                 settings.Sorts.Clear();
                 settings.Sorts.Add(new CadExtractionSort(key, c.Input.Is("Yes")));
                 break;
             }
 
             yield return CadPrompt.ForKeyword(
-                "Insert data extraction table into drawing",
+                CadTexts.Get("cmd.data-links.insert-data-extraction-table-into-drawing"),
                 new[] { "Yes", "No" },
                 Yes(settings.InsertTable)
             );
@@ -766,12 +792,14 @@ namespace OpenCAD2D
 
             if (settings.InsertTable)
             {
-                yield return CadPrompt.ForString("Enter a title for the table", settings.Title).AllowingSpaces();
+                yield return CadPrompt
+                    .ForString(CadTexts.Get("cmd.data-links.enter-a-title-for-the-table"), settings.Title)
+                    .AllowingSpaces();
                 settings.Title = Typed(c, settings.Title ?? string.Empty);
             }
 
             yield return CadPrompt.ForKeywordOrText(
-                "Enter an output file name (.xlsx, .csv, .txt) or",
+                CadTexts.Get("cmd.data-links.enter-an-output-file-name-xlsx"),
                 new[] { "None" },
                 "None"
             );
@@ -786,12 +814,12 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter a name for the data extraction file", offered);
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.data-links.enter-a-name-for-the-data"), offered);
                 string typed = Typed(c, offered).Trim('"');
 
                 if (typed.Length == 0 || typed.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
                 {
-                    c.Write("Invalid file name.");
+                    c.Write(CadTexts.Get("cmd.common.invalid-file-name"));
                     continue;
                 }
 
@@ -820,7 +848,7 @@ namespace OpenCAD2D
 
             if (file.Length == 0)
             {
-                c.Write("Enter a name for the data extraction file.");
+                c.Write(CadTexts.Get("cmd.data-links.enter-a-name-for-the-data-2"));
                 yield break;
             }
 
@@ -837,23 +865,23 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("Error writing file \"" + file + "\".");
+                c.Write(CadTexts.Format("cmd.data-links.error-writing-file", file));
                 yield break;
             }
 
             CadExtractionResult result;
 
-            using (c.LongWork("Extracting data"))
+            using (c.LongWork(CadTexts.Get("cmd.data-links.extracting-data")))
             {
                 result = CadExtraction.Run(c.Document, settings);
             }
 
             foreach (string missing in result.MissingFiles)
             {
-                c.Write("The drawing \"" + missing + "\" could not be opened.");
+                c.Write(CadTexts.Format("cmd.data-links.the-drawing-could-not-be-opened", missing));
             }
 
-            c.Write(result.Objects.ToString(CultureInfo.InvariantCulture) + " objects extracted.");
+            c.Write(CadTexts.Plural("cmd.data-links.objects-extracted", result.Objects));
 
             if (settings.OutputToFile && (settings.OutputFile ?? string.Empty).Trim().Length > 0)
             {
@@ -871,7 +899,7 @@ namespace OpenCAD2D
                     c.Write(
                         exception is NotSupportedException
                             ? exception.Message
-                            : "Error writing file \"" + settings.OutputFile + "\"."
+                            : CadTexts.Format("cmd.data-links.error-writing-file", settings.OutputFile)
                     );
                 }
             }
@@ -881,7 +909,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify insertion point");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-insertion-point"));
 
             if (!c.Input.IsPoint)
             {
@@ -908,7 +936,7 @@ namespace OpenCAD2D
 
             if (made != null && !linked)
             {
-                c.Write("The drawing's format has no data links: the table was inserted without one.");
+                c.Write(CadTexts.Get("cmd.data-links.the-drawings-format-has-no-data"));
             }
         }
 

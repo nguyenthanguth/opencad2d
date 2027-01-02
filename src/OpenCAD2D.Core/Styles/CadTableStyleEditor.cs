@@ -310,7 +310,9 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                return CadEditResult.Refuse("The drawing has no table style \"" + name + "\".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.table-style-editor.the-drawing-has-no-table-style", name)
+                );
             }
 
             string set = style.Name;
@@ -329,7 +331,9 @@ namespace OpenCAD2D
             );
             return result.Succeeded
                 ? result
-                : CadEditResult.Refuse("\"" + set + "\" cannot be made current: " + result.Message);
+                : CadEditResult.Refuse(
+                    CadTexts.Format("error.table-style-editor.cannot-be-made-current", set, result.Message)
+                );
         }
 
         /// <summary>Why a name cannot be given to a new style, in the words Add refuses it in: empty, with a letter AutoCAD does not take, or taken; null where it can.</summary>
@@ -337,12 +341,7 @@ namespace OpenCAD2D
         /// <param name="name">The name.</param>
         /// <returns>The reason, or null.</returns>
         internal static string WhyNotNew(DxfDatabase database, string name) =>
-            CadMLeaderStyleEditor.WhyNotNewStyleName(
-                name,
-                "table",
-                "Table",
-                Find(database, (name ?? string.Empty).Trim()) != null
-            );
+            CadMLeaderStyleEditor.WhyNotNewStyleName(name, true, Find(database, (name ?? string.Empty).Trim()) != null);
 
         /// <summary>
         /// Adds a style, as New of the Table Style dialog: a copy of the settings of another (Start With), under a name no style
@@ -375,7 +374,9 @@ namespace OpenCAD2D
 
             if (document.Database.NamedObjectsDictionary == null)
             {
-                return CadEditResult.Refuse("This drawing format does not support table styles.");
+                return CadEditResult.Refuse(
+                    CadTexts.Get("error.table-style-editor.this-drawing-format-does-not-support")
+                );
             }
 
             return document.ApplyEdit(
@@ -384,7 +385,7 @@ namespace OpenCAD2D
                 {
                     // A table is drawn by its own block and points at its style by handle: a style made is read by none, unless it
                     // is Standard, which a table of a drawing that has none may name.
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New table style", null, trimmed)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New table style", null, trimmed) // not translated: the name of an edit, read by programs
                     {
                         DrawsNothing = !string.Equals(trimmed, "Standard", StringComparison.OrdinalIgnoreCase),
                     },
@@ -422,7 +423,9 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                return CadEditResult.Refuse("The drawing has no table style \"" + name + "\".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.table-style-editor.the-drawing-has-no-table-style", name)
+                );
             }
 
             if (CadTableStyleSettings.Of(style).SameAs(settings))
@@ -437,7 +440,7 @@ namespace OpenCAD2D
                 || double.IsInfinity(settings.VerticalMargin)
             )
             {
-                return CadEditResult.Refuse("Margins must be numbers of nought or more.");
+                return CadEditResult.Refuse(CadTexts.Get("error.table-style-editor.margins-must-be-numbers-of-nought"));
             }
 
             foreach (DxfRowType kind in CadTableStyleSettings.Kinds)
@@ -446,12 +449,12 @@ namespace OpenCAD2D
 
                 if (!(cell.TextHeight > 0.0) || double.IsInfinity(cell.TextHeight))
                 {
-                    return CadEditResult.Refuse("Text height must be a number above nought.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.table-style-editor.text-height-must-be-a-number"));
                 }
 
                 if (!document.Database.TextStyleTable.Has(cell.TextStyle ?? string.Empty))
                 {
-                    return CadEditResult.Refuse("The drawing has no text style \"" + cell.TextStyle + "\".");
+                    return CadEditResult.Refuse(CadTexts.Format("cmd.common.no-text-style", cell.TextStyle));
                 }
             }
 
@@ -459,13 +462,13 @@ namespace OpenCAD2D
             var planned = new List<CadEditRecord>
             {
                 // The tables written in the style follow as records of their own: only they are drawn again.
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Table style " + set, null, set)
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Table style " + set, null, set) // not translated: the name of an edit, read by programs
                 {
                     Redrawn = Array.Empty<CadEditRecord>(),
                 },
             };
             List<DxfTable> tables = Tables(document.Database, set);
-            CadMLeaderStyleEditor.PlanReaders(document, tables, "Table style", set, planned);
+            CadMLeaderStyleEditor.PlanReaders(document, tables, "Table style", set, planned); // not translated: the name of an edit
             return document.ApplyEdit("TABLESTYLE", planned, s =>
             {
                 DxfTableStyle held = Find(s.Database, set);
@@ -508,7 +511,7 @@ namespace OpenCAD2D
                 new[]
                 {
                     // Only a style no table is written in is deleted.
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete table style", set, null)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete table style", set, null) // not translated: the name of an edit, read by programs
                     {
                         DrawsNothing = true,
                     },
@@ -538,7 +541,9 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                return CadEditResult.Refuse("The drawing has no table style \"" + (name ?? string.Empty) + "\".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.table-style-editor.the-drawing-has-no-table-style", (name ?? string.Empty))
+                );
             }
 
             string set = style.Name;
@@ -546,12 +551,14 @@ namespace OpenCAD2D
 
             if (string.Equals(set, "Standard", StringComparison.OrdinalIgnoreCase))
             {
-                return CadEditResult.Refuse("The Standard style cannot be renamed.");
+                return CadEditResult.Refuse(
+                    CadTexts.Get("error.table-style-editor.the-standard-style-cannot-be-renamed")
+                );
             }
 
             if (!CadLayerEditor.IsLayerName(wanted))
             {
-                return CadEditResult.Refuse("Invalid table style name.");
+                return CadEditResult.Refuse(CadTexts.Get("error.table-style-editor.invalid-table-style-name"));
             }
 
             if (string.Equals(wanted, set, StringComparison.Ordinal))
@@ -564,7 +571,9 @@ namespace OpenCAD2D
                 && document.Database.TableStyleDictionary.Contains(wanted)
             )
             {
-                return CadEditResult.Refuse("Table style \"" + wanted + "\" already exists.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.table-style-editor.table-style-already-exists", wanted)
+                );
             }
 
             bool current = string.Equals(Current(document.Database), set, StringComparison.Ordinal);
@@ -573,7 +582,7 @@ namespace OpenCAD2D
                 new[]
                 {
                     // The tables point at the style by its handle, and are drawn by blocks of their own: nothing drawn names it.
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename table style", set, wanted)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename table style", set, wanted) // not translated: the name of an edit, read by programs
                     {
                         DrawsNothing = true,
                     },
@@ -605,27 +614,22 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                return "The drawing has no table style \"" + name + "\".";
+                return CadTexts.Format("error.table-style-editor.the-drawing-has-no-table-style", name);
             }
 
             if (string.Equals(style.Name, "Standard", StringComparison.OrdinalIgnoreCase))
             {
-                return "The Standard table style cannot be deleted.";
+                return CadTexts.Get("error.table-style-editor.the-standard-table-style-cannot-be");
             }
 
             if (string.Equals(style.Name, Current(database), StringComparison.OrdinalIgnoreCase))
             {
-                return "The current table style cannot be deleted.";
+                return CadTexts.Get("error.table-style-editor.the-current-table-style-cannot-be");
             }
 
             int uses = CountUses(database, style.Name);
             return uses > 0
-                ? "\""
-                    + style.Name
-                    + "\" is in use by "
-                    + uses
-                    + (uses == 1 ? " table" : " tables")
-                    + " and cannot be deleted."
+                ? CadTexts.Plural("error.table-style-editor.is-in-use-by-tables-and", uses, style.Name)
                 : null;
         }
 
@@ -651,12 +655,14 @@ namespace OpenCAD2D
 
             if (document.Database.NamedObjectsDictionary == null)
             {
-                return CadEditResult.Refuse("This drawing format does not support table styles.");
+                return CadEditResult.Refuse(
+                    CadTexts.Get("error.table-style-editor.this-drawing-format-does-not-support")
+                );
             }
 
             return document.ApplyEdit(
                 "TABLESTYLE",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New table style", null, "Standard") },
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New table style", null, "Standard") }, // not translated: the name of an edit, read by programs
                 s => EnsureStandard(s.Database)
             );
         }

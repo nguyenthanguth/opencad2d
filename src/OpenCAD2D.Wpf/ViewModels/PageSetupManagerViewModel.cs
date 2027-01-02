@@ -106,7 +106,10 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed class PageSetupManagerViewModel : ObservableObject
     {
-        private const string None = "<None>";
+        private static readonly string None = CadTexts.Get("ui.common.no-page-setup");
+        private static readonly string NoDevice = CadTexts.Get("ui.common.none");
+        private static readonly string DefaultDeviceText = CadTexts.Get("ui.page-setup-manager.default-output-device");
+        private static readonly string PreviousPlotText = CadTexts.Get("ui.page-setup-manager.previous-plot");
         private const string DefaultDevice = "<Default output device>";
         private const string PreviousPlotChoice = "<Previous plot>";
         private const string DisplayVariable = "showpagesetupfornewlayouts";
@@ -184,16 +187,17 @@ namespace OpenCAD2D.Wpf
         public CadSpace Space { get; }
 
         /// <summary>Gets the title.</summary>
-        public string Title => "Page Setup Manager";
+        public string Title => CadTexts.Get("ui.page-setup-manager.title.page-setup-manager");
 
         /// <summary>Gets the page of the guide the Help button opens.</summary>
         public string HelpUrl => PlotHelp.PageSetups;
 
         /// <summary>Gets the words over the list: "Current layout: Model".</summary>
-        public string LayoutText => "Current layout: " + Space.Name;
+        public string LayoutText => CadTexts.Format("ui.page-setup-manager.current-layout", Space.Name);
 
         /// <summary>Gets the page setup the space is set to, or &lt;None&gt;: "Current page setup: A3 plan".</summary>
-        public string CurrentText => "Current page setup: " + (_current.Length == 0 ? None : _current);
+        public string CurrentText =>
+            CadTexts.Format("ui.page-setup-manager.current-page-setup", (_current.Length == 0 ? None : _current));
 
         /// <summary>Gets the layout's own setup first, named <c>*Layout1*</c>, then the page setups of the drawing, by name.</summary>
         public IReadOnlyList<PageSetupRow> Items => _items;
@@ -301,7 +305,7 @@ namespace OpenCAD2D.Wpf
             }
 
             var asked = new PageSetupNameViewModel(
-                "New Page Setup",
+                CadTexts.Get("ui.page-setup-manager.title.new-page-setup"),
                 CadPlotSettings.PageSetupNames(Document),
                 StartWithChoices()
             );
@@ -333,7 +337,12 @@ namespace OpenCAD2D.Wpf
 
             CadPlotSettings settings = CadPlotSettings.ReadPageSetup(Document, Space, _selected.Name);
             return settings == null
-                ? Finish(CadEditResult.Refuse("The drawing has no page setup named " + _selected.Name + "."), null)
+                ? Finish(
+                    CadEditResult.Refuse(
+                        CadTexts.Format("ui.page-setup-manager.the-drawing-has-no-page-setup", _selected.Name)
+                    ),
+                    null
+                )
                 : Edit(_selected.Name, settings);
         }
 
@@ -431,7 +440,11 @@ namespace OpenCAD2D.Wpf
                 GeometryHelperLog.Warn("PageSetupManagerViewModel: " + path + " could not be opened.", exception);
                 return Finish(
                     CadEditResult.Refuse(
-                        "The drawing " + Path.GetFileName(path) + " could not be opened: " + exception.Message
+                        CadTexts.Format(
+                            "ui.page-setup-manager.the-drawing-could-not-be-opened",
+                            Path.GetFileName(path),
+                            exception.Message
+                        )
                     ),
                     null
                 );
@@ -442,7 +455,9 @@ namespace OpenCAD2D.Wpf
             if (names.Count == 0)
             {
                 return Finish(
-                    CadEditResult.Refuse("The drawing " + Path.GetFileName(path) + " has no page setups."),
+                    CadEditResult.Refuse(
+                        CadTexts.Format("ui.page-setup-manager.the-drawing-has-no-page-setups", Path.GetFileName(path))
+                    ),
                     null
                 );
             }
@@ -452,7 +467,9 @@ namespace OpenCAD2D.Wpf
                 names.Select(name => new ImportPageSetupRow(
                     name,
                     true,
-                    CadPlotSettings.PageSetupIsModel(source, name) ? "Model" : "Layout",
+                    CadPlotSettings.PageSetupIsModel(source, name)
+                        ? CadTexts.Get("ui.publish.model")
+                        : CadTexts.Get("ui.sheet-set-manager.layout"),
                     InfoOf(CadPlotSettings.ReadPageSetup(source, name, Space.IsModel))
                 ))
             );
@@ -506,7 +523,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private IReadOnlyList<string> StartWithChoices()
         {
-            var choices = new List<string> { None, DefaultDevice, PreviousPlotChoice, _items[0].Name };
+            var choices = new List<string> { None, DefaultDeviceText, PreviousPlotText, _items[0].Name };
             choices.AddRange(CadPlotSettings.PageSetupNames(Document, Space));
             return choices;
         }
@@ -606,16 +623,19 @@ namespace OpenCAD2D.Wpf
             string plotter =
                 settings.IsRaster ? settings.DeviceName
                 : settings.SavedPlotter.Length > 0 ? settings.SavedPlotter
-                : "None";
+                : NoDevice;
             string scale = settings.FitToPaper
-                ? "Fit to paper"
+                ? CadTexts.Get("ui.page-setup-manager.fit-to-paper")
                 : settings.PaperUnits.ToString("0.####", CultureInfo.InvariantCulture)
                     + ":"
                     + settings.DrawingUnits.ToString("0.####", CultureInfo.InvariantCulture);
-            string table = settings.StyleSheet.Length == 0 ? "no plot style table" : settings.StyleSheet;
+            string table =
+                settings.StyleSheet.Length == 0
+                    ? CadTexts.Get("ui.page-setup-manager.no-plot-style-table")
+                    : settings.StyleSheet;
             string area =
                 settings.Area == CadPlotArea.View && settings.ViewName.Length > 0
-                    ? "View " + settings.ViewName
+                    ? CadTexts.Format("ui.page-setup-manager.view", settings.ViewName)
                     : settings.Area.ToString();
             return settings.Paper.Label + " · " + plotter + " · " + area + " " + scale + " · " + table;
         }
@@ -634,29 +654,33 @@ namespace OpenCAD2D.Wpf
             string device =
                 settings.IsRaster || settings.IsPrinter ? settings.DeviceName
                 : settings.SavedPlotter.Length > 0 ? settings.SavedPlotter
-                : "None";
+                : NoDevice;
             bool landscape = settings.Landscape;
             double longer = Math.Max(settings.Paper.Width, settings.Paper.Height);
             double shorter = Math.Min(settings.Paper.Width, settings.Paper.Height);
             string size = settings.Paper.IsPixels
-                ? (landscape ? longer : shorter).ToString("0", CultureInfo.InvariantCulture)
-                    + " x "
-                    + (landscape ? shorter : longer).ToString("0", CultureInfo.InvariantCulture)
-                    + " pixels"
-                : (landscape ? longer : shorter).ToString("0.00", CultureInfo.InvariantCulture)
-                    + " x "
-                    + (landscape ? shorter : longer).ToString("0.00", CultureInfo.InvariantCulture)
-                    + " mm";
-            size += landscape ? " (Landscape)" : " (Portrait)";
+                ? CadTexts.Format(
+                    "ui.page-setup-manager.x-pixels",
+                    (landscape ? longer : shorter).ToString("0", CultureInfo.InvariantCulture),
+                    (landscape ? shorter : longer).ToString("0", CultureInfo.InvariantCulture)
+                )
+                : CadTexts.Format(
+                    "ui.page-setup-manager.x-mm",
+                    (landscape ? longer : shorter).ToString("0.00", CultureInfo.InvariantCulture),
+                    (landscape ? shorter : longer).ToString("0.00", CultureInfo.InvariantCulture)
+                );
+            size = landscape
+                ? CadTexts.Format("ui.page-setup-manager.size-landscape", size)
+                : CadTexts.Format("ui.page-setup-manager.size-portrait", size);
 
-            if (device == "None")
+            if (device == NoDevice)
             {
                 return new PageSetupInfo(
                     device,
                     device,
                     size,
                     "—",
-                    "No output device is named: the plot goes to OpenCAD2D PDF."
+                    CadTexts.Get("ui.page-setup-manager.no-output-device-is-named-the")
                 );
             }
 
@@ -693,10 +717,10 @@ namespace OpenCAD2D.Wpf
 
             return new PageSetupInfo(
                 device,
-                device + " · not on this computer",
+                CadTexts.Format("ui.page-setup-manager.not-on-this-computer", device),
                 size,
                 "—",
-                "This computer has no such printer: the page setup plots with OpenCAD2D PDF."
+                CadTexts.Get("ui.page-setup-manager.this-computer-has-no-such-printer")
             );
         }
     }

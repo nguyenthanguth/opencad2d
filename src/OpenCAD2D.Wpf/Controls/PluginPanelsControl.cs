@@ -53,8 +53,12 @@ namespace OpenCAD2D.Wpf
                 {
                     Style = TryFindResource("SlideOutTitle") as Style,
                     Content = view.Title + " ▾",
-                    ToolTip = "More of " + view.Title,
                 };
+                CadUiLanguage.Say(
+                    (ToggleButton)panel.Header,
+                    FrameworkElement.ToolTipProperty,
+                    CadTexts.Format("ui.plugin-panels-control.tip.more-of", view.Title)
+                );
             }
 
             if (view.Launcher != null)
@@ -81,11 +85,12 @@ namespace OpenCAD2D.Wpf
             if (view.HasSlideOut)
             {
                 panel.SlideOut = Rows(view, nameof(ToolRibbonPanelViewModel.SlideOutRows));
-                var header = new ToggleButton
-                {
-                    Style = at.TryFindResource("SlideOutTitle") as Style,
-                    ToolTip = "More of " + view.Title,
-                };
+                var header = new ToggleButton { Style = at.TryFindResource("SlideOutTitle") as Style };
+                CadUiLanguage.Say(
+                    header,
+                    FrameworkElement.ToolTipProperty,
+                    CadTexts.Format("ui.plugin-panels-control.tip.more-of", view.Title)
+                );
                 Bind(header, ContentControl.ContentProperty, view, nameof(ToolRibbonPanelViewModel.SlideOutHeader));
                 panel.Header = header;
             }

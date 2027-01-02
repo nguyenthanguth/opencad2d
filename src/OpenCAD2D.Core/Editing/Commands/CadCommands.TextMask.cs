@@ -14,6 +14,8 @@ namespace OpenCAD2D
     internal static partial class CadCommands
     {
         private const string TextMaskOffsetKey = "textmask.offset";
+
+        // not translated: the name of a group written into the drawing
         private const string TextMaskGroup = "In use by TEXTMASK";
 
         /// <summary>
@@ -29,10 +31,14 @@ namespace OpenCAD2D
                     "F" + Math.Max(0, Math.Min(8, (int)c.Database.Luprec)),
                     CultureInfo.InvariantCulture
                 );
-                c.Write("Current settings: Offset factor = " + shown + ", Mask type = Wipeout");
+                c.Write(CadTexts.Format("cmd.text-mask.current-settings-offset-factor-mask-type", shown));
 
                 foreach (
-                    CadPrompt prompt in c.SelectObjectsOf("Select text objects to mask", IsMaskable, new[] { "Offset" })
+                    CadPrompt prompt in c.SelectObjectsOf(
+                        CadTexts.Get("cmd.text-mask.select-text-objects-to-mask"),
+                        IsMaskable,
+                        new[] { "Offset" }
+                    )
                 )
                 {
                     yield return prompt;
@@ -43,7 +49,10 @@ namespace OpenCAD2D
                     break;
                 }
 
-                yield return CadPrompt.ForDistance("Enter offset factor relative to text height", defaultValue: shown);
+                yield return CadPrompt.ForDistance(
+                    CadTexts.Get("cmd.text-mask.enter-offset-factor-relative-to-text"),
+                    defaultValue: shown
+                );
 
                 if (c.Input.Kind == CadInputKind.Number && c.Input.Number >= 0.0)
                 {
@@ -112,9 +121,9 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> TextUnmask(CadCommandContext c)
         {
-            c.Write("Select text or MText object from which mask is to be removed.");
+            c.Write(CadTexts.Get("cmd.text-mask.select-text-or-mtext-object-from"));
 
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects", IsMaskable))
+            foreach (CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.common.select-objects"), IsMaskable))
             {
                 yield return prompt;
             }
@@ -128,9 +137,9 @@ namespace OpenCAD2D
             int removed = Unmask(c, c.Selected.Select(h => c.Document.FindEntity(h)).Where(e => e != null).ToList());
 
             c.Write(
-                removed == 0 ? "No masked text objects selected."
-                : removed == 1 ? "Removed mask from one text object."
-                : "Removed mask from " + removed.ToString(CultureInfo.InvariantCulture) + " text objects."
+                removed == 0 ? CadTexts.Get("cmd.text-mask.no-masked-text-objects-selected")
+                : removed == 1 ? CadTexts.Get("cmd.text-mask.removed-mask-from-one-text-object")
+                : CadTexts.Plural("cmd.text-mask.removed-mask-from-text-objects", removed)
             );
         }
 
@@ -187,6 +196,7 @@ namespace OpenCAD2D
 
             foreach (DxfMText words in backgrounds)
             {
+                // not translated: the name of an edit, read by programs
                 records.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, words.Handle, "Background mask"));
                 unmasked.Add(words.Handle);
             }
@@ -208,6 +218,7 @@ namespace OpenCAD2D
         // An MTEXT's border offset factor is 1 where the mask meets the words and 5 at most.
         private static void MaskBackground(CadCommandContext c, DxfMText words, double offset) =>
             c.Apply(
+                // not translated: the name of an edit, read by programs
                 new[] { new CadEditRecord(CadEditRecordKind.PropertyChanged, words.Handle, "Background mask") },
                 _ =>
                 {

@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Create Transmittal"
+    Title="{local:T ui.etransmit.title.create-transmittal}"
     Width="720"
     Height="468"
     WindowStyle="None"
@@ -38,16 +38,16 @@
                         IsChecked="{Binding IsChecked, Mode=TwoWay}"
                         IsEnabled="{Binding IsEnabled}"
                         Margin="0,0,6,0"
-                        AutomationProperties.Name="{Binding Text}"
+                        AutomationProperties.Name="{local:Shown Text}"
                     />
                     <TextBlock
                         x:Name="Size"
                         DockPanel.Dock="Right"
-                        Text="{Binding SizeText, Mode=OneWay}"
+                        Text="{local:Shown SizeText}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                     />
-                    <TextBlock Text="{Binding Text}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{local:Shown Text}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </DockPanel>
                 <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding IsExpandable}" Value="False">
@@ -79,20 +79,20 @@
                         Style="{StaticResource TxCheck}"
                         IsChecked="{Binding IsIncluded, Mode=TwoWay}"
                         IsEnabled="{Binding IsEnabled}"
-                        AutomationProperties.Name="{Binding Name}"
+                        AutomationProperties.Name="{local:Shown Name}"
                     />
                     <TextBlock
                         Grid.Column="1"
-                        Text="{Binding Name, Mode=OneWay}"
-                        ToolTip="{Binding Name}"
+                        Text="{local:Shown Name}"
+                        ToolTip="{local:Shown Name}"
                         VerticalAlignment="Center"
                         TextTrimming="CharacterEllipsis"
                     />
                     <TextBlock
                         x:Name="Where"
                         Grid.Column="2"
-                        Text="{Binding Folder, Mode=OneWay}"
-                        ToolTip="{Binding Folder}"
+                        Text="{local:Shown Folder}"
+                        ToolTip="{local:Shown Folder}"
                         Margin="6,0,0,0"
                         VerticalAlignment="Center"
                         TextTrimming="CharacterEllipsis"
@@ -100,19 +100,19 @@
                     />
                     <TextBlock
                         Grid.Column="3"
-                        Text="{Binding Version, Mode=OneWay}"
+                        Text="{local:Shown Version}"
                         Margin="6,0,0,0"
                         VerticalAlignment="Center"
                     />
                     <TextBlock
                         Grid.Column="4"
-                        Text="{Binding SizeText, Mode=OneWay}"
+                        Text="{local:Shown SizeText}"
                         HorizontalAlignment="Right"
                         VerticalAlignment="Center"
                     />
                     <TextBlock
                         Grid.Column="5"
-                        Text="{Binding Date, Mode=OneWay}"
+                        Text="{local:Shown Date}"
                         Margin="8,0,0,0"
                         VerticalAlignment="Center"
                         TextTrimming="CharacterEllipsis"
@@ -152,11 +152,11 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.etransmit.tip.close}"
                     />
                     <TextBlock
                         x:Name="Heading"
-                        Text="Create Transmittal"
+                        Text="{local:T ui.etransmit.create-transmittal}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -167,7 +167,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.etransmit.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnOk"
@@ -176,7 +176,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.etransmit.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"
@@ -197,26 +197,26 @@
                             x:Name="TreeTab"
                             Style="{StaticResource TxTab}"
                             GroupName="EtTabs"
-                            Content="Files Tree"
+                            Content="{local:T ui.etransmit.files-tree}"
                             IsChecked="True"
                         />
                         <RadioButton
                             x:Name="TableTab"
                             Style="{StaticResource TxTab}"
                             GroupName="EtTabs"
-                            Content="Files Table"
+                            Content="{local:T ui.etransmit.files-table}"
                         />
                     </StackPanel>
                     <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Add File..."
+                            Content="{local:T ui.etransmit.add-file}"
                             Padding="10,4"
                             Click="OnAddFile"
                         />
                         <TextBlock
                             x:Name="Footer"
-                            Text="{Binding FooterText, Mode=OneWay}"
+                            Text="{local:Shown FooterText}"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Center"
                             TextTrimming="CharacterEllipsis"
@@ -240,7 +240,7 @@
                                 ItemTemplate="{StaticResource NodeRow}"
                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                 Visibility="{Binding IsChecked, ElementName=TreeTab, Converter={StaticResource Shown}}"
-                                AutomationProperties.Name="Files Tree"
+                                AutomationProperties.Name="{local:T ui.etransmit.reader.files-tree}"
                             />
                             <DockPanel Visibility="{Binding IsChecked, ElementName=TableTab, Converter={StaticResource Shown}}">
                                 <Grid DockPanel.Dock="Top" Margin="4,4,6,4">
@@ -254,35 +254,37 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock
                                         Grid.Column="1"
-                                        Text="Name"
+                                        Text="{local:T ui.etransmit.name}"
                                         Margin="0"
                                         FontSize="11"
                                         Foreground="{StaticResource GhTextMuted}"
                                     />
                                     <TextBlock
                                         Grid.Column="2"
-                                        Text="Path"
+                                        Text="{local:T ui.etransmit.path}"
                                         Margin="6,0,0,0"
                                         FontSize="11"
                                         Foreground="{StaticResource GhTextMuted}"
                                     />
                                     <TextBlock
                                         Grid.Column="3"
-                                        Text="Version"
+                                        Text="{local:T ui.etransmit.version}"
+                                        TextTrimming="CharacterEllipsis"
+                                        ToolTip="{local:T ui.etransmit.version}"
                                         Margin="6,0,0,0"
                                         FontSize="11"
                                         Foreground="{StaticResource GhTextMuted}"
                                     />
                                     <TextBlock
                                         Grid.Column="4"
-                                        Text="Size"
+                                        Text="{local:T ui.etransmit.size}"
                                         Margin="8,0,0,0"
                                         FontSize="11"
                                         Foreground="{StaticResource GhTextMuted}"
                                     />
                                     <TextBlock
                                         Grid.Column="5"
-                                        Text="Date"
+                                        Text="{local:T ui.etransmit.date}"
                                         Margin="8,0,0,0"
                                         FontSize="11"
                                         Foreground="{StaticResource GhTextMuted}"
@@ -298,7 +300,7 @@
                                     ItemContainerStyle="{StaticResource TxRow}"
                                     ItemTemplate="{StaticResource TableRow}"
                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                    AutomationProperties.Name="Files Table"
+                                    AutomationProperties.Name="{local:T ui.etransmit.reader.files-table}"
                                 />
                             </DockPanel>
                         </Grid>
@@ -307,7 +309,7 @@
                 <DockPanel Grid.Column="2">
                     <TextBlock
                         DockPanel.Dock="Top"
-                        Text="Select a transmittal setup"
+                        Text="{local:T ui.etransmit.select-a-transmittal-setup}"
                         Foreground="{StaticResource GhTextMuted}"
                         Margin="0,4,0,6"
                     />
@@ -322,19 +324,19 @@
                         ItemContainerStyle="{StaticResource TxPick}"
                         ItemsSource="{Binding SetupNames, Mode=OneWay}"
                         SelectedItem="{Binding SelectedSetup, Mode=TwoWay}"
-                        AutomationProperties.Name="Transmittal setup"
+                        AutomationProperties.Name="{local:T ui.etransmit.reader.transmittal-setup}"
                     />
                     <Button
                         DockPanel.Dock="Top"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Transmittal Setups..."
+                        Content="{local:T ui.etransmit.transmittal-setups}"
                         Padding="10,4"
                         Margin="0,8,0,0"
                         Click="OnSetups"
                     />
                     <TextBlock
                         DockPanel.Dock="Top"
-                        Text="Notes to include with this transmittal package"
+                        Text="{local:T ui.etransmit.notes-to-include-with-this-transmittal}"
                         TextWrapping="Wrap"
                         Foreground="{StaticResource GhTextMuted}"
                         Margin="0,12,0,6"
@@ -342,7 +344,7 @@
                     <Button
                         DockPanel.Dock="Bottom"
                         Style="{StaticResource GhDialogButton}"
-                        Content="View Report"
+                        Content="{local:T ui.etransmit.view-report}"
                         Padding="10,4"
                         Margin="0,8,0,0"
                         Click="OnViewReport"
@@ -355,7 +357,7 @@
                         VerticalContentAlignment="Top"
                         VerticalAlignment="Stretch"
                         Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
-                        AutomationProperties.Name="Notes"
+                        AutomationProperties.Name="{local:T ui.etransmit.reader.notes}"
                     />
                 </DockPanel>
             </Grid>

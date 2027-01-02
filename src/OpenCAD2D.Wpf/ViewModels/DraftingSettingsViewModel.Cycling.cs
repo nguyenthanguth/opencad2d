@@ -64,7 +64,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets the Selection Cycling cursor-dependent quadrant (<see cref="GlobalSettings.SelectionCyclingQuadrant"/>).</summary>
         public string SelectionCyclingQuadrant
         {
-            get => _selectionCyclingQuadrant;
+            get => Quadrant(_selectionCyclingQuadrant);
             set => Set(ref _selectionCyclingQuadrant, value ?? GlobalSettings.CursorQuadrants[0]);
         }
 
@@ -118,7 +118,10 @@ namespace OpenCAD2D.Wpf
                 && !WholeInRange(_selectionCyclingDistance, 0, 400, out values.Distance)
             )
             {
-                return Refuse(SelectionCyclingDistanceBox, "The distance must be a whole number from 0 to 400.");
+                return Refuse(
+                    SelectionCyclingDistanceBox,
+                    CadTexts.Get("ui.drafting-settings.the-distance-must-be-a-whole")
+                );
             }
 
             return true;

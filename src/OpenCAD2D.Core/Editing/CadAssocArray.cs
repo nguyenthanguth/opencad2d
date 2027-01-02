@@ -269,7 +269,7 @@ namespace OpenCAD2D
         {
             if (Path == null)
             {
-                throw new InvalidOperationException("The array has no path curve.");
+                throw new InvalidOperationException(CadTexts.Get("cmd.assoc-array.the-array-has-no-path-curve"));
             }
 
             return new CadPathArray(Path, PathLength, PathClosed, FromEnd)

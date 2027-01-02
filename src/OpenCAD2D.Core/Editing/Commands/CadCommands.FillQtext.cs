@@ -14,7 +14,11 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> Fill(CadCommandContext c)
         {
             bool now = c.Database.Fillmode;
-            yield return CadPrompt.ForKeyword("Enter mode", new[] { "ON", "OFF" }, now ? "ON" : "OFF");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.fill-qtext.enter-mode"),
+                new[] { "ON", "OFF" },
+                now ? "ON" : "OFF"
+            );
 
             if (c.Input.Kind == CadInputKind.Keyword)
             {
@@ -26,7 +30,11 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> QuickText(CadCommandContext c)
         {
             bool now = c.Database.Qtextmode;
-            yield return CadPrompt.ForKeyword("Enter mode", new[] { "ON", "OFF" }, now ? "ON" : "OFF");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.fill-qtext.enter-mode"),
+                new[] { "ON", "OFF" },
+                now ? "ON" : "OFF"
+            );
 
             if (c.Input.Kind == CadInputKind.Keyword)
             {

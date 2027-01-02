@@ -310,9 +310,9 @@ namespace OpenCAD2D
             "Block",
             "Layer",
             "Hatch",
-            "Visual Style",
-            "Text Style",
-            "Dim Style",
+            "Visual Style", // not translated: a value the settings file keeps
+            "Text Style", // not translated: a value the settings file keeps
+            "Dim Style", // not translated: a value the settings file keeps
         };
 
         /// <summary>
@@ -930,7 +930,7 @@ namespace OpenCAD2D
 
                         if (!TryReadInt(item.Get("count"), out int count))
                         {
-                            throw new FormatException("A whole count is needed.");
+                            throw new FormatException(CadTexts.Get("cmd.global-settings.a-whole-count-is-needed"));
                         }
 
                         var correction = new GlobalAutoCorrection(

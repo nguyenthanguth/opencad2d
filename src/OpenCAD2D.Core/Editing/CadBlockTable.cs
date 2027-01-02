@@ -106,7 +106,7 @@ namespace OpenCAD2D
         public string Block { get; }
 
         /// <summary>The name of the property a block reference shows the table by: Block Table1.</summary>
-        public string Name { get; internal set; } = "Block Table1";
+        public string Name { get; internal set; } = "Block Table1"; // not translated: a name written into the drawing
 
         /// <summary>Whether the block's properties must match a row of the table.</summary>
         public bool MustMatch { get; set; }
@@ -162,12 +162,12 @@ namespace OpenCAD2D
 
             if (value.Length == 0 && type != DxfUserParameterType.Text)
             {
-                throw new ArgumentException(BadValue);
+                throw new ArgumentException(BadValueSaid);
             }
 
             if (MakeParameter == null)
             {
-                throw new InvalidOperationException("A new parameter is made while BTABLE runs.");
+                throw new InvalidOperationException(CadTexts.Get("cmd.block-table.a-new-parameter-is-made-while"));
             }
 
             DxfBlockUserParameter made = MakeParameter(name, type, value, showProperties);
@@ -175,8 +175,8 @@ namespace OpenCAD2D
             if (!TakesColumn(made))
             {
                 return made.Type == DxfUserParameterType.Angle
-                    ? made.Name + " is made. A table takes no column of an angle yet."
-                    : made.Name + " is made. A table takes no column of a parameter worked out from an expression.";
+                    ? CadTexts.Format("cmd.block-table.is-made-a-table-takes-no", made.Name)
+                    : CadTexts.Format("cmd.block-table.is-made-a-table-takes-no-2", made.Name);
             }
 
             var column = new CadBlockTableColumn(
@@ -189,8 +189,11 @@ namespace OpenCAD2D
             return null;
         }
 
+        // A constant, as tests name it in their cases; BadValueSaid is what the command says, with its key.
         internal const string BadValue =
-            "The syntax is incorrect or a variable is not defined. Reenter the expression or value.";
+            "The syntax is incorrect or a variable is not defined. Reenter the expression or value."; // not translated: see above
+
+        internal static string BadValueSaid => CadTexts.Get("cmd.block-table.the-syntax-is-incorrect-or-a");
 
         private static string ShownOf(DxfBlockUserParameter parameter) =>
             parameter.Value as string
@@ -414,7 +417,7 @@ namespace OpenCAD2D
 
             if (ColumnList.Count == 0 || places.Count == 0)
             {
-                faults.Add(new CadBlockTableFault(-1, -1, "Table is empty."));
+                faults.Add(new CadBlockTableFault(-1, -1, CadTexts.Get("cmd.block-table.table-is-empty")));
                 return faults;
             }
 
@@ -424,7 +427,7 @@ namespace OpenCAD2D
             {
                 if (!TryUnmatched(ColumnList[c], out object unmatched))
                 {
-                    faults.Add(Fault(-1, c, "Unmatched value is not valid for parameter value set"));
+                    faults.Add(Fault(-1, c, CadTexts.Get("cmd.block-table.unmatched-value-is-not-valid-for")));
                 }
 
                 columns.Add(ColumnList[c].Column.WithUnmatchedValue(unmatched));
@@ -447,8 +450,8 @@ namespace OpenCAD2D
                                 r,
                                 c,
                                 IsExpression(cell)
-                                    ? "An expression is not taken in a cell: type the value itself"
-                                    : "A cell value is blank or invalid"
+                                    ? CadTexts.Get("cmd.block-table.an-expression-is-not-taken-in")
+                                    : CadTexts.Get("cmd.block-table.a-cell-value-is-blank-or")
                             )
                         );
                         unread.Add(r * ColumnList.Count + c);
@@ -715,8 +718,8 @@ namespace OpenCAD2D
         private CadBlockTableFault Fault(int row, int column, string what)
         {
             string at =
-                row >= 0 ? "Row " + (row + 1).ToString(CultureInfo.InvariantCulture)
-                : column >= 0 ? "Default value"
+                row >= 0 ? CadTexts.Format("cmd.block-table.row", (row + 1).ToString(CultureInfo.InvariantCulture))
+                : column >= 0 ? CadTexts.Get("cmd.block-table.default-value")
                 : string.Empty;
 
             if (column >= 0)
@@ -737,15 +740,15 @@ namespace OpenCAD2D
             switch (kind)
             {
                 case DxfBlockPropertiesTableFaultKind.NotInValueSet:
-                    return "A cell value is not valid for parameter value set";
+                    return CadTexts.Get("cmd.block-table.a-cell-value-is-not-valid");
                 case DxfBlockPropertiesTableFaultKind.DuplicateRow:
-                    return "Table contains duplicate rows";
+                    return CadTexts.Get("cmd.block-table.table-contains-duplicate-rows");
                 case DxfBlockPropertiesTableFaultKind.InvalidUnmatchedValue:
-                    return "Unmatched value is not valid for parameter value set";
+                    return CadTexts.Get("cmd.block-table.unmatched-value-is-not-valid-for");
                 case DxfBlockPropertiesTableFaultKind.NoMatchingRow:
-                    return "Block definition does not match a row of the table";
+                    return CadTexts.Get("cmd.block-table.block-definition-does-not-match-a");
                 default:
-                    return "A cell value is blank or invalid";
+                    return CadTexts.Get("cmd.block-table.a-cell-value-is-blank-or");
             }
         }
 
@@ -756,7 +759,7 @@ namespace OpenCAD2D
                 case DxfBlockPropertiesTableColumnKind.UserParameter:
                     return "User";
                 case DxfBlockPropertiesTableColumnKind.Other:
-                    return "Dimensional constraint";
+                    return CadTexts.Get("cmd.block-table.dimensional-constraint");
                 default:
                     return column.Kind.ToString();
             }

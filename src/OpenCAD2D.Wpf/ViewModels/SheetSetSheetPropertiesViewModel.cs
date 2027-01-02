@@ -71,34 +71,60 @@ namespace OpenCAD2D.Wpf
             _found = sheet.FindLayout();
             CadDrawingReference reference = sheet.Layout;
             _expectedFile = reference?.File.Locate(File.Folder);
-            AddSection("Sheet");
-            AddText("Title", sheet.Title, "The sheet's title.");
-            AddText("Number", sheet.Number, "The sheet's number, free text.");
-            AddText("Description", sheet.Description, "Free text. A field reads it: Sheet > Description.");
-            AddYesNo(
-                "Include for publish",
-                sheet.IncludeForPublish,
-                "No leaves the sheet out of the publish of its sheet set."
+            AddSection(CadTexts.Get("ui.sheet-set-sheet-properties.sheet"));
+            AddText(
+                CadTexts.Get("ui.sheet-set-sheet-properties.title"),
+                sheet.Title,
+                CadTexts.Get("ui.sheet-set-sheet-properties.the-sheets-title")
             );
             AddText(
-                "Category",
-                sheet.Category,
-                "Free text; the view category views placed on the sheet go under by default."
+                CadTexts.Get("ui.sheet-set-sheet-properties.number"),
+                sheet.Number,
+                CadTexts.Get("ui.sheet-set-sheet-properties.the-sheets-number-free-text")
             );
-            AddText("Revision number", sheet.RevisionNumber, "Free text.");
-            AddText("Revision date", sheet.RevisionDate, "Free text.");
-            AddText("Issue purpose", sheet.IssuePurpose, "Free text.");
+            AddText(
+                CadTexts.Get("ui.sheet-set-sheet-properties.description"),
+                sheet.Description,
+                CadTexts.Get("ui.sheet-set-sheet-properties.free-text-a-field-reads-it")
+            );
+            AddYesNo(
+                CadTexts.Get("ui.sheet-set-sheet-properties.include-for-publish"),
+                sheet.IncludeForPublish,
+                CadTexts.Get("ui.sheet-set-sheet-properties.no-leaves-the-sheet-out-of")
+            );
+            AddText(
+                CadTexts.Get("ui.sheet-set-sheet-properties.category"),
+                sheet.Category,
+                CadTexts.Get("ui.sheet-set-sheet-properties.free-text-the-view-category-views")
+            );
+            AddText(
+                CadTexts.Get("ui.sheet-set-sheet-properties.revision-number"),
+                sheet.RevisionNumber,
+                CadTexts.Get("ui.sheet-set-sheet-properties.free-text")
+            );
+            AddText(
+                CadTexts.Get("ui.sheet-set-sheet-properties.revision-date"),
+                sheet.RevisionDate,
+                CadTexts.Get("ui.sheet-set-sheet-properties.free-text")
+            );
+            AddText(
+                CadTexts.Get("ui.sheet-set-sheet-properties.issue-purpose"),
+                sheet.IssuePurpose,
+                CadTexts.Get("ui.sheet-set-sheet-properties.free-text")
+            );
             AddPath(
-                "Expected layout",
+                CadTexts.Get("ui.sheet-set-sheet-properties.expected-layout"),
                 DrawingText(reference, File.Folder),
-                "The layout the sheet should be: a drawing and a layout in it. The ... button picks another.",
+                CadTexts.Get("ui.sheet-set-sheet-properties.the-layout-the-sheet-should-be"),
                 PickExpected,
                 true
             );
             SheetSetGridRow found = AddText(
-                "Found layout",
-                _found.IsMissing ? "Not found" : _found.LayoutName + " (" + _found.DrawingFile + ")",
-                "The layout that was found for the sheet, by its handle and then its name.",
+                CadTexts.Get("ui.sheet-set-sheet-properties.found-layout"),
+                _found.IsMissing
+                    ? CadTexts.Get("ui.sheet-set-sheet-properties.not-found")
+                    : _found.LayoutName + " (" + _found.DrawingFile + ")",
+                CadTexts.Get("ui.sheet-set-sheet-properties.the-layout-that-was-found-for"),
                 true
             );
             found.IsRed = _found.IsMissing;
@@ -106,33 +132,36 @@ namespace OpenCAD2D.Wpf
             {
                 string where = reference == null ? null : reference.File.Locate(File.Folder) ?? reference.File.FileName;
                 Problem =
-                    where == null
-                        ? "The sheet has no layout yet. Pick the drawing and layout under Expected layout (...), or Cancel."
+                    where == null ? CadTexts.Get("ui.sheet-set-sheet-properties.the-sheet-has-no-layout-yet")
                     : _found.DrawingFile == null
-                        ? "The drawing "
-                            + where
-                            + " does not exist. Pick the drawing and layout under Expected layout (...), or Cancel."
-                    : "The drawing "
-                        + where
-                        + " has no layout \""
-                        + reference.Name
-                        + "\". Pick the drawing and layout under Expected layout (...), or Cancel.";
+                        ? CadTexts.Format("ui.sheet-set-sheet-properties.the-drawing-does-not-exist-pick", where)
+                    : CadTexts.Format(
+                        "ui.sheet-set-sheet-properties.the-drawing-has-no-layout-pick",
+                        where,
+                        reference.Name
+                    );
             }
 
-            AddSection("Sheet Custom Properties");
+            AddSection(CadTexts.Get("ui.sheet-set-sheet-properties.sheet-custom-properties"));
             foreach (CadSheetSetProperty property in sheet.CustomProperties)
             {
                 SheetSetGridRow row = AddText(
                     property.Name,
                     property.Value,
-                    "This sheet's value of a custom property. A field reads it: Sheet > " + property.Name + "."
+                    CadTexts.Format("ui.sheet-set-sheet-properties.this-sheets-value-of-a-custom", property.Name)
                 );
                 _custom.Add(new KeyValuePair<SheetSetGridRow, CadSheetSetPropertyFlags>(row, property.Flags));
             }
         }
 
         /// <summary>Gets the dialog's title: "Sheet Properties - A-101 Ground Floor Plan".</summary>
-        public override string Title => Titled("Sheet Properties - " + CadSheetSetDrawings.Joined(Number, SheetTitle));
+        public override string Title =>
+            Titled(
+                CadTexts.Format(
+                    "ui.sheet-set-sheet-properties.sheet-properties",
+                    CadSheetSetDrawings.Joined(Number, SheetTitle)
+                )
+            );
 
         /// <inheritdoc />
         public override bool HasDescriptionPane => false;
@@ -255,7 +284,7 @@ namespace OpenCAD2D.Wpf
                         }
                     }
 
-                    SheetSetGridRow publish = Row("Include for publish");
+                    SheetSetGridRow publish = Row(CadTexts.Get("ui.sheet-set-sheet-properties.include-for-publish"));
                     if (publish.IsEdited)
                     {
                         sheet.IncludeForPublish = publish.Text == "Yes";
@@ -271,19 +300,19 @@ namespace OpenCAD2D.Wpf
                         sheet.Category = Row("Category").Text;
                     }
 
-                    if (Row("Revision number").IsEdited)
+                    if (Row(CadTexts.Get("ui.sheet-set-sheet-properties.revision-number")).IsEdited)
                     {
-                        sheet.RevisionNumber = Row("Revision number").Text;
+                        sheet.RevisionNumber = Row(CadTexts.Get("ui.sheet-set-sheet-properties.revision-number")).Text;
                     }
 
-                    if (Row("Revision date").IsEdited)
+                    if (Row(CadTexts.Get("ui.sheet-set-sheet-properties.revision-date")).IsEdited)
                     {
-                        sheet.RevisionDate = Row("Revision date").Text;
+                        sheet.RevisionDate = Row(CadTexts.Get("ui.sheet-set-sheet-properties.revision-date")).Text;
                     }
 
-                    if (Row("Issue purpose").IsEdited)
+                    if (Row(CadTexts.Get("ui.sheet-set-sheet-properties.issue-purpose")).IsEdited)
                     {
-                        sheet.IssuePurpose = Row("Issue purpose").Text;
+                        sheet.IssuePurpose = Row(CadTexts.Get("ui.sheet-set-sheet-properties.issue-purpose")).Text;
                     }
 
                     foreach (KeyValuePair<SheetSetGridRow, CadSheetSetPropertyFlags> custom in _custom)
@@ -308,7 +337,8 @@ namespace OpenCAD2D.Wpf
             }
 
             _picked = chosen;
-            Row("Expected layout").Text = chosen.LayoutName + " (" + chosen.DrawingFile + ")";
+            Row(CadTexts.Get("ui.sheet-set-sheet-properties.expected-layout")).Text =
+                chosen.LayoutName + " (" + chosen.DrawingFile + ")";
             return true;
         }
     }

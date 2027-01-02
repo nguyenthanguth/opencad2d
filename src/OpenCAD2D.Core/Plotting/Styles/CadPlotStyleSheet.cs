@@ -152,7 +152,7 @@ namespace OpenCAD2D
         {
             if (IsNamed)
             {
-                throw new InvalidOperationException("A named plot style table has no style for a colour index.");
+                throw new InvalidOperationException("A named plot style table has no style for a colour index."); // not translated: an exception for programmers
             }
 
             if (colorIndex < 1 || colorIndex > ColorCount)
@@ -196,7 +196,7 @@ namespace OpenCAD2D
         {
             if (!IsNamed)
             {
-                throw new InvalidOperationException("A colour-dependent plot style table keeps its 255 styles.");
+                throw new InvalidOperationException("A colour-dependent plot style table keeps its 255 styles."); // not translated: an exception for programmers
             }
 
             string problem = CheckStyleName(name);
@@ -224,7 +224,7 @@ namespace OpenCAD2D
         {
             if (!IsNamed)
             {
-                throw new InvalidOperationException("A colour-dependent plot style table keeps its 255 styles.");
+                throw new InvalidOperationException("A colour-dependent plot style table keeps its 255 styles."); // not translated: an exception for programmers
             }
 
             CadPlotStyle style = StyleNamed(name);
@@ -236,7 +236,7 @@ namespace OpenCAD2D
 
             if (string.Equals(style.Name, NormalName, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("The style Normal cannot be removed.");
+                throw new InvalidOperationException("The style Normal cannot be removed."); // not translated: an exception for programmers
             }
 
             return _styles.Remove(style);
@@ -252,7 +252,7 @@ namespace OpenCAD2D
             if (!IsNamed)
             {
                 throw new InvalidOperationException(
-                    "The styles of a colour-dependent plot style table are named by colour."
+                    "The styles of a colour-dependent plot style table are named by colour." // not translated: an exception for programmers
                 );
             }
 
@@ -261,7 +261,7 @@ namespace OpenCAD2D
 
             if (string.Equals(style.Name, NormalName, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("The style Normal cannot be renamed.");
+                throw new InvalidOperationException("The style Normal cannot be renamed."); // not translated: an exception for programmers
             }
 
             string problem = CheckStyleName(newName);
@@ -288,21 +288,25 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="name">The name typed.</param>
         /// <returns>The reason, in a sentence; null where the name is a good one.</returns>
-        public static string CheckStyleName(string name) => CheckSymbolName(name, "plot style");
+        public static string CheckStyleName(string name) => CheckSymbolName(name, false);
 
         /// <summary>Shared AutoCAD symbol-name check for plot styles and page setups.</summary>
-        internal static string CheckSymbolName(string name, string subject)
+        internal static string CheckSymbolName(string name, bool pageSetup)
         {
             string trimmed = (name ?? string.Empty).Trim();
 
             if (trimmed.Length == 0)
             {
-                return "A " + subject + " needs a name.";
+                return pageSetup
+                    ? CadTexts.Get("error.plot-style-sheet.a-page-setup-needs-a-name")
+                    : CadTexts.Get("error.plot-style-sheet.a-plot-style-needs-a-name");
             }
 
             if (trimmed.Length > 255)
             {
-                return "A " + subject + "'s name is 255 letters at most.";
+                return pageSetup
+                    ? CadTexts.Get("error.plot-style-sheet.a-page-setup-name-is-255-at-most")
+                    : CadTexts.Get("error.plot-style-sheet.a-plot-style-name-is-255-at-most");
             }
 
             if (
@@ -311,7 +315,9 @@ namespace OpenCAD2D
                 ) >= 0
             )
             {
-                return "A " + subject + "'s name may not hold any of < > / \\ \" : ; ? * | , = `.";
+                return pageSetup
+                    ? CadTexts.Get("error.plot-style-sheet.a-page-setup-name-may-not-hold")
+                    : CadTexts.Get("error.plot-style-sheet.a-plot-style-name-may-not-hold");
             }
 
             return null;
@@ -417,7 +423,7 @@ namespace OpenCAD2D
         {
             if (IsNamed)
             {
-                throw new InvalidOperationException("The plot style table is already a named table (.stb).");
+                throw new InvalidOperationException("The plot style table is already a named table (.stb)."); // not translated: an exception for programmers
             }
 
             CadPlotStyleSheet named = NewNamed();
@@ -442,7 +448,7 @@ namespace OpenCAD2D
                     string suffix = number.ToString(CultureInfo.InvariantCulture);
                     styleName = "Style_" + suffix;
                     CadPlotStyle added = named.AddStyle(styleName);
-                    added.LocalizedName = "Style " + suffix;
+                    added.LocalizedName = "Style " + suffix; // not translated: written into the plot style table
                     added.Description = src.Description;
                     added.ColorKind = 0xC3;
 
@@ -639,7 +645,11 @@ namespace OpenCAD2D
             catch (InvalidDataException exception)
             {
                 throw new InvalidDataException(
-                    "\"" + Path.GetFileName(path) + "\" is not a plot style table: " + exception.Message,
+                    CadTexts.Format(
+                        "cmd.plot-style-sheet.is-not-a-plot-style-table",
+                        Path.GetFileName(path),
+                        exception.Message
+                    ),
                     exception
                 );
             }
@@ -678,16 +688,14 @@ namespace OpenCAD2D
             }
             else
             {
-                throw new InvalidDataException(
-                    "it has no plot style table head (PIAFILEVERSION_2.0,CTBVER1 or STBVER1)."
-                );
+                throw new InvalidDataException(CadTexts.Get("cmd.plot-style-sheet.it-has-no-plot-style-table"));
             }
 
             start += 12;
 
             if (bytes.Length < start + 6 || bytes[start] != 0x78)
             {
-                throw new InvalidDataException("its packed text is missing.");
+                throw new InvalidDataException(CadTexts.Get("cmd.plot-style-sheet.its-packed-text-is-missing"));
             }
 
             byte[] text;
@@ -704,13 +712,13 @@ namespace OpenCAD2D
             }
             catch (InvalidDataException)
             {
-                throw new InvalidDataException("its data is damaged.");
+                throw new InvalidDataException(CadTexts.Get("cmd.plot-style-sheet.its-data-is-damaged"));
             }
 
             // A stream cut short inflates to what there is of it, which is less than the length the head gives.
             if (text.Length < BitConverter.ToInt32(bytes, start - 8))
             {
-                throw new InvalidDataException("its data is damaged.");
+                throw new InvalidDataException(CadTexts.Get("cmd.plot-style-sheet.its-data-is-damaged"));
             }
 
             return FromText(Decode(text), named);

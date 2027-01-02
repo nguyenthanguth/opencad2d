@@ -47,7 +47,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        "Show " + layer.Name,
+                        "Show " + layer.Name, // not translated: the name of an edit, read by programs
                         (layer.IsOff ? "Off" : "On") + (layer.IsFrozen ? "/Frozen" : string.Empty),
                         (off ? "Off" : "On") + (frozen ? "/Frozen" : string.Empty)
                     )

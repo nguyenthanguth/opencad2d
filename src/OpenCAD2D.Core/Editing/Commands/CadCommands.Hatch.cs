@@ -69,7 +69,7 @@ namespace OpenCAD2D
             var picks = new List<IReadOnlyList<CadBoundaryLoop>>();
             var run = new HatchRun();
 
-            c.Write("Select objects to define hatch boundary or <direct hatch>,");
+            c.Write(CadTexts.Get("cmd.hatch.select-objects-to-define-hatch-boundary"));
             yield return CadPrompt.ForSelection();
 
             if (c.Input.Kind == CadInputKind.Selection && c.Input.Handles.Count > 0)
@@ -79,9 +79,11 @@ namespace OpenCAD2D
                 if (passed > 0)
                 {
                     c.Write(
-                        passed.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                            + (passed == 1 ? " object is" : " objects are")
-                            + " not closed and cannot be a hatch boundary."
+                        CadTexts.Plural(
+                            "cmd.hatch.objects-are-not-closed-and-cannot",
+                            passed,
+                            passed.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        )
                     );
                 }
 
@@ -245,20 +247,20 @@ namespace OpenCAD2D
                     gradient
                         ? CadPrompt
                             .ForPoint(HatchPointMessage, null, new[] { "Select objects", "remove Boundaries" })
-                            .Hiding("Undo", "seTtings", "Origin", "Inherit properties")
+                            .Hiding("Undo", "seTtings", "Origin", "Inherit properties") // not translated: keywords
                         : CadPrompt
                             .ForPoint(HatchPointMessage, null, new[] { "Select objects", "Undo", "seTtings" })
-                            .Hiding("remove Boundaries", "Origin", "Inherit properties")
+                            .Hiding("remove Boundaries", "Origin", "Inherit properties") // not translated: keywords
                 ).Previewing(CadPreview.Making(c, Previewed));
 
                 if (c.Input.IsPoint)
                 {
-                    c.Write("Analyzing the selected data...");
-                    c.Write("Analyzing internal islands...");
+                    c.Write(CadTexts.Get("cmd.hatch.analyzing-the-selected-data"));
+                    c.Write(CadTexts.Get("cmd.hatch.analyzing-internal-islands"));
                     IReadOnlyList<CadBoundaryLoop> loops;
 
                     // Tracing the boundary of a large drawing takes long, and Esc stops it: nothing is written yet.
-                    using (c.LongWork("Hatching"))
+                    using (c.LongWork(CadTexts.Get("cmd.hatch.hatching")))
                     {
                         loops = CadBoundaryFinder.Find(
                             c.Document,
@@ -275,11 +277,11 @@ namespace OpenCAD2D
 
                     if (loops == null)
                     {
-                        c.Write("Valid hatch boundary not found.");
+                        c.Write(CadTexts.Get("cmd.hatch.valid-hatch-boundary-not-found"));
                     }
                     else if (Specified(picks, loops[0], c.Session.Tolerance))
                     {
-                        c.Write("This area has already been specified.");
+                        c.Write(CadTexts.Get("cmd.hatch.this-area-has-already-been-specified"));
                     }
                     else
                     {
@@ -320,7 +322,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        c.Write("Nothing to undo.");
+                        c.Write(CadTexts.Get("cmd.common.nothing-to-undo"));
                     }
                 }
                 else if (c.Input.Is("seTtings"))
@@ -339,9 +341,11 @@ namespace OpenCAD2D
                     if (passed > 0)
                     {
                         c.Write(
-                            passed.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                                + (passed == 1 ? " object is" : " objects are")
-                                + " not closed and cannot be a hatch boundary."
+                            CadTexts.Plural(
+                                "cmd.hatch.objects-are-not-closed-and-cannot",
+                                passed,
+                                passed.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            )
                         );
                     }
 
@@ -381,7 +385,7 @@ namespace OpenCAD2D
             foreach (
                 CadPrompt first in c.SelectOneFirst(
                     CadPrompt
-                        .ForEntity("Select hatch object")
+                        .ForEntity(CadTexts.Get("cmd.hatch.select-hatch-object"))
                         .Expecting("Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon"),
                     e => e is DxfHatch
                 )
@@ -408,7 +412,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>What Inherit Properties says of an object picked that is no hatch.</summary>
-        private const string NotAHatch = "Selected object must be a hatch object or associative hatch block.";
+        private static readonly string NotAHatch = CadTexts.Get("cmd.hatch.selected-object-must-be-a-hatch");
 
         /// <summary>
         /// Inherit Properties, as the Hatch dialog's button and the tab's Match Properties run it: "Select hatch object:", then what
@@ -480,9 +484,7 @@ namespace OpenCAD2D
 
         /// <summary>What Inherit Properties says of a pattern it can neither find nor copy: nothing is taken.</summary>
         private static string NoLinesToCarry(string name) =>
-            "The pattern "
-            + name
-            + " is in no pattern file and the hatch picked has no lines of it: no properties were inherited.";
+            CadTexts.Format("cmd.hatch.the-pattern-is-in-no-pattern", name);
 
         /// <summary>
         /// The lines of a hatch that hold a pattern the presenter has no file of, taken from it by Inherit Properties and laid on
@@ -629,15 +631,17 @@ namespace OpenCAD2D
         private static void InheritedTold(CadCommandContext c, CadHatchSettings read)
         {
             double angle = read.Type == CadHatchType.Gradient ? read.GradientAngle : read.Angle;
-            string told = "Angle <" + Counted(c, angle * Math.PI / 180.0) + ">";
+            string told = Counted(c, angle * Math.PI / 180.0);
 
             c.Write(
-                "Inherited Properties: "
-                    + (
-                        read.Type == CadHatchType.Pattern
-                            ? "Name <" + read.PatternName + ">, Scale <" + Length(read.Scale) + ">, " + told
-                            : told
+                read.Type == CadHatchType.Pattern
+                    ? CadTexts.Format(
+                        "cmd.hatch.inherited-properties-name-scale-angle",
+                        read.PatternName,
+                        Length(read.Scale),
+                        told
                     )
+                    : CadTexts.Format("cmd.hatch.inherited-properties-angle", told)
             );
         }
 
@@ -645,7 +649,7 @@ namespace OpenCAD2D
         /// The answer of the window's Hatch dialog closed by Click to set new origin; asked again, the point picked is its
         /// payload, or these words where none was.
         /// </summary>
-        private const string HatchOriginAnswer = "Click to set new origin";
+        private static readonly string HatchOriginAnswer = CadTexts.Get("cmd.hatch.click-to-set-new-origin");
 
         /// <summary>
         /// The settings of HATCH: the window's dialog, closed and shown again around "Specify origin point:" for its Click to
@@ -660,7 +664,7 @@ namespace OpenCAD2D
             // otherwise. Esc at the point shows it again as it was.
             while (asked.Handled && asked.Answer == HatchOriginAnswer)
             {
-                yield return CadPrompt.ForPoint("Specify origin point");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.hatch.specify-origin-point"));
                 object picked = c.Input.IsPoint ? (object)c.Input.Point : null;
                 asked = c.Session.Ask("HATCHSETTINGS", c.Document, picked ?? HatchOriginAnswer);
             }
@@ -688,7 +692,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> HatchPatternsListed(CadCommandContext c)
         {
-            yield return CadPrompt.ForString("Enter pattern(s) to list", "*");
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.hatch.enter-pattern-s-to-list"), "*");
             string wanted = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().ToUpperInvariant() : "*";
 
             if (wanted.Length == 0)
@@ -700,7 +704,7 @@ namespace OpenCAD2D
 
             if (Listed("SOLID"))
             {
-                c.Write("SOLID".PadRight(16) + "-  Solid fill");
+                c.Write(CadTexts.Format("cmd.hatch.solid-fill", "SOLID".PadRight(16)));
             }
 
             foreach (CadHatchPattern pattern in CadPatternFile.BuiltIn)
@@ -728,14 +732,14 @@ namespace OpenCAD2D
             string offered =
                 settings.Type == CadHatchType.Solid ? "Solid"
                 : settings.Type == CadHatchType.UserDefined
-                    ? (string.Equals(settings.UserPatternName, "_U", StringComparison.Ordinal) ? "_U" : "User defined")
+                    ? (string.Equals(settings.UserPatternName, "_U", StringComparison.Ordinal) ? "_U" : "User defined") // not translated: a default the command takes as a keyword
                 : settings.Type == CadHatchType.Gradient ? "Gradient"
                 : settings.PatternName;
 
             while (true)
             {
                 yield return CadPrompt.ForKeywordOrText(
-                    "Enter a pattern name or",
+                    CadTexts.Get("cmd.hatch.enter-a-pattern-name-or"),
                     new[] { "?", "Solid", "User defined", "Gradient" },
                     offered
                 );
@@ -770,14 +774,14 @@ namespace OpenCAD2D
                     {
                         if (badStyle)
                         {
-                            c.Write("Improper hatch style.  Must be:");
-                            c.Write("   N = Normal (invert in odd areas)");
-                            c.Write("   O = Fill outermost areas");
-                            c.Write("   I = Fill through internal structure");
+                            c.Write(CadTexts.Get("cmd.hatch.improper-hatch-style-must-be"));
+                            c.Write(CadTexts.Format("cmd.hatch.n-normal-invert-in-odd-areas", new string(' ', 3)));
+                            c.Write(CadTexts.Format("cmd.hatch.o-fill-outermost-areas", new string(' ', 3)));
+                            c.Write(CadTexts.Format("cmd.hatch.i-fill-through-internal-structure", new string(' ', 3)));
                             continue;
                         }
 
-                        c.Write("Pattern file not found.");
+                        c.Write(CadTexts.Get("cmd.hatch.pattern-file-not-found"));
 
                         if (accepted != null)
                         {
@@ -833,7 +837,7 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt.ForKeywordOrText(
-                        "Enter a gradient name or",
+                        CadTexts.Get("cmd.hatch.enter-a-gradient-name-or"),
                         new[] { "?", "Single color", "Two color" },
                         settings.GradientName
                     );
@@ -866,7 +870,12 @@ namespace OpenCAD2D
 
                         if (name == null)
                         {
-                            c.Write("Unknown gradient: " + string.Join(", ", CadHatchSettings.GradientNames) + ".");
+                            c.Write(
+                                CadTexts.Format(
+                                    "cmd.hatch.unknown-gradient",
+                                    string.Join(", ", CadHatchSettings.GradientNames)
+                                )
+                            );
                             continue;
                         }
 
@@ -877,7 +886,7 @@ namespace OpenCAD2D
                 }
 
                 yield return CadPrompt.ForAngle(
-                    "Specify an angle for the gradient",
+                    CadTexts.Get("cmd.hatch.specify-an-angle-for-the-gradient"),
                     null,
                     null,
                     Counted(c, settings.GradientAngle * Math.PI / 180.0)
@@ -889,7 +898,7 @@ namespace OpenCAD2D
                 }
 
                 yield return CadPrompt.ForKeyword(
-                    "Center the gradient",
+                    CadTexts.Get("cmd.hatch.center-the-gradient"),
                     new[] { "Yes", "No" },
                     settings.GradientCentered ? "Yes" : "No"
                 );
@@ -921,7 +930,7 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt.ForDistance(
-                        "Specify a scale for the pattern",
+                        CadTexts.Get("cmd.hatch.specify-a-scale-for-the-pattern"),
                         null,
                         null,
                         Length(settings.Scale)
@@ -929,7 +938,7 @@ namespace OpenCAD2D
 
                     if (c.Input.Kind == CadInputKind.Number && c.Input.Number <= 1E-9)
                     {
-                        c.Write("Value must be positive and nonzero.");
+                        c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                         continue;
                     }
 
@@ -944,8 +953,8 @@ namespace OpenCAD2D
 
             yield return CadPrompt.ForAngle(
                 settings.Type == CadHatchType.UserDefined
-                    ? "Specify angle for crosshatch lines"
-                    : "Specify an angle for the pattern",
+                    ? CadTexts.Get("cmd.hatch.specify-angle-for-crosshatch-lines")
+                    : CadTexts.Get("cmd.hatch.specify-an-angle-for-the-pattern"),
                 null,
                 null,
                 Counted(c, settings.Angle * Math.PI / 180.0)
@@ -964,7 +973,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForDistance(
-                    "Specify spacing between the lines",
+                    CadTexts.Get("cmd.hatch.specify-spacing-between-the-lines"),
                     null,
                     null,
                     Length(c, settings.Spacing)
@@ -972,7 +981,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind == CadInputKind.Number && c.Input.Number <= 1E-9)
                 {
-                    c.Write("Value must be positive and nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                     continue;
                 }
 
@@ -985,8 +994,12 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt
-                .ForKeyword("Double hatch area?", new[] { "Yes", "No" }, settings.Double ? "Y" : "N")
-                .Refusing("Yes or No, please.");
+                .ForKeyword(
+                    CadTexts.Get("cmd.hatch.double-hatch-area"),
+                    new[] { "Yes", "No" },
+                    settings.Double ? "Y" : "N"
+                )
+                .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
 
             if (c.Input.Is("Yes") || c.Input.Is("No"))
             {
@@ -1358,7 +1371,11 @@ namespace OpenCAD2D
         {
             DxfHatch hatch = null;
 
-            foreach (CadPrompt first in PickHatch(c, "Selected object is not a hatch.", picked => hatch = picked))
+            foreach (
+                CadPrompt first in PickHatch(c, CadTexts.Get("cmd.hatch.selected-object-is-not-a-hatch"), picked =>
+                    hatch = picked
+                )
+            )
             {
                 yield return first;
             }
@@ -1372,7 +1389,7 @@ namespace OpenCAD2D
 
             if (CadLayerEditor.IsLocked(c.Database, hatch.Layer))
             {
-                c.Write("1 was on a locked layer.");
+                c.Write(CadCommandContext.LockedLine(1));
                 yield break;
             }
 
@@ -1380,7 +1397,7 @@ namespace OpenCAD2D
 
             if (!c.Document.EditGate.Allows(c.Document, hatch, planned[0], out string reason))
             {
-                c.Write(reason ?? "The hatch " + handle + " may not be changed.");
+                c.Write(reason ?? CadTexts.Format("cmd.hatch.the-hatch-may-not-be-changed", handle));
                 yield break;
             }
 
@@ -1394,7 +1411,7 @@ namespace OpenCAD2D
                 // Click to set new origin closes the dialog here as it does in HATCH: the point is asked and the dialog shown again.
                 while (asked.Handled && asked.Answer == HatchOriginAnswer)
                 {
-                    yield return CadPrompt.ForPoint("Specify origin point");
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.hatch.specify-origin-point"));
                     object picked = c.Input.IsPoint ? (object)c.Input.Point : null;
                     asked = c.Session.Ask("HATCHEDIT", c.Document, picked ?? HatchOriginAnswer);
                 }

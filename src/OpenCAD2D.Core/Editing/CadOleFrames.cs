@@ -135,7 +135,7 @@ namespace OpenCAD2D
             switch (frame.Type)
             {
                 case DxfOle2FrameItemType.Static:
-                    why = "A static picture has no application to open it.";
+                    why = CadTexts.Get("cmd.ole-frames.a-static-picture-has-no-application");
                     return null;
                 case DxfOle2FrameItemType.Link:
                 {
@@ -145,8 +145,8 @@ namespace OpenCAD2D
                     {
                         why =
                             path.Length == 0
-                                ? "The link names no file."
-                                : "The linked file " + path + " was not found.";
+                                ? CadTexts.Get("cmd.ole-frames.the-link-names-no-file")
+                                : CadTexts.Format("cmd.ole-frames.the-linked-file-was-not-found", path);
                         return null;
                     }
 
@@ -163,10 +163,7 @@ namespace OpenCAD2D
 
                     if (!LinkTypes.Contains(type))
                     {
-                        why =
-                            "The linked file "
-                            + path
-                            + " is not opened: only documents are, and a program is not run from a drawing.";
+                        why = CadTexts.Format("cmd.ole-frames.the-linked-file-is-not-opened", path);
                         return null;
                     }
 
@@ -180,9 +177,9 @@ namespace OpenCAD2D
             {
                 string kind = frame.UserType;
                 why =
-                    "The document of "
-                    + (kind.Length == 0 ? "this OLE object" : "the " + kind + " object")
-                    + " cannot be taken out: it is not a document of Excel, Word or PowerPoint.";
+                    kind.Length == 0
+                        ? CadTexts.Get("cmd.ole-frames.the-document-of-this-ole-object")
+                        : CadTexts.Format("cmd.ole-frames.the-document-of-the-object", kind);
                 return null;
             }
 
@@ -198,7 +195,7 @@ namespace OpenCAD2D
 
                 if (!file.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 {
-                    why = "The document cannot be written for the application: its name leaves the folder.";
+                    why = CadTexts.Get("cmd.ole-frames.the-document-cannot-be-written-for");
                     return null;
                 }
 
@@ -213,7 +210,7 @@ namespace OpenCAD2D
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
-                why = "The document cannot be written for the application: " + exception.Message;
+                why = CadTexts.Format("cmd.ole-frames.the-document-cannot-be-written-for-2", exception.Message);
                 return null;
             }
         }
@@ -283,8 +280,10 @@ namespace OpenCAD2D
                 string why = exception.Message;
                 int line = why.IndexOf('\n');
                 c.Write(
-                    "The file is no picture an OLE object can be made of: "
-                        + (line < 0 ? why : why.Substring(0, line)).Trim()
+                    CadTexts.Format(
+                        "cmd.ole-frames.the-file-is-no-picture-an",
+                        (line < 0 ? why : why.Substring(0, line)).Trim()
+                    )
                 );
                 return false;
             }

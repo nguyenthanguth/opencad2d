@@ -15,19 +15,19 @@ namespace OpenCAD2D.Wpf
     {
         private static readonly string[] LengthNames =
         {
-            "Scientific",
-            "Decimal",
-            "Engineering",
-            "Architectural",
-            "Fractional",
+            CadTexts.Get("ui.drawing-units.scientific"),
+            CadTexts.Get("ui.drawing-units.decimal"),
+            CadTexts.Get("ui.drawing-units.engineering"),
+            CadTexts.Get("ui.drawing-units.architectural"),
+            CadTexts.Get("ui.drawing-units.fractional"),
         };
         private static readonly string[] AngleNames =
         {
-            "Decimal Degrees",
-            "Deg/Min/Sec",
-            "Grads",
-            "Radians",
-            "Surveyor's Units",
+            CadTexts.Get("ui.drawing-units.decimal-degrees"),
+            CadTexts.Get("ui.drawing-units.deg-min-sec"),
+            CadTexts.Get("ui.drawing-units.grads"),
+            CadTexts.Get("ui.drawing-units.radians"),
+            CadTexts.Get("ui.drawing-units.surveyors-units"),
         };
 
         /// <summary>Makes the dialog over a request.</summary>
@@ -47,7 +47,14 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the length types, in the order of the board's list: Decimal, Architectural, Engineering, Fractional, Scientific.</summary>
         public IReadOnlyList<string> LengthTypes { get; } =
-            new[] { "Decimal", "Architectural", "Engineering", "Fractional", "Scientific" };
+            new[]
+            {
+                CadTexts.Get("ui.drawing-units.decimal"),
+                CadTexts.Get("ui.drawing-units.architectural"),
+                CadTexts.Get("ui.drawing-units.engineering"),
+                CadTexts.Get("ui.drawing-units.fractional"),
+                CadTexts.Get("ui.drawing-units.scientific"),
+            };
 
         /// <summary>Gets the angle types: Decimal Degrees, Deg/Min/Sec, Grads, Radians, Surveyor's Units.</summary>
         public IReadOnlyList<string> AngleTypes => AngleNames;

@@ -44,7 +44,7 @@ namespace OpenCAD2D.Wpf
         // window's thread where the window can run it so. Throws where it was stopped, and nothing is opened.
         private CadDocument RecoverHeld(string path, out DxfRepairReport report)
         {
-            string label = "Recovering " + CadSettingsFile.FileNameOf(path);
+            string label = CadTexts.Format("ui.main.recovering", CadSettingsFile.FileNameOf(path));
 
             using (CadProgressMeter meter = Progress.Start(label, null, true))
             {
@@ -85,7 +85,7 @@ namespace OpenCAD2D.Wpf
                 || why is NotSupportedException
             )
             {
-                Say("Cannot open " + name + ": " + reason);
+                Say(CadTexts.Format("ui.main.cannot-open", name, reason));
                 return false;
             }
 
@@ -105,7 +105,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (OperationCanceledException)
             {
-                Say("Opening " + name + " stopped.");
+                Say(CadTexts.Format("ui.main.opening-stopped", name));
                 return false;
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
@@ -118,7 +118,7 @@ namespace OpenCAD2D.Wpf
             // A file of which nothing could be recovered, not a DXF at all, is not opened as an empty drawing.
             if (document == null || CadRecovery.NothingRecovered(report))
             {
-                Say("Cannot open " + name + ": " + reason);
+                Say(CadTexts.Format("ui.main.cannot-open", name, reason));
                 return false;
             }
 
@@ -150,14 +150,14 @@ namespace OpenCAD2D.Wpf
 
             if (unasked || AskRecover == null)
             {
-                Say("Drawing file is not valid.");
-                Say("Use RECOVER to open it.");
+                Say(CadTexts.Get("ui.main.drawing-file-is-not-valid"));
+                Say(CadTexts.Get("ui.main.use-recover-to-open-it"));
                 return false;
             }
 
-            if (!Question(() => AskRecover(name + " is damaged and cannot be opened as it is. Recover it?")))
+            if (!Question(() => AskRecover(CadTexts.Format("ui.main.is-damaged-and-cannot-be-opened", name))))
             {
-                Say("Cannot open " + name + ": " + reason);
+                Say(CadTexts.Format("ui.main.cannot-open", name, reason));
                 return false;
             }
 
@@ -176,11 +176,13 @@ namespace OpenCAD2D.Wpf
 
             // A second drawing recovered from the same name is "room.dxf (recovered 2)" to the extensions and the list alike.
             PresentRecovered(document, sourcePath);
-            Say("Cannot open " + name + " as it is: " + reason);
+            Say(CadTexts.Format("ui.main.cannot-open-as-it-is", name, reason));
             Say(
-                "The file could not be read as it is; opening what could be recovered: "
-                    + report.Count.ToString(CultureInfo.InvariantCulture)
-                    + (report.Count == 1 ? " repair." : " repairs.")
+                CadTexts.Plural(
+                    "ui.main.the-file-could-not-be-read",
+                    report.Count,
+                    report.Count.ToString(CultureInfo.InvariantCulture)
+                )
             );
 
             foreach (string line in CadRecovery.Lines(report))
@@ -222,7 +224,7 @@ namespace OpenCAD2D.Wpf
                 return exception.Message;
             }
 
-            return "The file is damaged or cannot be read.";
+            return CadTexts.Get("ui.main.the-file-is-damaged-or-cannot");
         }
 
         /// <summary>
@@ -233,11 +235,13 @@ namespace OpenCAD2D.Wpf
         {
             if (AskGetFile == null)
             {
-                Say("RECOVER is shown by the window.");
+                Say(CadTexts.Get("ui.main.recover-is-shown-by-the-window"));
                 return;
             }
 
-            string chosen = AskGetFile(new CadGetFileRequest("Select File", string.Empty, "dwg;dxf", 4));
+            string chosen = AskGetFile(
+                new CadGetFileRequest(CadTexts.Get("ui.main.title.select-file"), string.Empty, "dwg;dxf", 4)
+            );
 
             if (string.IsNullOrWhiteSpace(chosen))
             {
@@ -259,7 +263,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
-                Say("Cannot recover \"" + name + "\": " + FriendlyOpenReason(exception));
+                Say(CadTexts.Format("ui.main.cannot-recover", name, FriendlyOpenReason(exception)));
                 return;
             }
 
@@ -270,7 +274,7 @@ namespace OpenCAD2D.Wpf
                     Say(line);
                 }
 
-                Say("Nothing could be recovered of \"" + name + "\".");
+                Say(CadTexts.Format("ui.main.nothing-could-be-recovered-of", name));
                 return;
             }
 

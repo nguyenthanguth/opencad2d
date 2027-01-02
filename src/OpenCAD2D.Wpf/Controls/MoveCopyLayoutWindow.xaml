@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.MoveCopyLayoutWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Move or Copy"
+    Title="{local:T ui.move-copy-layout.title.move-or-copy}"
     Width="300"
     SizeToContent="Height"
     WindowStyle="None"
@@ -45,21 +46,26 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.move-copy-layout.tip.close}"
                     />
-                    <TextBlock Text="Move or Copy" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.move-copy-layout.move-or-copy}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
             <StackPanel Margin="16,12">
                 <TextBlock
-                    Text="{Binding Subtitle}"
+                    Text="{local:Shown Subtitle}"
                     Foreground="{StaticResource GhTextMuted}"
                     TextTrimming="CharacterEllipsis"
-                    ToolTip="{Binding Subtitle}"
+                    ToolTip="{local:Shown Subtitle}"
                     Margin="0,0,0,8"
                 />
-                <TextBlock Text="Before layout:" FontWeight="SemiBold" Margin="0,0,0,6" />
+                <TextBlock Text="{local:T ui.move-copy-layout.before-layout}" FontWeight="SemiBold" Margin="0,0,0,6" />
                 <ListBox
                     x:Name="TargetsList"
                     Height="160"
@@ -69,12 +75,19 @@
                     ItemsSource="{Binding Targets}"
                     SelectedItem="{Binding SelectedTarget, Mode=TwoWay}"
                     MouseDoubleClick="OnTargetsDoubleClick"
-                    AutomationProperties.Name="Before layout"
-                />
+                    AutomationProperties.Name="{local:T ui.move-copy-layout.reader.before-layout}"
+                >
+                    <!-- "(move to end)" is a word of the app; a layout's name is shown as it is. -->
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{local:Shown}" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
                 <CheckBox
                     x:Name="CreateCopyCheck"
                     Style="{StaticResource GhCheckBox}"
-                    Content="Create a copy"
+                    Content="{local:T ui.move-copy-layout.create-a-copy}"
                     IsChecked="{Binding CreateCopy, Mode=TwoWay}"
                     Margin="0,10,0,0"
                 />
@@ -85,7 +98,7 @@
                     <Button
                         x:Name="OkButton"
                         Style="{StaticResource GhAccentButton}"
-                        Content="OK"
+                        Content="{local:T ui.move-copy-layout.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -96,7 +109,7 @@
                     <Button
                         x:Name="CancelButton"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.move-copy-layout.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         IsCancel="True"

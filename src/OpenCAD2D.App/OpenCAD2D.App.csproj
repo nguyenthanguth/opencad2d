@@ -17,10 +17,16 @@
         <!-- Aware of each monitor's scale, so that a window on a second monitor is drawn sharp. -->
         <ApplicationManifest>app.manifest</ApplicationManifest>
         <!--
-        English only: the app's UI is English, so the translations .NET ships of WPF and WinForms (cs, de, es, ... zh-Hant,
-        13 folders and 16 MB beside the exe of the self-contained setup) are left out of the build and the publish.
+        The app's languages are its own (OpenCAD2D.Core, Languages): the translations .NET ships of WPF and WinForms (cs, de,
+        es, ... zh-Hant, 13 folders and 16 MB beside the exe of the self-contained setup) are left out of the build and the
+        publish, and the messages of .NET, which AutoLISP and Python read, stay English.
       -->
         <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+        <!--
+        The publish compiles the app's assemblies ahead: a drawing of 40 000 objects opens in 368 ms instead of 725 the first
+        time, the window in 682 instead of 731. 76 MB more on the disk.
+      -->
+        <PublishReadyToRun>true</PublishReadyToRun>
     </PropertyGroup>
 
     <!-- The icons Icons\make-icons.ps1 writes: the window's, and a drawing file's, which the register switch names beside the exe. -->

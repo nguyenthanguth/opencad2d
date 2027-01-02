@@ -118,7 +118,8 @@ namespace OpenCAD2D.Wpf
         {
             if (Model != null)
             {
-                Model.Tab = (string)((RadioButton)sender).Content;
+                // The tab by its English, which the button keeps beside the words it shows.
+                Model.Tab = (string)((RadioButton)sender).Tag;
             }
         }
 
@@ -126,9 +127,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Filter =
-                    "Drawings (*.dwg;*.dws;*.dwt;*.dxf)|*.dwg;*.dws;*.dwt;*.dxf|Drawing (*.dwg)|*.dwg|Standards (*.dws)|*.dws|Template (*.dwt)|*.dwt|DXF (*.dxf)|*.dxf|All files (*.*)|*.*",
-                Title = "Load DesignCenter",
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.design-center.drawings-dwg-dws-dwt-dxf-dwg")),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.design-center.title.load-designcenter")),
             };
 
             if (dialog.ShowDialog(Host) == true)
@@ -219,7 +219,11 @@ namespace OpenCAD2D.Wpf
                     menu.Items.Add(new Separator());
                 }
 
-                var item = new MenuItem { Header = run.Text, Style = (Style)FindResource("GhMenuItem") };
+                var item = new MenuItem
+                {
+                    Header = CadUiLanguage.Show(run.Text),
+                    Style = (Style)FindResource("GhMenuItem"),
+                };
                 item.Click += (s, a) => run.Run();
                 menu.Items.Add(item);
             }

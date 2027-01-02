@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.WriteBlockWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Write Block"
+    Title="{local:T ui.write-block.title.write-block}"
     Width="620"
     Height="580"
     WindowStyle="None"
@@ -39,9 +40,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.write-block.tip.close}"
                     />
-                    <TextBlock Text="Write Block" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.write-block.write-block}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -49,7 +55,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.write-block.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -59,7 +65,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.write-block.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"
@@ -69,12 +75,16 @@
             </Border>
 
             <StackPanel Margin="16,6,16,0">
-                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Source" Margin="0,0,0,4">
+                <HeaderedContentControl
+                    Style="{StaticResource BlockGroup}"
+                    Header="{local:T ui.write-block.source}"
+                    Margin="0,0,0,4"
+                >
                     <StackPanel Orientation="Horizontal">
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="Source"
-                            Content="Block:"
+                            Content="{local:T ui.write-block.block}"
                             IsChecked="{Binding IsBlock, Mode=TwoWay}"
                             Margin="0,0,8,0"
                         />
@@ -85,19 +95,19 @@
                             ItemsSource="{Binding Blocks}"
                             SelectedItem="{Binding BlockName, Mode=TwoWay}"
                             IsEnabled="{Binding IsBlock}"
-                            AutomationProperties.Name="Block"
+                            AutomationProperties.Name="{local:T ui.write-block.reader.block}"
                         />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="Source"
-                            Content="Entire drawing"
+                            Content="{local:T ui.write-block.entire-drawing}"
                             IsChecked="{Binding IsEntireDrawing, Mode=TwoWay}"
                             Margin="0,0,16,0"
                         />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="Source"
-                            Content="Objects"
+                            Content="{local:T ui.write-block.objects}"
                             IsChecked="{Binding IsObjects, Mode=TwoWay}"
                             Margin="0"
                         />
@@ -105,7 +115,11 @@
                 </HeaderedContentControl>
 
                 <UniformGrid Columns="2" Margin="0,0,0,4" IsEnabled="{Binding IsObjects}">
-                    <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Base point" Margin="0,0,5,0">
+                    <HeaderedContentControl
+                        Style="{StaticResource BlockGroup}"
+                        Header="{local:T ui.write-block.base-point}"
+                        Margin="0,0,5,0"
+                    >
                         <StackPanel>
                             <Button Style="{StaticResource BlockPickButton}" Click="OnPickPoint">
                                 <StackPanel Orientation="Horizontal">
@@ -118,13 +132,13 @@
                                         Stretch="Uniform"
                                         Margin="0,0,6,0"
                                     />
-                                    <TextBlock Text="Pick point" />
+                                    <TextBlock Text="{local:T ui.write-block.pick-point}" />
                                 </StackPanel>
                             </Button>
                             <DockPanel Margin="0,0,0,6">
                                 <TextBlock
                                     Text="X:"
-                                    Width="20"
+                                    MinWidth="20"
                                     Foreground="{StaticResource GhTextMuted}"
                                     VerticalAlignment="Center"
                                 />
@@ -136,7 +150,7 @@
                             <DockPanel Margin="0,0,0,6">
                                 <TextBlock
                                     Text="Y:"
-                                    Width="20"
+                                    MinWidth="20"
                                     Foreground="{StaticResource GhTextMuted}"
                                     VerticalAlignment="Center"
                                 />
@@ -148,7 +162,7 @@
                             <DockPanel>
                                 <TextBlock
                                     Text="Z:"
-                                    Width="20"
+                                    MinWidth="20"
                                     Foreground="{StaticResource GhTextMuted}"
                                     VerticalAlignment="Center"
                                 />
@@ -159,7 +173,11 @@
                             </DockPanel>
                         </StackPanel>
                     </HeaderedContentControl>
-                    <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Objects" Margin="5,0,0,0">
+                    <HeaderedContentControl
+                        Style="{StaticResource BlockGroup}"
+                        Header="{local:T ui.write-block.objects}"
+                        Margin="5,0,0,0"
+                    >
                         <StackPanel>
                             <Button Style="{StaticResource BlockPickButton}" Click="OnSelectObjects">
                                 <StackPanel Orientation="Horizontal">
@@ -172,25 +190,25 @@
                                         Stretch="Uniform"
                                         Margin="0,0,6,0"
                                     />
-                                    <TextBlock Text="Select objects" />
+                                    <TextBlock Text="{local:T ui.write-block.select-objects}" />
                                 </StackPanel>
                             </Button>
                             <RadioButton
                                 Style="{StaticResource BlockRadio}"
                                 GroupName="Keep"
-                                Content="Retain"
+                                Content="{local:T ui.write-block.retain}"
                                 IsChecked="{Binding IsRetain, Mode=TwoWay}"
                             />
                             <RadioButton
                                 Style="{StaticResource BlockRadio}"
                                 GroupName="Keep"
-                                Content="Convert to block"
+                                Content="{local:T ui.write-block.convert-to-block}"
                                 IsChecked="{Binding IsConvert, Mode=TwoWay}"
                             />
                             <RadioButton
                                 Style="{StaticResource BlockRadio}"
                                 GroupName="Keep"
-                                Content="Delete from drawing"
+                                Content="{local:T ui.write-block.delete-from-drawing}"
                                 IsChecked="{Binding IsDelete, Mode=TwoWay}"
                             />
                             <StackPanel Orientation="Horizontal">
@@ -213,7 +231,7 @@
                                     </Ellipse.Style>
                                 </Ellipse>
                                 <TextBlock
-                                    Text="{Binding ObjectsText}"
+                                    Text="{local:Shown ObjectsText}"
                                     Foreground="{Binding Fill, ElementName=ObjectsDot}"
                                 />
                             </StackPanel>
@@ -221,10 +239,14 @@
                     </HeaderedContentControl>
                 </UniformGrid>
 
-                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Destination" Margin="0,0,0,10">
+                <HeaderedContentControl
+                    Style="{StaticResource BlockGroup}"
+                    Header="{local:T ui.write-block.destination}"
+                    Margin="0,0,0,10"
+                >
                     <StackPanel>
                         <TextBlock
-                            Text="File name and path:"
+                            Text="{local:T ui.write-block.file-name-and-path}"
                             Foreground="{StaticResource GhTextMuted}"
                             Margin="0,0,0,3"
                         />
@@ -237,18 +259,18 @@
                                 Padding="0"
                                 Margin="6,0,0,0"
                                 Click="OnBrowse"
-                                ToolTip="Browse for a file"
+                                ToolTip="{local:T ui.write-block.tip.browse-for-a-file}"
                             />
                             <TextBox
                                 Style="{StaticResource BlockNumber}"
                                 Text="{Binding FileName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                AutomationProperties.Name="File name and path"
+                                AutomationProperties.Name="{local:T ui.write-block.reader.file-name-and-path}"
                             />
                         </DockPanel>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock
-                                Text="Insert units:"
-                                Width="88"
+                                Text="{local:T ui.write-block.insert-units}"
+                                MinWidth="88"
                                 Foreground="{StaticResource GhTextMuted}"
                                 VerticalAlignment="Center"
                             />
@@ -257,7 +279,7 @@
                                 Width="160"
                                 ItemsSource="{Binding Units}"
                                 SelectedItem="{Binding Unit, Mode=TwoWay}"
-                                AutomationProperties.Name="Insert units"
+                                AutomationProperties.Name="{local:T ui.write-block.reader.insert-units}"
                             />
                         </StackPanel>
                     </StackPanel>
@@ -266,7 +288,7 @@
                 <TextBlock
                     Foreground="{StaticResource GhTextMuted}"
                     TextWrapping="Wrap"
-                    Text="Writes a new DXF holding the objects, with the base point at its origin; the Blocks palette's Other drawing tab can insert it."
+                    Text="{local:T ui.write-block.writes-a-new-dxf-holding-the}"
                 />
             </StackPanel>
         </DockPanel>

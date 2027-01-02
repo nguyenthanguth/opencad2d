@@ -7,7 +7,7 @@ namespace OpenCAD2D.Wpf
     /// <summary>The Sheet Set Manager palette of SHEETSET and SHEETSETHIDE.</summary>
     public sealed partial class MainViewModel
     {
-        private const string SheetSetWindowMessage = "The Sheet Set Manager is shown by the window.";
+        private static string SheetSetWindowMessage => CadTexts.Get("ui.main.the-sheet-set-manager-is-shown");
         private SheetSetManagerViewModel _sheetSetManager;
         private bool _isSheetSetShown;
 

@@ -23,11 +23,16 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForDistance("Specify trace width", null, null, Length(c, width));
+                yield return CadPrompt.ForDistance(
+                    CadTexts.Get("cmd.trace.specify-trace-width"),
+                    null,
+                    null,
+                    Length(c, width)
+                );
 
                 if (c.Input.Kind == CadInputKind.Number && c.Input.Number < 0.0)
                 {
-                    c.Write("Value must be positive.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive"));
                     continue;
                 }
 
@@ -45,7 +50,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify start point");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-start-point"));
 
             if (!c.Input.IsPoint)
             {
@@ -62,7 +67,7 @@ namespace OpenCAD2D
                 int already = made;
                 List<GeoPoint2> have = points;
                 yield return CadPrompt
-                    .ForPoint("Specify next point", points[points.Count - 1])
+                    .ForPoint(CadTexts.Get("cmd.common.specify-next-point"), points[points.Count - 1])
                     .Previewing(CadPreview.Making(c, input =>
                         {
                             var ahead = new List<GeoPoint2>(have);

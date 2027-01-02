@@ -126,6 +126,17 @@ namespace OpenCAD2D.Wpf
         private FrameworkElement _lengthBox;
         private DateTime _lastAutosave = DateTime.UtcNow;
 
+        // The wheel over a contextual tab wider than the window scrolls it across; what scrolls by the wheel itself, as an
+        // open list, has handled the wheel before.
+        private void OnContextualRibbonWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (((FrameworkElement)sender).Parent is ScrollViewer across && across.ScrollableWidth > 0)
+            {
+                across.ScrollToHorizontalOffset(across.HorizontalOffset - e.Delta);
+                e.Handled = true;
+            }
+        }
+
         /// <summary>Makes the workspace.</summary>
         public CadWorkspace()
         {
@@ -1609,8 +1620,8 @@ namespace OpenCAD2D.Wpf
                 _model.ConfirmAssociateStandards = () =>
                     MessageBox.Show(
                         Window.GetWindow(this),
-                        "There are no standards files associated with the current drawing.\n\nChoose OK to associate standards files with the drawing, or Cancel to dismiss this alert.",
-                        "Associate Standards",
+                        CadUiLanguage.Show(CadTexts.Get("ui.workspace.there-are-no-standards-files-associated")),
+                        CadUiLanguage.Show(CadTexts.Get("ui.workspace.associate-standards")),
                         MessageBoxButton.OKCancel,
                         MessageBoxImage.Information
                     ) == MessageBoxResult.OK;
@@ -1669,8 +1680,8 @@ namespace OpenCAD2D.Wpf
             var dialog = new OpenFileDialog
             {
                 // As AutoCAD's Open lists them: a standards file opens as a drawing.
-                Filter = "Drawing (*.dwg)|*.dwg|Standards (*.dws)|*.dws|DXF (*.dxf)|*.dxf|All files (*.*)|*.*",
-                Title = "Select File",
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.workspace.drawing-dwg-dwg-standards-dws-dws")),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.workspace.title.select-file")),
                 Multiselect = true,
             };
 
@@ -1690,13 +1701,13 @@ namespace OpenCAD2D.Wpf
             // Of the type of the name offered: a PDF, or for OpenCAD2D PNG and JPG an image.
             string extension = CadTrueTypeFonts.SafeExtension(name);
             string filter =
-                extension == ".png" ? "PNG files (*.png)|*.png"
-                : extension == ".jpg" ? "JPEG files (*.jpg)|*.jpg"
-                : "PDF files (*.pdf)|*.pdf";
+                extension == ".png" ? CadTexts.Get("ui.workspace.png-files-png-png")
+                : extension == ".jpg" ? CadTexts.Get("ui.workspace.jpeg-files-jpg-jpg")
+                : CadTexts.Get("ui.workspace.pdf-files-pdf-pdf");
             var dialog = new SaveFileDialog
             {
-                Filter = filter,
-                Title = "Browse for Plot File",
+                Filter = CadUiLanguage.Show(filter),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.workspace.title.browse-for-plot-file")),
                 DefaultExt = extension.Length > 0 ? extension : ".pdf",
             };
             CadGetFileDialog.ApplyInitialPath(dialog, name);
@@ -1721,13 +1732,13 @@ namespace OpenCAD2D.Wpf
         {
             string extension = CadTrueTypeFonts.SafeExtension(name);
             string filter =
-                extension == ".jpg" ? "JPEG files (*.jpg)|*.jpg"
-                : extension == ".bmp" ? "Bitmap files (*.bmp)|*.bmp"
-                : "PNG files (*.png)|*.png";
+                extension == ".jpg" ? CadTexts.Get("ui.workspace.jpeg-files-jpg-jpg")
+                : extension == ".bmp" ? CadTexts.Get("ui.workspace.bitmap-files-bmp-bmp")
+                : CadTexts.Get("ui.workspace.png-files-png-png");
             var dialog = new SaveFileDialog
             {
-                Filter = filter,
-                Title = "Create Raster File",
+                Filter = CadUiLanguage.Show(filter),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.workspace.title.create-raster-file")),
                 DefaultExt = extension,
             };
             CadGetFileDialog.ApplyInitialPath(dialog, name);
@@ -1755,7 +1766,7 @@ namespace OpenCAD2D.Wpf
             FileDialog dialog = job.Opens
                 ? new OpenFileDialog { CheckFileExists = true }
                 : (FileDialog)new SaveFileDialog();
-            dialog.Title = job.Title;
+            dialog.Title = CadUiLanguage.Show(job.Title);
             dialog.Filter = string.Join("|", job.FileTypes.Select(Filter));
             dialog.FilterIndex = job.FileTypes.ToList().IndexOf(job.FileType) + 1;
             CadGetFileDialog.ApplyInitialPath(dialog, job.FileName, setDirectory: true);
@@ -2085,11 +2096,11 @@ namespace OpenCAD2D.Wpf
 
         private void CaptureStatusHideWidths()
         {
-            CaptureWidth("Workspace Switching", WorkspaceButton);
-            CaptureWidth("Clean Screen", CleanScreenButton);
+            CaptureWidth(CadTexts.Get("ui.workspace.workspace-switching"), WorkspaceButton);
+            CaptureWidth(CadTexts.Get("ui.workspace.clean-screen"), CleanScreenButton);
             CaptureWidth("AutoScale", AutoScaleButton);
-            CaptureWidth("Annotation Visibility", AnnotationVisibilityButton);
-            CaptureWidth("Isolate Objects", IsolateButton);
+            CaptureWidth(CadTexts.Get("ui.workspace.annotation-visibility"), AnnotationVisibilityButton);
+            CaptureWidth(CadTexts.Get("ui.workspace.isolate-objects"), IsolateButton);
         }
 
         private void CaptureWidth(string name, FrameworkElement element)
@@ -2218,7 +2229,7 @@ namespace OpenCAD2D.Wpf
                         tab.Name,
                         () => _model.SelectSpaceCommand.Execute(tab),
                         isChecked: tab.IsActive,
-                        shortcut: isShown ? string.Empty : "hidden"
+                        shortcut: isShown ? string.Empty : CadTexts.Get("ui.workspace.tip.hidden")
                     )
                 );
             }
@@ -2271,7 +2282,11 @@ namespace OpenCAD2D.Wpf
 
             ResourceDictionary theme = CadMenus.Theme;
             var menu = new ContextMenu { Style = (Style)theme["GhContextMenu"], PlacementTarget = (UIElement)sender };
-            var unload = new MenuItem { Header = "Unload", Style = (Style)theme["GhMenuItem"] };
+            var unload = new MenuItem
+            {
+                Header = CadUiLanguage.Show(CadTexts.Get("ui.workspace.unload")),
+                Style = (Style)theme["GhMenuItem"],
+            };
             unload.Click += (s, a) => _model.UnloadCustomizationFromTab(group);
             menu.Items.Add(unload);
             menu.IsOpen = true;
@@ -3126,10 +3141,9 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new OpenFileDialog
             {
-                Title = "Select File",
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.workspace.title.select-file")),
                 CheckFileExists = true,
-                Filter =
-                    "Text files (*.txt;*.rtf)|*.txt;*.rtf|Text files (*.txt)|*.txt|Rich text files (*.rtf)|*.rtf|All files (*.*)|*.*",
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.workspace.text-files-txt-rtf-txt-rtf")),
             };
             return dialog.ShowDialog(Window.GetWindow(this)) == true ? dialog.FileName : null;
         }

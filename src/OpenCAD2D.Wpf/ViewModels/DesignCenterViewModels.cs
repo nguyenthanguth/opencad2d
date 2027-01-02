@@ -331,7 +331,12 @@ namespace OpenCAD2D.Wpf
     public sealed class DesignCenterViewModel : ObservableObject
     {
         /// <summary>The tabs, in order.</summary>
-        public static readonly IReadOnlyList<string> TabNames = new[] { "Folders", "Open Drawings", "History" };
+        public static readonly IReadOnlyList<string> TabNames = new[]
+        {
+            CadTexts.Get("ui.design-center.folders"),
+            CadTexts.Get("ui.design-center.open-drawings"),
+            CadTexts.Get("ui.design-center.history"),
+        };
 
         private static readonly string[] DrawingExtensions = { ".dwg", ".dws", ".dwt", ".dxf" };
 
@@ -639,7 +644,7 @@ namespace OpenCAD2D.Wpf
         {
             if (string.IsNullOrEmpty(path) || !CadShareProbe.Shared.FileExists(path) || !IsDrawingFile(path))
             {
-                Message = "Cannot find " + path + ".";
+                Message = CadTexts.Format("ui.design-center.cannot-find", path);
                 return false;
             }
 
@@ -672,7 +677,7 @@ namespace OpenCAD2D.Wpf
 
             if (node == null)
             {
-                Message = "Cannot show " + path + ".";
+                Message = CadTexts.Format("ui.design-center.cannot-show", path);
                 return false;
             }
 
@@ -757,7 +762,11 @@ namespace OpenCAD2D.Wpf
                                 this,
                                 DesignCenterItemKind.Section,
                                 section.Text,
-                                count.ToString(CultureInfo.InvariantCulture) + (count == 1 ? " item" : " items"),
+                                CadTexts.Plural(
+                                    "ui.design-center.items",
+                                    count,
+                                    count.ToString(CultureInfo.InvariantCulture)
+                                ),
                                 node.Path
                             )
                             {
@@ -937,35 +946,53 @@ namespace OpenCAD2D.Wpf
             switch (first.Kind)
             {
                 case DesignCenterItemKind.Drawing:
-                    actions.Add(new DesignCenterAction("Open in Application Window", () => _model.Open(first.Path)));
+                    actions.Add(
+                        new DesignCenterAction(CadTexts.Get("ui.design-center.open-in-application-window"), () =>
+                            _model.Open(first.Path)
+                        )
+                    );
 
                     if (document)
                     {
                         actions.Add(
-                            new DesignCenterAction("Insert as Block…", () =>
+                            new DesignCenterAction(CadTexts.Get("ui.design-center.insert-as-block"), () =>
                                 _model.InsertFromDesignCenter(first.Path, null, null, false)
                             )
                         );
                         actions.Add(
-                            new DesignCenterAction("Attach as Xref…", () => _model.AttachFromDesignCenter(first.Path))
+                            new DesignCenterAction(CadTexts.Get("ui.design-center.attach-as-xref"), () =>
+                                _model.AttachFromDesignCenter(first.Path)
+                            )
                         );
                     }
 
-                    actions.Add(new DesignCenterAction("Load into Content Area", () => NavigateTo(first.Path, null)));
+                    actions.Add(
+                        new DesignCenterAction(CadTexts.Get("ui.design-center.load-into-content-area"), () =>
+                            NavigateTo(first.Path, null)
+                        )
+                    );
                     break;
                 case DesignCenterItemKind.Item
                     when document && first.Drawing != null && first.ContentKind == CadDesignCenterKind.Blocks:
-                    actions.Add(new DesignCenterAction("Insert Block", () => Insert(first, false)));
-                    actions.Add(new DesignCenterAction("Insert Block…", () => Insert(first, true)));
                     actions.Add(
-                        new DesignCenterAction("Add Block Definition", () =>
+                        new DesignCenterAction(CadTexts.Get("ui.design-center.insert-block"), () =>
+                            Insert(first, false)
+                        )
+                    );
+                    actions.Add(
+                        new DesignCenterAction(CadTexts.Get("ui.design-center.insert-block-2"), () =>
+                            Insert(first, true)
+                        )
+                    );
+                    actions.Add(
+                        new DesignCenterAction(CadTexts.Get("ui.design-center.add-block-definition"), () =>
                             Add(first.Drawing, CadDesignCenterKind.Blocks, names)
                         )
                     );
                     break;
                 case DesignCenterItemKind.Item when document && first.ContentKind == CadDesignCenterKind.Xrefs:
                     actions.Add(
-                        new DesignCenterAction("Attach Xref…", () =>
+                        new DesignCenterAction(CadTexts.Get("ui.design-center.attach-xref"), () =>
                             _model.AttachFromDesignCenter(
                                 first.Drawing.Database.BlockTable.Has(first.Name) ? ResolveXref(first) : null
                             )
@@ -1008,7 +1035,7 @@ namespace OpenCAD2D.Wpf
                 || (first.Kind == DesignCenterItemKind.Section && first.ContentKind == CadDesignCenterKind.Blocks)
             )
             {
-                return new DesignCenterAction("Create Tool Palette of Blocks", () =>
+                return new DesignCenterAction(CadTexts.Get("ui.design-center.create-tool-palette-of-blocks"), () =>
                     _model.CreateToolPaletteOfBlocks(path)
                 );
             }
@@ -1016,7 +1043,7 @@ namespace OpenCAD2D.Wpf
             if (first.Kind == DesignCenterItemKind.Item && first.ContentKind == CadDesignCenterKind.Blocks)
             {
                 string[] names = items.Select(i => i.Name).ToArray();
-                return new DesignCenterAction("Create Tool Palette", () =>
+                return new DesignCenterAction(CadTexts.Get("ui.design-center.create-tool-palette"), () =>
                     _model.CreateToolPaletteOfBlocks(path, names)
                 );
             }
@@ -1086,30 +1113,32 @@ namespace OpenCAD2D.Wpf
 
         private static string Say(CadDesignCenterResult result, CadDesignCenterKind kind)
         {
-            string noun =
-                kind == CadDesignCenterKind.Layers ? "layer"
-                : kind == CadDesignCenterKind.Blocks ? "block"
-                : "item";
             var said = new List<string>();
 
             if (result.Added.Count > 0)
             {
+                int added = result.Added.Count;
                 said.Add(
-                    result.Added.Count.ToString(CultureInfo.InvariantCulture)
-                        + " "
-                        + noun
-                        + (result.Added.Count == 1 ? string.Empty : "s")
-                        + " added"
+                    kind == CadDesignCenterKind.Layers ? CadTexts.Plural("ui.design-center.layers-added", added)
+                    : kind == CadDesignCenterKind.Blocks ? CadTexts.Plural("ui.design-center.blocks-added", added)
+                    : CadTexts.Plural("ui.design-center.items-added", added)
                 );
             }
 
             if (result.Kept.Count > 0)
             {
-                said.Add(result.Kept.Count.ToString(CultureInfo.InvariantCulture) + " kept as the drawing has them");
+                said.Add(
+                    CadTexts.Format(
+                        "ui.design-center.kept-as-the-drawing-has-them",
+                        result.Kept.Count.ToString(CultureInfo.InvariantCulture)
+                    )
+                );
             }
 
             said.AddRange(result.Failed);
-            return said.Count == 0 ? "Nothing was added." : string.Join(", ", said) + ".";
+            return said.Count == 0
+                ? CadTexts.Get("ui.design-center.nothing-was-added")
+                : CadTexts.Join(said.Aggregate((line, next) => CadTexts.Join(line, ", ", next)), ".");
         }
 
         /// <summary>
@@ -1134,21 +1163,21 @@ namespace OpenCAD2D.Wpf
             switch (kind)
             {
                 case CadDesignCenterKind.Blocks:
-                    return "Add Block Definition";
+                    return CadTexts.Get("ui.design-center.add-block-definition");
                 case CadDesignCenterKind.Dimstyles:
-                    return "Add Dimstyle(s)";
+                    return CadTexts.Get("ui.design-center.add-dimstyle-s");
                 case CadDesignCenterKind.Layers:
-                    return "Add Layer(s)";
+                    return CadTexts.Get("ui.design-center.add-layer-s");
                 case CadDesignCenterKind.Layouts:
-                    return "Add Layout(s)";
+                    return CadTexts.Get("ui.design-center.add-layout-s");
                 case CadDesignCenterKind.Linetypes:
-                    return "Load Linetype(s)";
+                    return CadTexts.Get("ui.design-center.load-linetype-s");
                 case CadDesignCenterKind.Multileaderstyles:
-                    return "Add Multileaderstyle(s)";
+                    return CadTexts.Get("ui.design-center.add-multileaderstyle-s");
                 case CadDesignCenterKind.Tablestyles:
-                    return "Add Tablestyle(s)";
+                    return CadTexts.Get("ui.design-center.add-tablestyle-s");
                 default:
-                    return "Add Textstyle(s)";
+                    return CadTexts.Get("ui.design-center.add-textstyle-s");
             }
         }
 
@@ -1311,7 +1340,7 @@ namespace OpenCAD2D.Wpf
                 )
             {
                 GeometryHelperLog.Warn("DesignCenterViewModel: the drawing " + node.Path + " was not read.", exception);
-                Message = "Cannot read " + node.Text + ": " + exception.Message;
+                Message = CadTexts.Format("ui.design-center.cannot-read", node.Text, exception.Message);
             }
         }
 
@@ -1364,10 +1393,11 @@ namespace OpenCAD2D.Wpf
                 try
                 {
                     var info = new FileInfo(child.Path);
-                    details =
-                        (info.Length / 1024).ToString(CultureInfo.InvariantCulture)
-                        + " KB, "
-                        + info.LastWriteTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+                    details = CadTexts.Format(
+                        "ui.design-center.kb",
+                        (info.Length / 1024).ToString(CultureInfo.InvariantCulture),
+                        info.LastWriteTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+                    );
                 }
                 catch (Exception ex)
                     when (ex is IOException

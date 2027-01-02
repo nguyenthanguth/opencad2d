@@ -11,7 +11,7 @@ namespace OpenCAD2D
     internal static partial class CadCommands
     {
         /// <summary>The type of the file TABLEEXPORT's Export Data dialog lists.</summary>
-        private const string CsvFileType = "Comma Delimited (*.csv)";
+        private static string CsvFileType => CadTexts.Get("cmd.table-export.comma-delimited-csv");
 
         internal static void AddTableExportTo(CadCommandRegistry registry) =>
             registry.Add(new CadCommand("TABLEEXPORT", TableExport));
@@ -30,7 +30,7 @@ namespace OpenCAD2D
 
             while (table == null)
             {
-                yield return CadPrompt.ForEntity("Select a table");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.table-export.select-a-table"));
                 string handle = c.Input.Handles?.FirstOrDefault();
 
                 if (handle == null)
@@ -42,12 +42,17 @@ namespace OpenCAD2D
 
                 if (table == null)
                 {
-                    c.Write("Object selected is not a table.");
+                    c.Write(CadTexts.Get("cmd.table-export.object-selected-is-not-a-table"));
                 }
             }
 
             string offered = ImageFileName(c.Document, ".csv");
-            var job = new CadExportJob("Export Data", new[] { CsvFileType }, CsvFileType, offered);
+            var job = new CadExportJob(
+                CadTexts.Get("cmd.table-export.export-data"),
+                new[] { CsvFileType },
+                CsvFileType,
+                offered
+            );
             string file;
 
             if (c.Session.FileDialogs && c.Session.Request("TABLEEXPORT", c.Document, job))
@@ -63,7 +68,7 @@ namespace OpenCAD2D
             {
                 while (true)
                 {
-                    yield return CadPrompt.ForString("Enter file name", offered);
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.common.enter-file-name"), offered);
                     string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
                     file = typed.Length > 0 ? typed : offered;
 
@@ -76,7 +81,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("Invalid file name.");
+                    c.Write(CadTexts.Get("cmd.common.invalid-file-name"));
                 }
             }
 
@@ -109,7 +114,7 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("Can't  open file.");
+                c.Write(CadTexts.Get("cmd.table-export.cant-open-file"));
             }
         }
     }

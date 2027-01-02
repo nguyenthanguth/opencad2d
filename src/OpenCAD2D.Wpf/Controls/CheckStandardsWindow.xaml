@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Check Standards"
+    Title="{local:T ui.check-standards.title.check-standards}"
     Width="600"
     Height="620"
     WindowStyle="None"
@@ -49,10 +49,15 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.check-standards.tip.close}"
                         IsTabStop="False"
                     />
-                    <TextBlock Text="Check Standards" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.check-standards.check-standards}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -65,7 +70,7 @@
                             Padding="14,5"
                             MinWidth="75"
                             Margin="8,0,0,0"
-                            Content="Fix (F4)"
+                            Content="{local:T ui.check-standards.fix-f4}"
                             Command="{Binding FixCommand}"
                             IsDefault="True"
                         />
@@ -74,7 +79,7 @@
                             Style="{StaticResource StandardsFooterButton}"
                             Padding="14,5"
                             MinWidth="75"
-                            Content="Next (F5)"
+                            Content="{local:T ui.check-standards.next-f5}"
                             Command="{Binding NextCommand}"
                         />
                         <Button
@@ -83,7 +88,7 @@
                             Padding="14,5"
                             MinWidth="75"
                             Margin="8,0,0,0"
-                            Content="Close"
+                            Content="{local:T ui.check-standards.close}"
                             Command="{Binding CloseCommand}"
                             IsCancel="True"
                         />
@@ -95,7 +100,7 @@
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0"
-                            Content="Settings…"
+                            Content="{local:T ui.check-standards.settings}"
                             Command="{Binding SettingsCommand}"
                         />
                     </StackPanel>
@@ -103,7 +108,7 @@
             </Border>
 
             <StackPanel Margin="16,14">
-                <TextBlock Text="Problem:" Margin="0,0,0,6" />
+                <TextBlock Text="{local:T ui.check-standards.problem}" Margin="0,0,0,6" />
                 <Border
                     Height="58"
                     Padding="10,8"
@@ -115,14 +120,18 @@
                     <StackPanel>
                         <TextBlock
                             x:Name="ProblemTitleText"
-                            Text="{Binding ProblemTitle}"
+                            Text="{local:Shown ProblemTitle}"
                             FontWeight="SemiBold"
                             TextTrimming="CharacterEllipsis"
                         />
-                        <TextBlock x:Name="ProblemText" Text="{Binding ProblemText}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            x:Name="ProblemText"
+                            Text="{local:Shown ProblemText}"
+                            TextTrimming="CharacterEllipsis"
+                        />
                     </StackPanel>
                 </Border>
-                <TextBlock Text="Replace with:" Margin="0,12,0,6" />
+                <TextBlock Text="{local:T ui.check-standards.replace-with}" Margin="0,12,0,6" />
                 <DockPanel Height="126">
                     <Border DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
                         <Grid>
@@ -134,9 +143,13 @@
                             <TextBlock
                                 Grid.Column="1"
                                 Style="{StaticResource StandardsHead}"
-                                Text="{Binding KindHeading}"
+                                Text="{local:Shown KindHeading}"
                             />
-                            <TextBlock Grid.Column="2" Style="{StaticResource StandardsHead}" Text="Standards file" />
+                            <TextBlock
+                                Grid.Column="2"
+                                Style="{StaticResource StandardsHead}"
+                                Text="{local:T ui.check-standards.standards-file}"
+                            />
                         </Grid>
                     </Border>
                     <ListBox
@@ -145,7 +158,7 @@
                         ItemContainerStyle="{StaticResource StandardsRow}"
                         ItemsSource="{Binding Replacements}"
                         SelectedItem="{Binding Chosen, Mode=TwoWay}"
-                        AutomationProperties.Name="Replace with"
+                        AutomationProperties.Name="{local:T ui.check-standards.reader.replace-with}"
                     >
                         <ListBox.ItemTemplate>
                             <DataTemplate DataType="{x:Type local:StandardsReplacementRowViewModel}">
@@ -165,19 +178,19 @@
                                     <TextBlock
                                         Grid.Column="1"
                                         Style="{StaticResource StandardsCell}"
-                                        Text="{Binding Name}"
+                                        Text="{local:Shown Name}"
                                     />
                                     <TextBlock
                                         Grid.Column="2"
                                         Style="{StaticResource StandardsCell}"
-                                        Text="{Binding File}"
+                                        Text="{local:Shown File}"
                                     />
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </DockPanel>
-                <TextBlock Text="Preview of changes:" Margin="0,12,0,6" />
+                <TextBlock Text="{local:T ui.check-standards.preview-of-changes}" Margin="0,12,0,6" />
                 <DockPanel Height="176">
                     <Border DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
                         <Grid>
@@ -186,9 +199,20 @@
                                 <ColumnDefinition Width="35*" />
                                 <ColumnDefinition Width="35*" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource StandardsHead}" Text="Property" />
-                            <TextBlock Grid.Column="1" Style="{StaticResource StandardsHead}" Text="Current value" />
-                            <TextBlock Grid.Column="2" Style="{StaticResource StandardsHead}" Text="Standard value" />
+                            <TextBlock
+                                Style="{StaticResource StandardsHead}"
+                                Text="{local:T ui.check-standards.property}"
+                            />
+                            <TextBlock
+                                Grid.Column="1"
+                                Style="{StaticResource StandardsHead}"
+                                Text="{local:T ui.check-standards.current-value}"
+                            />
+                            <TextBlock
+                                Grid.Column="2"
+                                Style="{StaticResource StandardsHead}"
+                                Text="{local:T ui.check-standards.standard-value}"
+                            />
                         </Grid>
                     </Border>
                     <ListBox
@@ -196,7 +220,7 @@
                         Style="{StaticResource StandardsList}"
                         ItemContainerStyle="{StaticResource StandardsRow}"
                         ItemsSource="{Binding Preview}"
-                        AutomationProperties.Name="Preview of changes"
+                        AutomationProperties.Name="{local:T ui.check-standards.reader.preview-of-changes}"
                     >
                         <ListBox.ItemTemplate>
                             <DataTemplate>
@@ -206,22 +230,19 @@
                                         <ColumnDefinition Width="35*" />
                                         <ColumnDefinition Width="35*" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock
-                                        Style="{StaticResource StandardsCell}"
-                                        Text="{Binding Property, Mode=OneWay}"
-                                    />
+                                    <TextBlock Style="{StaticResource StandardsCell}" Text="{local:Shown Property}" />
                                     <TextBlock
                                         x:Name="Now"
                                         Grid.Column="1"
                                         Style="{StaticResource StandardsCell}"
-                                        Text="{Binding Current, Mode=OneWay}"
+                                        Text="{local:Shown Current}"
                                         Foreground="{StaticResource GhTextMuted}"
                                     />
                                     <TextBlock
                                         x:Name="Then"
                                         Grid.Column="2"
                                         Style="{StaticResource StandardsCell}"
-                                        Text="{Binding Standard, Mode=OneWay}"
+                                        Text="{local:Shown Standard}"
                                         Foreground="{StaticResource GhTextMuted}"
                                     />
                                 </Grid>
@@ -238,12 +259,12 @@
                 <CheckBox
                     x:Name="IgnoreBox"
                     Style="{StaticResource StyleCheck}"
-                    Content="Mark this problem as ignored"
+                    Content="{local:T ui.check-standards.mark-this-problem-as-ignored}"
                     IsChecked="{Binding Ignore, Mode=TwoWay}"
                     Margin="0,12,0,0"
                 />
                 <TextBlock
-                    Text="{Binding Message}"
+                    Text="{local:Shown Message}"
                     Foreground="{StaticResource GhProblem}"
                     TextWrapping="Wrap"
                     Margin="0,6,0,0"

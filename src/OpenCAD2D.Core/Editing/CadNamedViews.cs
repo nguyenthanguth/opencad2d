@@ -516,7 +516,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        "View layer snapshot",
+                        "View layer snapshot", // not translated: the name of an edit, read by programs
                         name,
                         save ? state : null
                     )
@@ -574,7 +574,7 @@ namespace OpenCAD2D
         {
             c.Apply(
                 names
-                    .Select(n => new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete view", n, null)
+                    .Select(n => new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete view", n, null) // not translated: the name of an edit, read by programs
                     {
                         IsLayerLook = true,
                         IsViewOrState = true,
@@ -658,7 +658,7 @@ namespace OpenCAD2D
 
             if (wanted == null)
             {
-                c.Write("The drawing has no layout to show the view \"" + view.Name + "\" in.");
+                c.Write(CadTexts.Format("cmd.named-views.the-drawing-has-no-layout-to", view.Name));
                 return;
             }
 
@@ -852,7 +852,7 @@ namespace OpenCAD2D
 
         /// <summary>The record of a view's layer snapshot restored into a viewport, which may thaw and switch on layers.</summary>
         internal static CadEditRecord SnapshotRecord(DxfViewTableRecord view) =>
-            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Restore layer state", null, view.LayerState)
+            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Restore layer state", null, view.LayerState) // not translated: the name of an edit, read by programs
             {
                 IsLayerLook = true,
                 IsViewOrState = true,
@@ -875,7 +875,7 @@ namespace OpenCAD2D
             }
 
             c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "View twist", null, null) },
+                new[] { new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "View twist", null, null) }, // not translated: the name of an edit, read by programs
                 s =>
                 {
                     var turned = (DxfViewport)s.Document.FindEntity(handle);

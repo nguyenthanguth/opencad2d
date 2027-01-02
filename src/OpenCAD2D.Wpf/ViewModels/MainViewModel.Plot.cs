@@ -150,7 +150,7 @@ namespace OpenCAD2D.Wpf
 
             if (preview.Page.IsEmpty)
             {
-                ((CadCommandSession)sender).Write("Nothing to plot: the plot area is empty.");
+                ((CadCommandSession)sender).Write(CadTexts.Get("ui.main.nothing-to-plot-the-plot-area"));
                 return;
             }
 
@@ -200,7 +200,7 @@ namespace OpenCAD2D.Wpf
                 else
                 {
                     ((CadCommandSession)sender).Write(
-                        "The printer " + job.Settings.DeviceName + " is no longer there."
+                        CadTexts.Format("ui.main.the-printer-is-no-longer-there", job.Settings.DeviceName)
                     );
                 }
 
@@ -246,7 +246,7 @@ namespace OpenCAD2D.Wpf
                     job.Failed = true;
                 }
 
-                ((CadCommandSession)sender).Write("*Cancel*");
+                ((CadCommandSession)sender).Write(CadTexts.Get("cmd.common.cancel"));
             }
             catch (Exception exception)
                 when (exception is InvalidOperationException
@@ -266,7 +266,9 @@ namespace OpenCAD2D.Wpf
                 }
 
                 GeometryHelperLog.Warn("MainViewModel: the plot to " + file + " was not written.", exception);
-                ((CadCommandSession)sender).Write("The plot was not written: " + exception.Message);
+                ((CadCommandSession)sender).Write(
+                    CadTexts.Format("ui.main.the-plot-was-not-written", exception.Message)
+                );
             }
         }
 
@@ -336,7 +338,9 @@ namespace OpenCAD2D.Wpf
 
         // The meter of a plot to a file, which the panel of a long work shows and Esc stops: the plot stopped writes nothing.
         private static CadProgressMeter StartPlotting(CadCommandSession session, string file) =>
-            session.Progress.Start("Plotting " + System.IO.Path.GetFileName(file), null, true).MakeCurrent();
+            session
+                .Progress.Start(CadTexts.Format("ui.main.plotting", System.IO.Path.GetFileName(file)), null, true)
+                .MakeCurrent();
 
         // What the pages of a plot have to say, each thing once: a plot style table whose server did not answer.
         private static void SayWarnings(CadCommandSession session, IEnumerable<CadPlotPage> pages)
@@ -361,12 +365,12 @@ namespace OpenCAD2D.Wpf
                     page = plot();
                 }
 
-                session.Write("Plot written to " + path + ".");
+                session.Write(CadTexts.Format("ui.main.plot-written-to", path));
                 SayWarnings(session, new[] { page });
             }
             catch (OperationCanceledException)
             {
-                session.Write("*Cancel*");
+                session.Write(CadTexts.Get("cmd.common.cancel"));
             }
             catch (Exception exception)
                 when (exception is InvalidOperationException
@@ -377,7 +381,7 @@ namespace OpenCAD2D.Wpf
                 )
             {
                 GeometryHelperLog.Warn("MainViewModel: the plot to " + path + " was not written.", exception);
-                session.Write("The plot was not written: " + exception.Message);
+                session.Write(CadTexts.Format("ui.main.the-plot-was-not-written", exception.Message));
             }
         }
 
@@ -395,7 +399,7 @@ namespace OpenCAD2D.Wpf
                 using CadPlotListening.Told told = dialog.Listened();
                 told?.Page(0);
                 dialog.Print();
-                session.Write("Plot sent to " + printer + ".");
+                session.Write(CadTexts.Format("ui.main.plot-sent-to", printer));
 
                 if (told != null)
                 {
@@ -410,7 +414,7 @@ namespace OpenCAD2D.Wpf
                 )
             {
                 GeometryHelperLog.Warn("MainViewModel: the plot to " + printer + " was not printed.", exception);
-                session.Write("The plot was not printed: " + exception.Message);
+                session.Write(CadTexts.Format("ui.main.the-plot-was-not-printed", exception.Message));
             }
         }
 

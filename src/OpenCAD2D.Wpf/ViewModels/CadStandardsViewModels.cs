@@ -126,32 +126,32 @@ namespace OpenCAD2D.Wpf
             {
                 new StandardsPluginViewModel(
                     CadDwsKind.DimensionStyle,
-                    "Dimension Styles",
-                    "Checks that each dimension style of the drawing is in a standards file, and that its variables are those given there.",
+                    CadTexts.Get("ui.standards.dimension-styles"),
+                    CadTexts.Get("ui.standards.checks-that-each-dimension-style-of"),
                     settings.StandardsCheckDimensionStyles
                 ),
                 new StandardsPluginViewModel(
                     CadDwsKind.Layer,
-                    "Layers",
-                    "Checks that each layer of the drawing is in a standards file, and that its color, linetype, lineweight and plot style are those given there.",
+                    CadTexts.Get("ui.standards.layers"),
+                    CadTexts.Get("ui.standards.checks-that-each-layer-of-the"),
                     settings.StandardsCheckLayers
                 ),
                 new StandardsPluginViewModel(
                     CadDwsKind.Linetype,
-                    "Linetypes",
-                    "Checks that each linetype of the drawing is in a standards file, and that its description and pattern are those given there.",
+                    CadTexts.Get("ui.standards.linetypes"),
+                    CadTexts.Get("ui.standards.checks-that-each-linetype-of-the"),
                     settings.StandardsCheckLinetypes
                 ),
                 new StandardsPluginViewModel(
                     CadDwsKind.MultileaderStyle,
-                    "Multileader Styles",
-                    "Checks that each multileader style of the drawing is in a standards file, and that its properties are those given there.",
+                    CadTexts.Get("ui.standards.multileader-styles"),
+                    CadTexts.Get("ui.standards.checks-that-each-multileader-style-of"),
                     settings.StandardsCheckMultileaderStyles
                 ),
                 new StandardsPluginViewModel(
                     CadDwsKind.TextStyle,
-                    "Text Styles",
-                    "Checks that each text style of the drawing is in a standards file, and that its fonts, height, width factor, oblique angle and effects are those given there.",
+                    CadTexts.Get("ui.standards.text-styles"),
+                    CadTexts.Get("ui.standards.checks-that-each-text-style-of"),
                     settings.StandardsCheckTextStyles
                 ),
             };
@@ -269,9 +269,9 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<StandardsFactViewModel> PluginFacts =>
             new[]
             {
-                new StandardsFactViewModel("Purpose", _plugin.Purpose),
-                new StandardsFactViewModel("Version", "OpenCAD2D " + Version),
-                new StandardsFactViewModel("Publisher", "OpenCAD2D"),
+                new StandardsFactViewModel(CadTexts.Get("ui.standards.purpose"), _plugin.Purpose),
+                new StandardsFactViewModel(CadTexts.Get("ui.standards.version"), "OpenCAD2D " + Version),
+                new StandardsFactViewModel(CadTexts.Get("ui.standards.publisher"), "OpenCAD2D"),
             };
 
         /// <summary>Gets whether Check Standards can run: a file listed and a plug-in ticked.</summary>
@@ -402,11 +402,11 @@ namespace OpenCAD2D.Wpf
 
             string path = Files[_selected].Path;
             string full = CadDwsCheck.Resolve(_request.Document, path, false);
-            facts.Add(new StandardsFactViewModel("File", full ?? path));
+            facts.Add(new StandardsFactViewModel(CadTexts.Get("ui.standards.file"), full ?? path));
 
             if (full == null)
             {
-                facts.Add(new StandardsFactViewModel(string.Empty, "File not found"));
+                facts.Add(new StandardsFactViewModel(string.Empty, CadTexts.Get("ui.standards.file-not-found")));
                 return facts;
             }
 
@@ -414,22 +414,36 @@ namespace OpenCAD2D.Wpf
             {
                 facts.Add(
                     new StandardsFactViewModel(
-                        "Last saved",
+                        CadTexts.Get("ui.standards.last-saved"),
                         File.GetLastWriteTime(full).ToString("d MMM yyyy HH:mm", CultureInfo.InvariantCulture)
                     )
                 );
                 DxfDatabase database = CadDrawingFile.Open(full);
-                facts.Add(new StandardsFactViewModel("Format", FormatName(database.Version)));
+                facts.Add(
+                    new StandardsFactViewModel(CadTexts.Get("ui.standards.format"), FormatName(database.Version))
+                );
                 facts.Add(
                     new StandardsFactViewModel(
-                        "Holds",
-                        Count(database.LayerTable.Count(), "layer")
-                            + ", "
-                            + Count(database.TextStyleTable.Count(s => !s.IsShapeFile), "text style")
-                            + ", "
-                            + Count(CadDimStyleEditor.Styles(database).Count, "dimension style")
-                            + ", "
-                            + Count(database.LinetypeTable.Count(), "linetype")
+                        CadTexts.Get("ui.standards.holds"),
+                        CadTexts.Join(
+                            CadTexts.Join(
+                                CadTexts.Plural("ui.standards.layers-counted", database.LayerTable.Count()),
+                                ", ",
+                                CadTexts.Plural(
+                                    "ui.standards.text-styles-counted",
+                                    database.TextStyleTable.Count(s => !s.IsShapeFile)
+                                )
+                            ),
+                            ", ",
+                            CadTexts.Join(
+                                CadTexts.Plural(
+                                    "ui.standards.dimension-styles-counted",
+                                    CadDimStyleEditor.Styles(database).Count
+                                ),
+                                ", ",
+                                CadTexts.Plural("ui.standards.linetypes-counted", database.LinetypeTable.Count())
+                            )
+                        )
                     )
                 );
             }
@@ -442,14 +456,16 @@ namespace OpenCAD2D.Wpf
                     || exception is InvalidDataException
                 )
             {
-                facts.Add(new StandardsFactViewModel(string.Empty, "The file was not read: " + exception.Message));
+                facts.Add(
+                    new StandardsFactViewModel(
+                        string.Empty,
+                        CadTexts.Format("ui.standards.the-file-was-not-read", exception.Message)
+                    )
+                );
             }
 
             return facts;
         }
-
-        private static string Count(int count, string noun) =>
-            count.ToString(CultureInfo.InvariantCulture) + " " + noun + (count == 1 ? string.Empty : "s");
 
         private static string FormatName(string version)
         {
@@ -461,7 +477,9 @@ namespace OpenCAD2D.Wpf
                 : version == "AC1018" ? "2004"
                 : version == "AC1015" ? "2000"
                 : null;
-            return year == null ? "Drawing standards" : "AutoCAD " + year + " drawing standards";
+            return year == null
+                ? CadTexts.Get("ui.standards.drawing-standards")
+                : CadTexts.Format("ui.standards.autocad-drawing-standards", year);
         }
     }
 
@@ -488,7 +506,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gives the row in words, as a screen reader names it.</summary>
         /// <returns>The words.</returns>
-        public override string ToString() => Name + ", " + File + (IsRecommended ? ", recommended" : string.Empty);
+        public override string ToString() =>
+            IsRecommended ? CadTexts.Format("ui.standards.recommended", Name, File) : Name + ", " + File;
     }
 
     /// <summary>
@@ -538,7 +557,7 @@ namespace OpenCAD2D.Wpf
         public string ProblemTitle =>
             _request.Problem == null
                 ? string.Empty
-                : KindWords(_request.Problem.Kind) + " '" + _request.Problem.Name + "'";
+                : CadTexts.Join(KindWords(_request.Problem.Kind), " '" + _request.Problem.Name + "'");
 
         /// <summary>Gets what is wrong and where the check stands: <c>Name is non-standard. Problem 3 of 7.</c>.</summary>
         public string ProblemText
@@ -546,15 +565,29 @@ namespace OpenCAD2D.Wpf
             get
             {
                 CadDwsProblem problem = _request.Problem;
-                return problem == null
-                    ? string.Empty
-                    : (problem.IsNameProblem ? "Name is non-standard." : "Properties are non-standard.")
-                        + (problem.IsIgnored ? " Ignored by: " + problem.IgnoredBy + "." : string.Empty)
-                        + " Problem "
-                        + (_request.Index + 1).ToString(CultureInfo.InvariantCulture)
-                        + " of "
-                        + _request.Count.ToString(CultureInfo.InvariantCulture)
-                        + ".";
+                if (problem == null)
+                {
+                    return string.Empty;
+                }
+
+                string said = problem.IsNameProblem
+                    ? CadTexts.Get("ui.standards.name-is-non-standard")
+                    : CadTexts.Get("ui.standards.properties-are-non-standard");
+
+                if (problem.IsIgnored)
+                {
+                    said = CadTexts.Join(said, " ", CadTexts.Format("ui.standards.ignored-by", problem.IgnoredBy));
+                }
+
+                return CadTexts.Join(
+                    said,
+                    " ",
+                    CadTexts.Format(
+                        "ui.standards.problem-of",
+                        (_request.Index + 1).ToString(CultureInfo.InvariantCulture),
+                        _request.Count.ToString(CultureInfo.InvariantCulture)
+                    )
+                );
             }
         }
 
@@ -597,7 +630,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the first line of Check Complete.</summary>
         public string CompleteTitle =>
-            "The check of " + Path.GetFileName(_request.Document.FileName ?? "the drawing") + " is complete.";
+            CadTexts.Format(
+                "ui.standards.the-check-of-is-complete",
+                _request.Document.FileName == null
+                    ? CadTexts.Get("ui.standards.the-drawing")
+                    : Path.GetFileName(_request.Document.FileName)
+            );
 
         /// <summary>Gets the second line of Check Complete.</summary>
         public string CompleteDetail
@@ -606,40 +644,62 @@ namespace OpenCAD2D.Wpf
             {
                 int files = _request.Report?.Files.Count ?? 0;
                 int plugins = _request.Options.Kinds?.Count ?? 4;
-                return files.ToString(CultureInfo.InvariantCulture)
-                    + (files == 1 ? " standards file, " : " standards files, ")
-                    + plugins.ToString(CultureInfo.InvariantCulture)
-                    + (plugins == 1 ? " plug-in." : " plug-ins.")
-                    + " The changes are one step of Undo.";
+                return CadTexts.Join(
+                    CadTexts.Join(
+                        CadTexts.Plural("ui.standards.files-counted", files),
+                        " ",
+                        CadTexts.Plural("ui.standards.plugins-counted", plugins)
+                    ),
+                    " ",
+                    CadTexts.Get("ui.standards.one-step-of-undo")
+                );
             }
         }
 
         /// <summary>Gets the totals of Check Complete: found, fixed automatically, fixed by hand, ignored, left as they are, each with the names.</summary>
         public IReadOnlyList<StandardsTotalViewModel> Totals =>
             _request.Found == 0
-                ? new[] { new StandardsTotalViewModel("Problems found", 0, Array.Empty<string>(), true) }
+                ? new[]
+                {
+                    new StandardsTotalViewModel(
+                        CadTexts.Get("ui.standards.problems-found"),
+                        0,
+                        Array.Empty<string>(),
+                        true
+                    ),
+                }
                 : new[]
                 {
-                    new StandardsTotalViewModel("Problems found", _request.Found, Array.Empty<string>(), true),
                     new StandardsTotalViewModel(
-                        "Fixed automatically",
+                        CadTexts.Get("ui.standards.problems-found"),
+                        _request.Found,
+                        Array.Empty<string>(),
+                        true
+                    ),
+                    new StandardsTotalViewModel(
+                        CadTexts.Get("ui.standards.fixed-automatically"),
                         _request.FixedAutomatically.Count,
                         _request.FixedAutomatically,
                         false
                     ),
                     new StandardsTotalViewModel(
-                        "Fixed by hand",
+                        CadTexts.Get("ui.standards.fixed-by-hand"),
                         _request.FixedByHand.Count,
                         _request.FixedByHand,
                         false
                     ),
                     new StandardsTotalViewModel(
-                        "Ignored in this check",
+                        CadTexts.Get("ui.standards.ignored-in-this-check"),
                         _request.IgnoredInCheck.Count,
                         _request.IgnoredInCheck,
                         false
                     ),
-                    new StandardsTotalViewModel("Left as they are", _request.Left.Count, _request.Left, false),
+                    new StandardsTotalViewModel(
+                        CadTexts.Get("ui.standards.left-as-they-are"),
+                        _request.Left.Count,
+                        _request.Left,
+                        false
+                    ),
                 };
 
         /// <summary>Fix (F4).</summary>
@@ -813,20 +873,20 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private static string KindWords(CadDwsKind kind)
+        internal static string KindWords(CadDwsKind kind)
         {
             switch (kind)
             {
                 case CadDwsKind.Layer:
-                    return "Layer";
+                    return CadTexts.Get("ui.standards.layer");
                 case CadDwsKind.Linetype:
-                    return "Linetype";
+                    return CadTexts.Get("ui.standards.linetype");
                 case CadDwsKind.TextStyle:
-                    return "Text style";
+                    return CadTexts.Get("ui.standards.text-style");
                 case CadDwsKind.MultileaderStyle:
-                    return "Multileader style";
+                    return CadTexts.Get("ui.standards.multileader-style");
                 default:
-                    return "Dimension style";
+                    return CadTexts.Get("ui.standards.dimension-style");
             }
         }
     }
@@ -886,7 +946,7 @@ namespace OpenCAD2D.Wpf
             _notification = settings.StandardsNotification;
             AutoFix = settings.StandardsAutoFix;
             ShowIgnored = settings.StandardsShowIgnored;
-            Files = new[] { "None" }.Concat(files.Select(Path.GetFileName)).ToList();
+            Files = new[] { CadTexts.Get("ui.standards.none") }.Concat(files.Select(Path.GetFileName)).ToList();
             string preferred = Path.GetFileName(settings.StandardsPreferredFile);
 
             if (preferred.Length > 0 && !Files.Contains(preferred, StringComparer.OrdinalIgnoreCase))
@@ -894,7 +954,8 @@ namespace OpenCAD2D.Wpf
                 Files = Files.Concat(new[] { preferred }).ToList();
             }
 
-            Preferred = preferred.Length == 0 ? "None" : Files.First(f => Same(f, preferred));
+            Preferred =
+                preferred.Length == 0 ? CadTexts.Get("ui.standards.none") : Files.First(f => Same(f, preferred));
         }
 
         private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
@@ -976,14 +1037,15 @@ namespace OpenCAD2D.Wpf
             Problem = problems[0];
             string what = Words(Problem);
             Headline = Problem.IsNameProblem
-                ? what + " is not in the standards files of this drawing."
-                : what + " is not as the standards files of this drawing have it.";
+                ? CadTexts.Format("ui.standards.is-not-in-the-standards-files", what)
+                : CadTexts.Format("ui.standards.is-not-as-the-standards-files", what);
             Detail =
                 problems.Count == 1
-                    ? "Fix opens Check Standards at this problem. The object stays as it is until then."
-                    : "Fix opens Check Standards at this problem; "
-                        + problems.Count.ToString(CultureInfo.InvariantCulture)
-                        + " objects are not standards compliant.";
+                    ? CadTexts.Get("ui.standards.fix-opens-check-standards-at-this")
+                    : CadTexts.Format(
+                        "ui.standards.fix-opens-check-standards-at-this-2",
+                        problems.Count.ToString(CultureInfo.InvariantCulture)
+                    );
         }
 
         /// <summary>Gets the problem Fix opens at.</summary>
@@ -1000,13 +1062,7 @@ namespace OpenCAD2D.Wpf
 
         internal static string Words(CadDwsProblem problem)
         {
-            string kind =
-                problem.Kind == CadDwsKind.Layer ? "Layer"
-                : problem.Kind == CadDwsKind.Linetype ? "Linetype"
-                : problem.Kind == CadDwsKind.TextStyle ? "Text style"
-                : problem.Kind == CadDwsKind.MultileaderStyle ? "Multileader style"
-                : "Dimension style";
-            return kind + " " + problem.Name;
+            return CadTexts.Join(CheckStandardsViewModel.KindWords(problem.Kind), " " + problem.Name);
         }
     }
 

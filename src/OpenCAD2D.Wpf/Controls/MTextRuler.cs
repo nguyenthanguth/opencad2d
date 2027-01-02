@@ -291,32 +291,38 @@ namespace OpenCAD2D.Wpf
             switch (part)
             {
                 case MTextRulerPart.TypeBox:
-                    return "Tab type: " + ParagraphViewModel.TypeName(TabType) + ". Click to change.";
+                    return CadTexts.Format(
+                        "ui.mtext-ruler.tab-type-click-to-change",
+                        ParagraphViewModel.TypeName(TabType)
+                    );
                 case MTextRulerPart.First:
-                    return "First line indent: " + Text(format.FirstLineIndent);
+                    return CadTexts.Format("ui.mtext-ruler.first-line-indent", Text(format.FirstLineIndent));
                 case MTextRulerPart.Hanging:
-                    return "Paragraph indent: " + Text(format.HangingIndent);
+                    return CadTexts.Format("ui.mtext-ruler.paragraph-indent", Text(format.HangingIndent));
                 case MTextRulerPart.Tab:
                     return index < format.TabStops.Count
-                        ? ParagraphViewModel.TypeName(format.TabStops[index].Kind)
-                            + " tab: "
-                            + Text(format.TabStops[index].Position)
+                        ? CadTexts.Format(
+                            "ui.mtext-ruler.tab",
+                            ParagraphViewModel.TypeName(format.TabStops[index].Kind),
+                            Text(format.TabStops[index].Position)
+                        )
                         : null;
                 case MTextRulerPart.Width:
-                    return "Width: " + Text(Room);
+                    return CadTexts.Format("ui.mtext-ruler.width", Text(Room));
                 case MTextRulerPart.ColumnWidth:
-                    return "Column width: " + Text(frame.ColumnWidth);
+                    return CadTexts.Format("ui.mtext-ruler.column-width", Text(frame.ColumnWidth));
                 case MTextRulerPart.Gutter:
-                    return "Gutter: " + Text(frame.Gutter);
+                    return CadTexts.Format("ui.mtext-ruler.gutter", Text(frame.Gutter));
                 case MTextRulerPart.Total:
-                    return "Total width: " + Text(frame.Width);
+                    return CadTexts.Format("ui.mtext-ruler.total-width", Text(frame.Width));
                 case MTextRulerPart.Height:
                     return GripCount > 1
-                        ? "Column "
-                            + (index + 1).ToString(CultureInfo.InvariantCulture)
-                            + " height: "
-                            + Text(HeightOf(index, natural))
-                        : "Height: " + Text(HeightOf(index, natural));
+                        ? CadTexts.Format(
+                            "ui.mtext-ruler.column-height",
+                            (index + 1).ToString(CultureInfo.InvariantCulture),
+                            Text(HeightOf(index, natural))
+                        )
+                        : CadTexts.Format("ui.mtext-ruler.height", Text(HeightOf(index, natural)));
                 default:
                     return null;
             }
@@ -333,27 +339,32 @@ namespace OpenCAD2D.Wpf
                         return null;
                     case MTextRulerPart.Tab:
                         return IsOff
-                            ? "Release to remove the tab"
-                            : ParagraphViewModel.TypeName(_tab.Kind) + " tab: " + Text(_value);
+                            ? CadTexts.Get("ui.mtext-ruler.release-to-remove-the-tab")
+                            : CadTexts.Format(
+                                "ui.mtext-ruler.tab",
+                                ParagraphViewModel.TypeName(_tab.Kind),
+                                Text(_value)
+                            );
                     case MTextRulerPart.First:
-                        return "First line indent: " + Text(_value);
+                        return CadTexts.Format("ui.mtext-ruler.first-line-indent", Text(_value));
                     case MTextRulerPart.Hanging:
-                        return "Paragraph indent: " + Text(_value);
+                        return CadTexts.Format("ui.mtext-ruler.paragraph-indent", Text(_value));
                     case MTextRulerPart.Width:
-                        return "Width: " + Text(_value);
+                        return CadTexts.Format("ui.mtext-ruler.width", Text(_value));
                     case MTextRulerPart.ColumnWidth:
-                        return "Column width: " + Text(_value);
+                        return CadTexts.Format("ui.mtext-ruler.column-width", Text(_value));
                     case MTextRulerPart.Gutter:
-                        return "Gutter: " + Text(_value);
+                        return CadTexts.Format("ui.mtext-ruler.gutter", Text(_value));
                     case MTextRulerPart.Total:
-                        return "Total width: " + Text(_value);
+                        return CadTexts.Format("ui.mtext-ruler.total-width", Text(_value));
                     default:
                         return GripCount > 1
-                            ? "Column "
-                                + (_dragIndex + 1).ToString(CultureInfo.InvariantCulture)
-                                + " height: "
-                                + Text(_value)
-                            : "Height: " + Text(_value);
+                            ? CadTexts.Format(
+                                "ui.mtext-ruler.column-height",
+                                (_dragIndex + 1).ToString(CultureInfo.InvariantCulture),
+                                Text(_value)
+                            )
+                            : CadTexts.Format("ui.mtext-ruler.height", Text(_value));
                 }
             }
         }

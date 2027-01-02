@@ -72,7 +72,7 @@ namespace OpenCAD2D.Wpf
 
                 if (asked == null)
                 {
-                    session.Write("The publishing operation was canceled.");
+                    session.Write(CadTexts.Get("ui.main.the-publishing-operation-was-canceled"));
                     return;
                 }
 
@@ -90,7 +90,7 @@ namespace OpenCAD2D.Wpf
 
             if (!publish)
             {
-                session.Write("The publishing operation was canceled.");
+                session.Write(CadTexts.Get("ui.main.the-publishing-operation-was-canceled"));
                 return;
             }
 
@@ -124,13 +124,13 @@ namespace OpenCAD2D.Wpf
                 // A save cannot write the file of a drawing opened read-only, or brought up from R12: it is not asked about.
                 file.Document.CheckHold();
                 string cannot =
-                    file.Document.IsReadOnly ? " is read-only and cannot be saved"
-                    : file.Document.NeedsSaveAs ? " was opened from a DXF of R12, which a save does not write over"
+                    file.Document.IsReadOnly ? CadTexts.Get("ui.main.is-read-only-and-cannot-be")
+                    : file.Document.NeedsSaveAs ? CadTexts.Get("ui.main.was-opened-from-a-dxf-of")
                     : null;
 
                 if (cannot != null)
                 {
-                    Say(file.Name + cannot + ": its sheets are published as last saved.");
+                    Say(CadTexts.Line("ui.main.its-sheets-are-published-as-last", file.Name + cannot));
                     continue;
                 }
 
@@ -139,7 +139,7 @@ namespace OpenCAD2D.Wpf
                     // Sheets of the open drawing itself are plotted as it stands; those read from its file are not.
                     if (list.Sheets.Any(s => IsSheetOf(s, file.Document) && s.Held != file.Document))
                     {
-                        Say(file.Name + " has changes that are not saved: its sheets are published as last saved.");
+                        Say(CadTexts.Line("ui.main.has-changes-that-are-not-saved", file.Name));
                     }
 
                     continue;
@@ -150,7 +150,7 @@ namespace OpenCAD2D.Wpf
 
                 if (choice != CadSaveChoice.Save || !(file == _current ? Save() : SaveNotShown(file)))
                 {
-                    Say("You must save changes before continuing with publish.");
+                    Say(CadTexts.Get("ui.main.you-must-save-changes-before-continuing"));
                     return false;
                 }
 
@@ -197,7 +197,7 @@ namespace OpenCAD2D.Wpf
                 )
             {
                 GeometryHelperLog.Warn("MainViewModel: the publish was not carried out.", exception);
-                session.Write("The publish failed: " + exception.Message);
+                session.Write(CadTexts.Format("ui.main.the-publish-failed", exception.Message));
             }
         }
     }

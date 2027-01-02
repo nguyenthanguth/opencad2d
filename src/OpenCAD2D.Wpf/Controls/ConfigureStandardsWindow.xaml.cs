@@ -22,8 +22,8 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new Microsoft.Win32.OpenFileDialog
                 {
-                    Title = "Select standards file",
-                    Filter = "Standards (*.dws)|*.dws",
+                    Title = CadUiLanguage.Show(CadTexts.Get("ui.configure-standards.title.select-standards-file")),
+                    Filter = CadUiLanguage.Show(CadTexts.Get("ui.configure-standards.standards-dws-dws")),
                     Multiselect = true,
                 };
                 return dialog.ShowDialog(this) == true ? dialog.FileNames : null;

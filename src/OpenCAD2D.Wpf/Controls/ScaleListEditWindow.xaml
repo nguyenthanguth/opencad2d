@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Edit Drawing Scales"
+    Title="{local:T ui.scale-list-edit.title.edit-drawing-scales}"
     Width="560"
     Height="500"
     WindowStyle="None"
@@ -72,10 +72,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.scale-list-edit.tip.close}"
                     />
                     <TextBlock
-                        Text="Edit Drawing Scales"
+                        Text="{local:T ui.scale-list-edit.edit-drawing-scales}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -88,7 +88,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.scale-list-edit.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -97,7 +97,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.scale-list-edit.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
@@ -107,7 +107,7 @@
                     <TextBlock
                         VerticalAlignment="Center"
                         Foreground="{StaticResource GhTextMuted}"
-                        Text="{Binding Summary}"
+                        Text="{local:Shown Summary}"
                     />
                 </DockPanel>
             </Border>
@@ -116,7 +116,7 @@
                 <HeaderedContentControl
                     DockPanel.Dock="Bottom"
                     Style="{StaticResource BlockGroup}"
-                    Header="{Binding SelectedTitle}"
+                    Header="{local:Shown SelectedTitle}"
                     Margin="0,10,0,0"
                 >
                     <Grid>
@@ -130,59 +130,76 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock Text="Paper units:" Foreground="{StaticResource GhTextMuted}" Margin="0,0,10,0" />
+                        <TextBlock
+                            Text="{local:T ui.scale-list-edit.paper-units}"
+                            Foreground="{StaticResource GhTextMuted}"
+                            Margin="0,0,10,0"
+                        />
                         <TextBlock
                             Grid.Column="1"
-                            Text="{Binding PaperUnits}"
+                            Text="{local:Shown PaperUnits}"
                             FontFamily="{StaticResource GhMonoFont}"
                         />
                         <TextBlock
                             Grid.Column="2"
-                            Text="Drawing units:"
+                            Text="{local:T ui.scale-list-edit.drawing-units}"
                             Foreground="{StaticResource GhTextMuted}"
                             Margin="10,0"
                         />
                         <TextBlock
                             Grid.Column="3"
-                            Text="{Binding DrawingUnits}"
+                            Text="{local:Shown DrawingUnits}"
                             FontFamily="{StaticResource GhMonoFont}"
                         />
-                        <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Margin="0,6,0,0" Text="{Binding Sentence}" />
+                        <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Margin="0,6,0,0" Text="{local:Shown Sentence}" />
                     </Grid>
                 </HeaderedContentControl>
 
                 <StackPanel DockPanel.Dock="Right" Width="110" Margin="12,22,0,0">
-                    <Button Style="{StaticResource SideButton}" Content="Add…" Click="OnAdd" />
                     <Button
                         Style="{StaticResource SideButton}"
-                        Content="Edit…"
+                        Content="{local:T ui.scale-list-edit.add}"
+                        Click="OnAdd"
+                    />
+                    <Button
+                        Style="{StaticResource SideButton}"
+                        Content="{local:T ui.scale-list-edit.edit}"
                         Click="OnEdit"
                         IsEnabled="{Binding CanEdit}"
                     />
                     <Button
                         Style="{StaticResource SideButton}"
-                        Content="Move Up"
+                        Content="{local:T ui.scale-list-edit.move-up}"
                         Click="OnMoveUp"
                         IsEnabled="{Binding CanMoveUp}"
                     />
                     <Button
                         Style="{StaticResource SideButton}"
-                        Content="Move Down"
+                        Content="{local:T ui.scale-list-edit.move-down}"
                         Click="OnMoveDown"
                         IsEnabled="{Binding CanMoveDown}"
                     />
                     <Button
                         Style="{StaticResource SideButton}"
-                        Content="Delete"
+                        Content="{local:T ui.scale-list-edit.delete}"
                         Click="OnDelete"
                         IsEnabled="{Binding CanDelete}"
                     />
                     <Border Height="6" />
-                    <Button Style="{StaticResource SideButton}" Content="Reset" Click="OnReset" />
+                    <Button
+                        Style="{StaticResource SideButton}"
+                        Content="{local:T ui.scale-list-edit.reset}"
+                        Click="OnReset"
+                    />
                 </StackPanel>
 
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="Scale List" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <TextBlock
+                        DockPanel.Dock="Top"
+                        Text="{local:T ui.scale-list-edit.scale-list}"
+                        FontWeight="SemiBold"
+                        Margin="0,0,0,6"
+                    />
                     <Border
                         BorderBrush="{StaticResource GhBorder}"
                         BorderThickness="1"
@@ -199,12 +216,12 @@
                             BorderThickness="0"
                             ItemContainerStyle="{StaticResource ScaleRow}"
                             HorizontalContentAlignment="Stretch"
-                            AutomationProperties.Name="Scale list"
+                            AutomationProperties.Name="{local:T ui.scale-list-edit.reader.scale-list}"
                         >
                             <ListBox.ItemTemplate>
                                 <DataTemplate DataType="{x:Type local:ScaleRowViewModel}">
                                     <TextBlock
-                                        Text="{Binding Name}"
+                                        Text="{local:Shown Name}"
                                         FontFamily="{StaticResource GhMonoFont}"
                                         Foreground="{StaticResource GhText}"
                                     />

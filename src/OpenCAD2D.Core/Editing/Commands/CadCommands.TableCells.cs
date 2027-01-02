@@ -22,7 +22,7 @@ namespace OpenCAD2D
         /// <summary>MATCHCELL: "Select source cell:" then "Select destination cell:" until Enter.</summary>
         private static IEnumerable<CadPrompt> MatchCell(CadCommandContext c)
         {
-            yield return CadPrompt.ForPoint("Select source cell");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.table-cells.select-source-cell"));
 
             if (!c.Input.IsPoint)
             {
@@ -39,13 +39,13 @@ namespace OpenCAD2D
                 )
             )
             {
-                c.Write("No table cell was picked.");
+                c.Write(CadTexts.Get("cmd.table-cells.no-table-cell-was-picked"));
                 yield break;
             }
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("Select destination cell");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.table-cells.select-destination-cell"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -54,7 +54,7 @@ namespace OpenCAD2D
 
                 if (!CadTableEditor.TryCellAt(c.Space, c.Input.Point, out string handle, out int row, out int column))
                 {
-                    c.Write("No table cell was picked.");
+                    c.Write(CadTexts.Get("cmd.table-cells.no-table-cell-was-picked"));
                     continue;
                 }
 
@@ -85,7 +85,7 @@ namespace OpenCAD2D
         /// <summary>EDITTABLECELL, the formula part: a cell, then Sum, Average, Count, Cell or Equation.</summary>
         private static IEnumerable<CadPrompt> EditTableCell(CadCommandContext c)
         {
-            yield return CadPrompt.ForPoint("Select a table cell");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.table-cells.select-a-table-cell"));
 
             if (!c.Input.IsPoint)
             {
@@ -94,7 +94,7 @@ namespace OpenCAD2D
 
             if (!CadTableEditor.TryCellAt(c.Space, c.Input.Point, out string handle, out int row, out int column))
             {
-                c.Write("No table cell was picked.");
+                c.Write(CadTexts.Get("cmd.table-cells.no-table-cell-was-picked"));
                 yield break;
             }
 
@@ -105,7 +105,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForKeyword(
-                "Enter a formula",
+                CadTexts.Get("cmd.table-cells.enter-a-formula"),
                 new[] { "Sum", "Average", "Count", "Cell", "Equation" }
             );
 
@@ -122,12 +122,14 @@ namespace OpenCAD2D
 
             if (c.Input.Is("Equation"))
             {
-                yield return CadPrompt.ForString("Enter the formula, as =A1+B2").AllowingSpaces();
+                yield return CadPrompt
+                    .ForString(CadTexts.Get("cmd.table-cells.enter-the-formula-as-a1-b2"))
+                    .AllowingSpaces();
                 formula = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : null;
             }
             else if (c.Input.Is("Cell"))
             {
-                yield return CadPrompt.ForPoint("Select table cell");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.table-cells.select-table-cell"));
 
                 if (!TryCorner(c, handle, out int pickedRow, out int pickedColumn))
                 {
@@ -138,14 +140,14 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return CadPrompt.ForPoint("Select first corner of table cell range");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.table-cells.select-first-corner-of-table-cell"));
 
                 if (!TryCorner(c, handle, out int firstRow, out int firstColumn))
                 {
                     yield break;
                 }
 
-                yield return CadPrompt.ForPoint("Select second corner of table cell range");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.table-cells.select-second-corner-of-table-cell"));
 
                 if (!TryCorner(c, handle, out int secondRow, out int secondColumn))
                 {
@@ -203,7 +205,7 @@ namespace OpenCAD2D
                 || !string.Equals(other, handle, System.StringComparison.OrdinalIgnoreCase)
             )
             {
-                c.Write("Pick a cell of the table the formula goes in.");
+                c.Write(CadTexts.Get("cmd.table-cells.pick-a-cell-of-the-table"));
                 return false;
             }
 

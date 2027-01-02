@@ -176,7 +176,7 @@ namespace OpenCAD2D.Updates
             {
                 throw new UpdateException(
                     UpdateFault.Refused,
-                    "The release has no setup this app may download.",
+                    CadTexts.Get("cmd.update-client.the-release-has-no-setup-this"),
                     release.Version.ToString()
                 );
             }
@@ -185,7 +185,7 @@ namespace OpenCAD2D.Updates
             {
                 throw new UpdateException(
                     UpdateFault.NoDigest,
-                    "The release has no published SHA-256, so the download was not installed.",
+                    CadTexts.Get("cmd.update-client.the-release-has-no-published-sha"),
                     release.SetupUrl.Host
                 );
             }
@@ -222,7 +222,7 @@ namespace OpenCAD2D.Updates
                 {
                     throw new UpdateException(
                         UpdateFault.DigestMismatch,
-                        "The download is not the file the release published.",
+                        CadTexts.Get("cmd.update-client.the-download-is-not-the-file"),
                         release.SetupUrl.Host
                     )
                     {
@@ -296,7 +296,11 @@ namespace OpenCAD2D.Updates
                         {
                             throw new UpdateException(
                                 UpdateFault.Network,
-                                "The server answered " + (int)response.StatusCode + " " + response.ReasonPhrase + ".",
+                                CadTexts.Format(
+                                    "cmd.update-client.the-server-answered",
+                                    (int)response.StatusCode,
+                                    response.ReasonPhrase
+                                ),
                                 SiteAddress.Host
                             );
                         }
@@ -381,7 +385,7 @@ namespace OpenCAD2D.Updates
                     {
                         throw new UpdateException(
                             UpdateFault.Refused,
-                            "The download was passed on to a server this app does not download from.",
+                            CadTexts.Get("cmd.update-client.the-download-was-passed-on-to"),
                             address.Host
                         );
                     }
@@ -401,7 +405,7 @@ namespace OpenCAD2D.Updates
                             {
                                 throw new UpdateException(
                                     UpdateFault.Network,
-                                    "The download was passed on too many times.",
+                                    CadTexts.Get("cmd.update-client.the-download-was-passed-on-too"),
                                     address.Host
                                 );
                             }
@@ -568,7 +572,12 @@ namespace OpenCAD2D.Updates
         }
 
         private static UpdateException Unwritable(string folder, Exception e) =>
-            new UpdateException(UpdateFault.Disk, "The setup could not be written to " + folder + ".", string.Empty, e);
+            new UpdateException(
+                UpdateFault.Disk,
+                CadTexts.Format("cmd.update-client.the-setup-could-not-be-written", folder),
+                string.Empty,
+                e
+            );
 
         private HttpRequestMessage Request(HttpMethod method, Uri address)
         {
@@ -597,7 +606,11 @@ namespace OpenCAD2D.Updates
             {
                 throw new UpdateException(
                     UpdateFault.Network,
-                    "The server answered " + (int)response.StatusCode + " " + response.ReasonPhrase + ".",
+                    CadTexts.Format(
+                        "cmd.update-client.the-server-answered",
+                        (int)response.StatusCode,
+                        response.ReasonPhrase
+                    ),
                     address.Host
                 );
             }
@@ -613,8 +626,8 @@ namespace OpenCAD2D.Updates
             new UpdateException(
                 UpdateFault.Network,
                 e is OperationCanceledException
-                    ? "The server did not answer in time."
-                    : "The server could not be reached.",
+                    ? CadTexts.Get("cmd.update-client.the-server-did-not-answer-in")
+                    : CadTexts.Get("cmd.update-client.the-server-could-not-be-reached"),
                 address.Host,
                 e is OperationCanceledException ? null : e
             );
@@ -622,7 +635,7 @@ namespace OpenCAD2D.Updates
         private static UpdateException TooBig(Uri address) =>
             new UpdateException(
                 UpdateFault.Refused,
-                "The server's answer is larger than this app takes.",
+                CadTexts.Get("cmd.update-client.the-servers-answer-is-larger-than"),
                 address.Host
             );
 

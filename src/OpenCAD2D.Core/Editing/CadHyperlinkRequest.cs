@@ -91,7 +91,10 @@ namespace OpenCAD2D
         public bool IsEdit { get; }
 
         /// <summary>Gets the title of the dialog: "Edit Hyperlink" or "Insert Hyperlink".</summary>
-        public string Title => IsEdit ? "Edit Hyperlink" : "Insert Hyperlink";
+        public string Title =>
+            IsEdit
+                ? CadTexts.Get("cmd.hyperlink-request.edit-hyperlink")
+                : CadTexts.Get("cmd.hyperlink-request.insert-hyperlink");
 
         /// <summary>Gets the names of the views of the drawing, in ordinal order, for View of This Drawing.</summary>
         public IReadOnlyList<string> Views { get; }
@@ -142,7 +145,7 @@ namespace OpenCAD2D
                 case CadHyperlinkKind.ViewOfThisDrawing:
                     if (string.IsNullOrWhiteSpace(ViewName))
                     {
-                        problem = "Choose a view of this drawing.";
+                        problem = CadTexts.Get("error.hyperlink-request.choose-a-view-of-this-drawing");
                         return false;
                     }
 
@@ -152,7 +155,7 @@ namespace OpenCAD2D
                 case CadHyperlinkKind.EmailAddress:
                     if (string.IsNullOrWhiteSpace(EmailAddress))
                     {
-                        problem = "Type an e-mail address.";
+                        problem = CadTexts.Get("error.hyperlink-request.type-an-e-mail-address");
                         return false;
                     }
 
@@ -164,7 +167,7 @@ namespace OpenCAD2D
                 default:
                     if (string.IsNullOrWhiteSpace(Address))
                     {
-                        problem = "Type the file or web page name.";
+                        problem = CadTexts.Get("error.hyperlink-request.type-the-file-or-web-page");
                         return false;
                     }
 
@@ -186,7 +189,6 @@ namespace OpenCAD2D
         }
 
         /// <inheritdoc/>
-        public override string ToString() =>
-            Title + " (" + ObjectCount.ToString(CultureInfo.InvariantCulture) + " objects)";
+        public override string ToString() => CadTexts.Plural("cmd.hyperlink-request.objects", ObjectCount, Title);
     }
 }

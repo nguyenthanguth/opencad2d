@@ -16,7 +16,7 @@ namespace OpenCAD2D.Wpf
     public sealed class ViewportsViewModel : ObservableObject
     {
         /// <summary>The first entry of Standard viewports: the tiles as they are.</summary>
-        public const string ActiveConfiguration = "*Active Model Configuration*";
+        public static readonly string ActiveConfiguration = CadTexts.Get("ui.view-utility.active-model-configuration");
 
         private static readonly HashSet<string> InternalVisualStyles = new HashSet<string>(
             new[]
@@ -57,13 +57,15 @@ namespace OpenCAD2D.Wpf
         public ViewportsViewModel(CadTiledViewports tiles)
         {
             _tiles = tiles ?? throw new ArgumentNullException(nameof(tiles));
-            _applyTo = tiles.AppliesToCurrentViewport ? "Current Viewport" : "Display";
+            _applyTo = tiles.AppliesToCurrentViewport
+                ? CadTexts.Get("ui.view-utility.current-viewport")
+                : CadTexts.Get("ui.view-utility.display");
             Configurations = new[] { ActiveConfiguration }.Concat(CadTiledViewports.StandardNames).ToList();
             _named = _tiles.Names.FirstOrDefault();
             _renameText = _named ?? string.Empty;
-            Views = new[] { CurrentView };
-            VisualStyles = new[] { Wireframe2D };
-            _visualStyle = Wireframe2D;
+            Views = new[] { CurrentViewText };
+            VisualStyles = new[] { Wireframe2DText };
+            _visualStyle = Wireframe2DText;
         }
 
         /// <summary>
@@ -75,7 +77,7 @@ namespace OpenCAD2D.Wpf
         public ViewportsViewModel(CadDocument document)
             : this((document ?? throw new ArgumentNullException(nameof(document))).TiledViewports)
         {
-            Views = new[] { CurrentView }
+            Views = new[] { CurrentViewText }
                 .Concat(
                     document
                         .Database.ViewTable.Where(v => !v.IsPaperspaceView)
@@ -85,7 +87,7 @@ namespace OpenCAD2D.Wpf
                 )
                 .ToList();
             VisualStyles = VisualStyleNames(document.Database.GetVisualStyleList());
-            _visualStyle = VisualStyles.Contains(Wireframe2D) ? Wireframe2D : VisualStyles[0];
+            _visualStyle = VisualStyles.Contains(Wireframe2D) ? Wireframe2DText : VisualStyles[0];
         }
 
         // What a layout's dialog gives back to the command; null in model space.
@@ -122,6 +124,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>The first entry of Change view to: the view the tile is split from.</summary>
         public const string CurrentView = "*Current*";
 
+        private static readonly string CurrentViewText = CadTexts.Get("ui.cad-tiles-view.current");
+
         /// <summary>The name AutoCAD's Visual Style list gives the style 2dWireframe, the one the presenter draws.</summary>
         public const string Wireframe2D = "2D Wireframe";
 
@@ -150,7 +154,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets the view the tile picked is given: *Current* or a name of <see cref="Views"/>.</summary>
         public string ChangeViewTo
         {
-            get => _tileViews.TryGetValue(_picked, out string view) ? view : CurrentView;
+            get => _tileViews.TryGetValue(_picked, out string view) ? view : CurrentViewText;
             set
             {
                 if (value == null || value == ChangeViewTo || !Views.Contains(value))
@@ -176,7 +180,7 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<string> PreviewLabels =>
             Enumerable
                 .Range(0, Preview.Count)
-                .Select(i => _tileViews.TryGetValue(i, out string view) ? view : CurrentView)
+                .Select(i => _tileViews.TryGetValue(i, out string view) ? view : CurrentViewText)
                 .ToList();
 
         /// <summary>
@@ -198,6 +202,8 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        private static readonly string Wireframe2DText = CadTexts.Get("ui.new-view.2d-wireframe");
+
         /// <summary>
         /// The entries of the Visual Style list for the names of a drawing's visual styles: 2dWireframe as 2D Wireframe, the
         /// styles AutoCAD keeps for its own use (Basic, Brighten, ColorChange, Dim, EdgeColorOff, Facepattern, Flat,
@@ -210,9 +216,9 @@ namespace OpenCAD2D.Wpf
         {
             List<string> shown = (names ?? Enumerable.Empty<string>())
                 .Where(n => !string.IsNullOrEmpty(n) && !InternalVisualStyles.Contains(n))
-                .Select(n => string.Equals(n, "2dWireframe", StringComparison.OrdinalIgnoreCase) ? Wireframe2D : n)
+                .Select(n => string.Equals(n, "2dWireframe", StringComparison.OrdinalIgnoreCase) ? Wireframe2DText : n)
                 .ToList();
-            return shown.Count > 0 ? shown : new List<string> { Wireframe2D };
+            return shown.Count > 0 ? shown : new List<string> { Wireframe2DText };
         }
 
         /// <summary>Gets or sets the name typed beside Rename on Named Viewports; picking a configuration puts its name in.</summary>
@@ -275,7 +281,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the choices of Apply to.</summary>
-        public IReadOnlyList<string> ApplyToOptions { get; } = new[] { "Display", "Current Viewport" };
+        public IReadOnlyList<string> ApplyToOptions { get; } =
+            new[] { CadTexts.Get("ui.view-utility.display"), CadTexts.Get("ui.view-utility.current-viewport") };
 
         /// <summary>Gets or sets Apply to: Display splits the whole drawing area, Current Viewport the current tile.</summary>
         public string ApplyTo
@@ -399,7 +406,7 @@ namespace OpenCAD2D.Wpf
 
             if (saveName.Length > 0 && !CadLayerEditor.IsLayerName(saveName))
             {
-                Message = "Invalid viewport configuration name.";
+                Message = CadTexts.Get("ui.view-utility.invalid-viewport-configuration-name");
                 return false;
             }
 
@@ -441,7 +448,7 @@ namespace OpenCAD2D.Wpf
                 )
             )
             {
-                Message = "Viewport spacing is a number, 0 or more.";
+                Message = CadTexts.Get("ui.view-utility.viewport-spacing-is-a-number-0");
                 return false;
             }
 
@@ -1014,8 +1021,10 @@ namespace OpenCAD2D.Wpf
             catch (ArgumentException ex)
             {
                 Message = ex.Message.Split('\r', '\n')[0].Replace(" (Parameter 'value')", string.Empty);
-                Message = Message.StartsWith("Invalid Color number.", StringComparison.Ordinal)
-                    ? "Invalid Color number."
+                Message =
+                    Message == "Invalid Color number." ? CadTexts.Get("ui.view-utility.invalid-color-number")
+                    : Message == "Invalid Name." ? CadTexts.Get("ui.view-utility.invalid-name")
+                    : Message == "Invalid Value." ? CadTexts.Get("ui.view-utility.invalid-value")
                     : Message;
                 return null;
             }
@@ -1197,7 +1206,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (CadCalcException ex)
             {
-                Message = "Error in Expression: " + ex.Message;
+                Message = CadTexts.Format("ui.view-utility.error-in-expression", ex.Message);
                 return false;
             }
         }
@@ -1330,7 +1339,7 @@ namespace OpenCAD2D.Wpf
         {
             if (_pick == null)
             {
-                Message = "Open a drawing to pick points in it.";
+                Message = CadTexts.Get("ui.view-utility.open-a-drawing-to-pick-points");
                 return;
             }
 

@@ -76,6 +76,19 @@ namespace OpenCAD2D.Wpf
 
         private static string Words(string label, string caption)
         {
+            // A text cut out of another has no source: the pairs there are have texts of their own.
+            switch (label)
+            {
+                case "Suppress dim line 1":
+                    return CadTexts.Get("ui.dim-style-edit.dim-line-1");
+                case "Suppress dim line 2":
+                    return CadTexts.Get("ui.dim-style-edit.dim-line-2");
+                case "Suppress ext line 1":
+                    return CadTexts.Get("ui.dim-style-edit.ext-line-1");
+                case "Suppress ext line 2":
+                    return CadTexts.Get("ui.dim-style-edit.ext-line-2");
+            }
+
             string rest =
                 caption.Length > 0 && label.StartsWith(caption, StringComparison.OrdinalIgnoreCase)
                     ? label.Substring(caption.Length).Trim()

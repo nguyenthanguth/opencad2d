@@ -32,8 +32,10 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new SaveFileDialog
             {
-                Title = "Save plot style table as",
-                Filter = isNamed ? "Named plot style tables (*.stb)|*.stb" : "Plot style tables (*.ctb)|*.ctb",
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.plot-style-editor.title.save-plot-style-table-as")),
+                Filter = isNamed
+                    ? CadUiLanguage.Show(CadTexts.Get("ui.plot-style-editor.named-plot-style-tables-stb-stb"))
+                    : CadUiLanguage.Show(CadTexts.Get("ui.plot-style-editor.plot-style-tables-ctb-ctb")),
                 OverwritePrompt = true,
             };
             CadGetFileDialog.ApplyInitialPath(dialog, suggested, setDirectory: true);
@@ -61,7 +63,7 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private void OnTab(object sender, RoutedEventArgs e) => Model.Tab = (string)((RadioButton)sender).Content;
+        private void OnTab(object sender, RoutedEventArgs e) => Model.Tab = (string)((RadioButton)sender).Tag;
 
         private void OnAddStyle(object sender, RoutedEventArgs e) => Model.AddStyle();
 

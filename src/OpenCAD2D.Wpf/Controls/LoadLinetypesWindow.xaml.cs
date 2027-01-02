@@ -47,8 +47,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Filter = "Linetype files (*.lin)|*.lin|All files (*.*)|*.*",
-                Title = "Select Linetype File",
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.load-linetypes.linetype-files-lin-lin-all-files")),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.load-linetypes.title.select-linetype-file")),
             };
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }

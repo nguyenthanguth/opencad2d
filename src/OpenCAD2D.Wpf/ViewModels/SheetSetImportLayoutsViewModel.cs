@@ -50,7 +50,7 @@ namespace OpenCAD2D.Wpf
 
                 if (Refusal.IndexOf('#') >= 0 && Refusal.IndexOf("holds a #", StringComparison.Ordinal) >= 0)
                 {
-                    return "(# in its name)";
+                    return CadTexts.Get("ui.sheet-set-import-layouts.in-its-name");
                 }
 
                 int open = Refusal.LastIndexOf('(');
@@ -66,8 +66,8 @@ namespace OpenCAD2D.Wpf
                 }
 
                 return folder.EndsWith(".dst", StringComparison.OrdinalIgnoreCase)
-                    ? "(in " + folder + ")"
-                    : "(already a sheet)";
+                    ? CadTexts.Format("ui.sheet-set-import-layouts.in", folder)
+                    : CadTexts.Get("ui.sheet-set-import-layouts.already-a-sheet");
             }
         }
 
@@ -94,7 +94,7 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed class SheetSetImportLayoutsViewModel : SheetSetDialogViewModel
     {
-        private const string Filter = "Drawings (*.dwg)|*.dwg|All files (*.*)|*.*";
+        private static readonly string Filter = CadTexts.Get("ui.sheet-set-import-layouts.drawings-dwg-dwg-all-files");
 
         private readonly string _intoId;
         private readonly ObservableCollection<SheetSetImportRow> _layouts =
@@ -120,7 +120,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the dialog's title: "Import Layouts as Sheets".</summary>
-        public override string Title => Titled("Import Layouts as Sheets");
+        public override string Title => Titled(CadTexts.Get("ui.sheet-set-import-layouts.import-layouts-as-sheets"));
 
         /// <summary>Gets the path of the drawing chosen; empty before one is.</summary>
         public string DrawingFile => _drawingFile;
@@ -128,12 +128,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the line above the list: "Select a drawing file containing layouts:" before a drawing is chosen, then "Layouts in S-101.dwg (D:\Sheets):".</summary>
         public string ListCaption =>
             _drawingFile.Length == 0
-                ? "Select a drawing file containing layouts:"
-                : "Layouts in "
-                    + (CadTrueTypeFonts.SafeFileName(_drawingFile) ?? _drawingFile)
-                    + " ("
-                    + CadPaths.SafeDirectoryName(_drawingFile)
-                    + "):";
+                ? CadTexts.Get("ui.sheet-set-import-layouts.select-a-drawing-file-containing-layouts")
+                : CadTexts.Format(
+                    "ui.sheet-set-import-layouts.layouts-in",
+                    (CadTrueTypeFonts.SafeFileName(_drawingFile) ?? _drawingFile),
+                    CadPaths.SafeDirectoryName(_drawingFile)
+                );
 
         /// <summary>Gets the layouts of the drawing chosen, in tab order; empty before one is.</summary>
         public IReadOnlyList<SheetSetImportRow> Layouts => _layouts;
@@ -161,7 +161,11 @@ namespace OpenCAD2D.Wpf
         /// <returns>True when a drawing was chosen.</returns>
         public bool BrowseDrawing()
         {
-            string path = BrowseFile?.Invoke("Select a drawing file containing layouts", Filter, _drawingFile);
+            string path = BrowseFile?.Invoke(
+                CadTexts.Get("ui.sheet-set-import-layouts.select-a-drawing-file-containing-layouts-2"),
+                Filter,
+                _drawingFile
+            );
             if (path == null)
             {
                 return false;
@@ -187,11 +191,11 @@ namespace OpenCAD2D.Wpf
                 }
                 else if (!System.IO.File.Exists(full))
                 {
-                    _loadError = "The drawing " + full + " is not there.";
+                    _loadError = CadTexts.Format("ui.sheet-set-import-layouts.the-drawing-is-not-there", full);
                 }
                 else if (!CadDrawingFile.IsDwgName(full))
                 {
-                    _loadError = "Only a layout of a DWG can be a sheet, not one of " + full + ".";
+                    _loadError = CadTexts.Format("ui.sheet-set-import-layouts.only-a-layout-of-a-dwg", full);
                 }
                 else
                 {
@@ -203,7 +207,7 @@ namespace OpenCAD2D.Wpf
 
                     if (_layouts.Count == 0)
                     {
-                        _loadError = "The drawing " + full + " has no layout.";
+                        _loadError = CadTexts.Format("ui.sheet-set-import-layouts.the-drawing-has-no-layout", full);
                     }
                 }
             }
@@ -215,7 +219,11 @@ namespace OpenCAD2D.Wpf
                     || e is UnauthorizedAccessException
                 )
             {
-                _loadError = "The drawing " + _drawingFile + " cannot be read: " + e.Message;
+                _loadError = CadTexts.Format(
+                    "ui.sheet-set-import-layouts.the-drawing-cannot-be-read",
+                    _drawingFile,
+                    e.Message
+                );
             }
 
             Raise(nameof(DrawingFile));

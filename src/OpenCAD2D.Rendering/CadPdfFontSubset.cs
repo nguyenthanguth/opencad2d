@@ -1581,7 +1581,7 @@ namespace OpenCAD2D.Wpf
                         || code > 0xFFFF
                     )
                     {
-                        throw new InvalidDataException("A bfchar code lies outside the 16-bit glyph range.");
+                        throw new InvalidDataException("A bfchar code lies outside the 16-bit glyph range."); // not translated: a name written into the drawing, or of an edit
                     }
 
                     yield return code;
@@ -1615,7 +1615,7 @@ namespace OpenCAD2D.Wpf
                         || low > 0xFFFF
                     )
                     {
-                        throw new InvalidDataException("A bfrange lies outside the 16-bit glyph range.");
+                        throw new InvalidDataException("A bfrange lies outside the 16-bit glyph range."); // not translated: a name written into the drawing, or of an edit
                     }
 
                     high = Math.Min(high, 0xFFFF);
@@ -1753,7 +1753,7 @@ namespace OpenCAD2D.Wpf
 
             if (marker < 0)
             {
-                throw new InvalidDataException("A font file object has no stream.");
+                throw new InvalidDataException("A font file object has no stream."); // not translated: a name written into the drawing, or of an edit
             }
 
             byte[] packed = Deflated(font);
@@ -1764,7 +1764,7 @@ namespace OpenCAD2D.Wpf
                     "/Length1 " + font.Length.ToString(CultureInfo.InvariantCulture)
                 ),
                 @"/Length\s+\d+",
-                "/Length " + packed.Length.ToString(CultureInfo.InvariantCulture)
+                "/Length " + packed.Length.ToString(CultureInfo.InvariantCulture) // not translated: a name written into the drawing, or of an edit
             );
 
             if (!head.Contains("/FlateDecode"))
@@ -1773,7 +1773,7 @@ namespace OpenCAD2D.Wpf
 
                 if (close < 0)
                 {
-                    throw new InvalidDataException("A font file object has no dictionary.");
+                    throw new InvalidDataException("A font file object has no dictionary."); // not translated: a name written into the drawing, or of an edit
                 }
 
                 head = head.Insert(close, " /Filter /FlateDecode ");
@@ -1907,7 +1907,7 @@ namespace OpenCAD2D.Wpf
 
                 if (faceOffset > font.Length - 12)
                 {
-                    throw new InvalidDataException("A face directory lies beyond the font.");
+                    throw new InvalidDataException("A face directory lies beyond the font."); // not translated: a name written into the drawing, or of an edit
                 }
 
                 int face = (int)faceOffset;
@@ -1915,7 +1915,7 @@ namespace OpenCAD2D.Wpf
 
                 if (faceOffset + 12 + 16L * count > font.Length)
                 {
-                    throw new InvalidDataException("A face table list lies beyond the font.");
+                    throw new InvalidDataException("A face table list lies beyond the font."); // not translated: a name written into the drawing, or of an edit
                 }
 
                 for (int t = 0; t < count; t++)
@@ -1931,7 +1931,7 @@ namespace OpenCAD2D.Wpf
 
                     if (tableOffset > font.Length - 6)
                     {
-                        throw new InvalidDataException("A name table lies beyond the font.");
+                        throw new InvalidDataException("A name table lies beyond the font."); // not translated: a name written into the drawing, or of an edit
                     }
 
                     int table = (int)tableOffset;
@@ -1940,7 +1940,7 @@ namespace OpenCAD2D.Wpf
 
                     if (strings > font.Length || tableOffset + 6 + 12L * records > font.Length)
                     {
-                        throw new InvalidDataException("A name table directory lies beyond the font.");
+                        throw new InvalidDataException("A name table directory lies beyond the font."); // not translated: a name written into the drawing, or of an edit
                     }
 
                     for (int r = 0; r < records; r++)
@@ -1957,7 +1957,7 @@ namespace OpenCAD2D.Wpf
 
                         if (from < 0 || from + length > font.Length)
                         {
-                            throw new InvalidDataException("A name lies beyond the font.");
+                            throw new InvalidDataException("A name lies beyond the font."); // not translated: a name written into the drawing, or of an edit
                         }
 
                         string text = (U16(font, at) == 1 ? Latin : Encoding.BigEndianUnicode).GetString(
@@ -2010,7 +2010,7 @@ namespace OpenCAD2D.Wpf
 
             if ((long)directory + 12 + 16L * count > font.Length)
             {
-                throw new InvalidDataException("The font table directory lies beyond the font.");
+                throw new InvalidDataException("The font table directory lies beyond the font."); // not translated: a name written into the drawing, or of an edit
             }
 
             for (int i = 0; i < count; i++)
@@ -2021,7 +2021,7 @@ namespace OpenCAD2D.Wpf
 
                 if (offset + length > font.Length)
                 {
-                    throw new InvalidDataException("A table lies beyond the font.");
+                    throw new InvalidDataException("A table lies beyond the font."); // not translated: a name written into the drawing, or of an edit
                 }
 
                 tables[Latin.GetString(font, record, 4)] = new[] { (int)offset, (int)length };
@@ -2049,7 +2049,7 @@ namespace OpenCAD2D.Wpf
 
             if (head[1] < 54 || hhea[1] < 36 || maxp[1] < 6)
             {
-                throw new InvalidDataException("A table is short.");
+                throw new InvalidDataException("A table is short."); // not translated: a name written into the drawing, or of an edit
             }
 
             int format = U16(font, head[0] + 50);
@@ -2065,7 +2065,7 @@ namespace OpenCAD2D.Wpf
                 || hmtx[1] < metrics * 4 + (numGlyphs - metrics) * 2
             )
             {
-                throw new InvalidDataException("The font's tables do not agree.");
+                throw new InvalidDataException("The font's tables do not agree."); // not translated: a name written into the drawing, or of an edit
             }
 
             long Place(int glyph) => format == 0 ? U16(font, loca[0] + 2 * glyph) * 2L : U32(font, loca[0] + 4 * glyph);
@@ -2077,7 +2077,7 @@ namespace OpenCAD2D.Wpf
 
                 if (from > to || to > glyf[1])
                 {
-                    throw new InvalidDataException("A glyph lies beyond the glyf table.");
+                    throw new InvalidDataException("A glyph lies beyond the glyf table."); // not translated: a name written into the drawing, or of an edit
                 }
 
                 start = (int)from;
@@ -2110,7 +2110,7 @@ namespace OpenCAD2D.Wpf
 
                 if (end - start < 10)
                 {
-                    throw new InvalidDataException("A glyph is short.");
+                    throw new InvalidDataException("A glyph is short."); // not translated: a name written into the drawing, or of an edit
                 }
 
                 if ((short)U16(font, glyf[0] + start) >= 0)
@@ -2125,7 +2125,7 @@ namespace OpenCAD2D.Wpf
                 {
                     if (at + 4 > end)
                     {
-                        throw new InvalidDataException("A composite glyph ends early.");
+                        throw new InvalidDataException("A composite glyph ends early."); // not translated: a name written into the drawing, or of an edit
                     }
 
                     flags = U16(font, glyf[0] + at);
@@ -2133,7 +2133,7 @@ namespace OpenCAD2D.Wpf
 
                     if (part >= numGlyphs)
                     {
-                        throw new InvalidDataException("A composite glyph names a glyph the font has not.");
+                        throw new InvalidDataException("A composite glyph names a glyph the font has not."); // not translated: a name written into the drawing, or of an edit
                     }
 
                     if (!kept[part])
@@ -2321,7 +2321,7 @@ namespace OpenCAD2D.Wpf
         {
             if (at < 0 || at + 2 > data.Length)
             {
-                throw new InvalidDataException("A read lies beyond the font.");
+                throw new InvalidDataException("A read lies beyond the font."); // not translated: a name written into the drawing, or of an edit
             }
 
             return (data[at] << 8) | data[at + 1];
@@ -2331,7 +2331,7 @@ namespace OpenCAD2D.Wpf
         {
             if (at < 0 || at + 4 > data.Length)
             {
-                throw new InvalidDataException("A read lies beyond the font.");
+                throw new InvalidDataException("A read lies beyond the font."); // not translated: a name written into the drawing, or of an edit
             }
 
             return ((uint)data[at] << 24) | ((uint)data[at + 1] << 16) | ((uint)data[at + 2] << 8) | data[at + 3];

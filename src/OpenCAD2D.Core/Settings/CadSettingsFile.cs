@@ -293,7 +293,9 @@ namespace OpenCAD2D
 
                     if (!acquired)
                     {
-                        throw new IOException("Timed out waiting for the settings lock for " + full + ".");
+                        throw new IOException(
+                            CadTexts.Format("cmd.settings-file.timed-out-waiting-for-the-settings", full)
+                        );
                     }
 
                     work();
@@ -723,8 +725,8 @@ namespace OpenCAD2D
             {
                 MarkKept(source);
                 string status = targetUntouched
-                    ? " The target file was left unchanged and the finished copy is kept as "
-                    : " The target file may be damaged and the finished copy is kept as ";
+                    ? CadTexts.Get("cmd.settings-file.the-target-file-was-left-unchanged")
+                    : CadTexts.Get("cmd.settings-file.the-target-file-may-be-damaged");
                 throw new IOException(exception.Message + status + source + ".", exception);
             }
         }

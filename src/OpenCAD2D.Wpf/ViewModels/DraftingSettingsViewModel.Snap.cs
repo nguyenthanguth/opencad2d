@@ -313,33 +313,36 @@ namespace OpenCAD2D.Wpf
 
             if (CanEditSnapX && !Positive(_snapX, out values.SnapX))
             {
-                return Refuse(SnapXBox, "The snap spacing must be a number above nought.");
+                return Refuse(SnapXBox, CadTexts.Get("ui.drafting-settings.the-snap-spacing-must-be-a"));
             }
 
             if (CanEditSnapY && !Positive(_snapY, out values.SnapY))
             {
-                return Refuse(SnapYBox, "The snap spacing must be a number above nought.");
+                return Refuse(SnapYBox, CadTexts.Get("ui.drafting-settings.the-snap-spacing-must-be-a"));
             }
 
             // A distance below nought is taken, as SETVAR POLARDIST takes -1, PolarSnap then stepping by the snap X spacing.
             if (CanEditPolarDistance && !Number(_polarDistance, out values.PolarDistance))
             {
-                return Refuse(PolarDistanceBox, "The polar distance must be a number.");
+                return Refuse(PolarDistanceBox, CadTexts.Get("ui.drafting-settings.the-polar-distance-must-be-a"));
             }
 
             if (CanEditGridX && !Number(_gridX, out values.GridX))
             {
-                return Refuse(GridXBox, "The grid spacing must be a number, nought or above.");
+                return Refuse(GridXBox, CadTexts.Get("ui.drafting-settings.the-grid-spacing-must-be-a"));
             }
 
             if (!Number(_gridY, out values.GridY))
             {
-                return Refuse(GridYBox, "The grid spacing must be a number, nought or above.");
+                return Refuse(GridYBox, CadTexts.Get("ui.drafting-settings.the-grid-spacing-must-be-a"));
             }
 
             if (!WholeInRange(_majorLineEvery, 1, 100, out values.GridMajor))
             {
-                return Refuse(MajorLineEveryBox, "Requires an integer between 1 and 100.");
+                return Refuse(
+                    MajorLineEveryBox,
+                    CadTexts.Get("ui.drafting-settings.requires-an-integer-between-1-and")
+                );
             }
 
             FaultyBox = string.Empty;

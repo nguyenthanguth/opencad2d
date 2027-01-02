@@ -212,7 +212,7 @@ namespace OpenCAD2D
         /// <param name="path">The path, on a share or a network drive.</param>
         /// <returns>The sentence, as "The server \\plans\drawings has not answered yet."</returns>
         internal string NotAnswered(string path) =>
-            "The server " + ServerOf(path).TrimEnd('\\') + " has not answered yet.";
+            CadTexts.Format("cmd.share-probe.the-server-has-not-answered-yet", ServerOf(path).TrimEnd('\\'));
 
         // The root of a path on a share (\\server\share) or on a network drive; null for any other.
         private static string NetworkRootOf(string path)

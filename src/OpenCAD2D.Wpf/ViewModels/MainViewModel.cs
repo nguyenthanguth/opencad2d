@@ -30,13 +30,22 @@ namespace OpenCAD2D.Wpf
     public sealed partial class MainViewModel : ObservableObject
     {
         /// <summary>The line the command line shows before anything has been written to it, where no extension offers a new document of its own (<see cref="NewDocumentOffer"/>).</summary>
-        public const string NewDrawingWelcomeText = "Welcome. Ctrl+O opens a drawing, Ctrl+N starts a new drawing.";
+        public static string NewDrawingWelcomeText => CadTexts.Get("ui.main.welcome-ctrl-o-opens-a-drawing");
 
         /// <summary>The label at the top left of the canvas in model space.</summary>
         public const string ModelViewportLabel = "[-][Top][2D Wireframe]";
 
         /// <summary>The label at the top left of each tile of model space while it is tiled, the current tile's included: every tile looks down on the plan.</summary>
         public const string TileViewportLabel = "[-][Top][2D Wireframe]";
+
+        // The two labels above, one text, as the screen translates it.
+        internal static readonly string ViewportText = CadTexts.Lasting(
+            CadTexts.Join(
+                CadTexts.Join("[-][", CadTexts.Get("ui.main.viewport-top"), "]["),
+                CadTexts.Get("ui.new-view.2d-wireframe"),
+                "]"
+            )
+        );
 
         private const int HistoryShown = 3;
 
@@ -52,19 +61,25 @@ namespace OpenCAD2D.Wpf
         {
             "ByLayer",
             "ByBlock",
-            "Red",
-            "Yellow",
-            "Green",
-            "Cyan",
-            "Blue",
-            "Magenta",
-            "White",
+            CadTexts.Get("ui.main.red"),
+            CadTexts.Get("ui.main.yellow"),
+            CadTexts.Get("ui.main.green"),
+            CadTexts.Get("ui.main.cyan"),
+            CadTexts.Get("ui.main.blue"),
+            CadTexts.Get("ui.main.magenta"),
+            CadTexts.Get("ui.main.white"),
             SelectColorOption,
         };
 
-        private static readonly string[] BackgroundColorOptions = new[] { "None" }.Concat(ColorOptions).ToArray();
+        private static readonly string[] BackgroundColorOptions = new[] { CadTexts.Get("ui.main.none") }
+            .Concat(ColorOptions)
+            .ToArray();
 
-        private static readonly string[] FillColorOptions = new[] { "None", "Background" }
+        private static readonly string[] FillColorOptions = new[]
+        {
+            CadTexts.Get("ui.main.none"),
+            CadTexts.Get("ui.main.background"),
+        }
             .Concat(ColorOptions)
             .ToArray();
 
@@ -72,7 +87,7 @@ namespace OpenCAD2D.Wpf
         {
             "ByLayer",
             "ByBlock",
-            "Default",
+            CadTexts.Get("ui.main.default"),
             "0.00 mm",
             "0.05 mm",
             "0.09 mm",
@@ -146,6 +161,7 @@ namespace OpenCAD2D.Wpf
         public MainViewModel()
         {
             ConnectHelpSite();
+            CadUiLanguage.LanguageChanged += OnLanguageChanged;
 
             // Esc while a tool's overrule draws, on the window's thread.
             CadDrawOverrules.EscapeAsked = new CadEscapePoll().Pressed;
@@ -260,7 +276,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the line under the name of the app on the start screen.</summary>
         public string StartScreenText =>
-            NewDocumentOffer?.StartScreenText ?? "Start a drawing, open one, or go on with one you opened before.";
+            NewDocumentOffer?.StartScreenText ?? CadTexts.Get("ui.main.start-a-drawing-open-one-or");
 
         /// <summary>
         /// Ctrl+N: the new document an extension offers (<see cref="NewDocumentOffer"/>), else a new drawing from the default
@@ -470,17 +486,22 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                ChangeSettings(s => s.DrawingsShowOpenOnly = value, "the DRAWINGS list was set to open drawings only");
+                ChangeSettings(
+                    s => s.DrawingsShowOpenOnly = value,
+                    CadTexts.Get("ui.main.the-drawings-list-was-set-to")
+                );
                 RaiseDrawingsView();
             }
         }
 
         /// <summary>Gets what a click on the button of <see cref="DrawingsShowOpenOnly"/> does now: "Show open drawings only", or "Show every file of the folder" while it is on.</summary>
         public string DrawingsShowOpenOnlyToolTip =>
-            _settings.DrawingsShowOpenOnly ? "Show every file of the folder" : "Show open drawings only";
+            _settings.DrawingsShowOpenOnly
+                ? CadTexts.Get("ui.main.tip.show-every-file-of-the-folder")
+                : CadTexts.Get("ui.main.tip.show-open-drawings-only");
 
         /// <summary>Gets the text of the chip All, with the number of files: "All 3". With open drawings only, the number of them.</summary>
-        public string AllChipText => "All " + Count(Shown().Count());
+        public string AllChipText => CadTexts.Format("ui.main.all", Count(Shown().Count()));
 
         /// <summary>
         /// Gets the text of the chip of plain drawings, with the number of DWG and DXF files no extension describes: "DWG/DXF 3".
@@ -512,8 +533,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the text of the chip of the files out of date, with their number: "Out of date 1".</summary>
         public string OutOfDateChipText =>
-            "Out of date "
-            + Count(Shown(_files.Values).Count(f => f.Info(_extensions)?.State == CadFileState.OutOfDate));
+            CadTexts.Format(
+                "ui.main.out-of-date",
+                Count(Shown(_files.Values).Count(f => f.Info(_extensions)?.State == CadFileState.OutOfDate))
+            );
 
         /// <summary>Gets whether a drawing is shown; false on the start screen.</summary>
         public bool HasDocument => _current != null;
@@ -583,10 +606,14 @@ namespace OpenCAD2D.Wpf
                     && System.IO.Path.IsPathRooted(_current.Document.FileName)
                         ? _current.Document.FileName
                         : _current.Document.Title;
-                string title =
-                    (_current.Info(_extensions)?.Title ?? named)
-                    + (_current.Document.IsReadOnly ? " - Read Only" : string.Empty)
-                    + (HasUnsavedChanges ? "*" : string.Empty);
+                string title = _current.Info(_extensions)?.Title ?? named;
+
+                if (_current.Document.IsReadOnly)
+                {
+                    title = CadTexts.Join(title, CadTexts.Get("ui.main.read-only-of-title"));
+                }
+
+                title = HasUnsavedChanges ? CadTexts.Join(title, "*") : title;
                 CadSpace space = Space;
                 return space == null || space.IsModel ? title : title + " · " + space.Name;
             }
@@ -610,8 +637,9 @@ namespace OpenCAD2D.Wpf
         /// while model space is tiled, whichever tile is current, and empty in a layout.
         /// </summary>
         public string ViewportLabel =>
-            Document?.BlockEditor is CadBlockEditor editor ? "[-][Block Editor: " + editor.Name + "][2D Wireframe]"
-            : IsModelSpace ? (ModelTiles?.IsTiled == true ? TileViewportLabel : ModelViewportLabel)
+            Document?.BlockEditor is CadBlockEditor editor
+                ? CadTexts.Format("ui.main.block-editor-2d-wireframe", editor.Name)
+            : IsModelSpace ? ViewportText
             : string.Empty;
 
         /// <summary>Gets the text of the selection box of Properties: "No selection", "Line (1)", "Circle (2)".</summary>
@@ -718,7 +746,7 @@ namespace OpenCAD2D.Wpf
                 }
 
                 CadEditResult result = SelectedHandles() is List<string> selected
-                    ? SetOnOpenLayers(selected, "Layer", value.Name)
+                    ? SetOnOpenLayers(selected, CadTexts.Get("ui.main.layer"), value.Name)
                     : _current.Document.TellingVariables(() =>
                         CadLayerEditor.SetCurrent(_current.Document, value.Name)
                     );
@@ -750,7 +778,12 @@ namespace OpenCAD2D.Wpf
         public ObservableCollection<string> History => _history;
 
         /// <summary>Takes the oldest lines off the history that are past the number the settings keep.</summary>
-        private void TrimHistory() => _history.RemoveFirst(_history.Count - _settings.CommandHistoryLinesKept);
+        private void TrimHistory()
+        {
+            // Twice the lines kept, for those of other drawings written meanwhile: a change of language shows them all.
+            CadTexts.LinesHeld = 2 * _settings.CommandHistoryLinesKept;
+            _history.RemoveFirst(_history.Count - _settings.CommandHistoryLinesKept);
+        }
 
         /// <summary>
         /// Gets how many lines have been added to <see cref="History"/> since the view model was made, those taken off the top
@@ -788,12 +821,20 @@ namespace OpenCAD2D.Wpf
                 ? new[] { NewDocumentOffer?.WelcomeText ?? NewDrawingWelcomeText }
                 : History.Skip(Math.Max(0, History.Count - HistoryShown)).ToList();
 
+        // The words this model put together are asked for again; those of XAML follow by themselves.
+        private void OnLanguageChanged(object sender, EventArgs e)
+        {
+            Raise(nameof(Prompt));
+            Raise(nameof(DynamicInputPrompt));
+        }
+
         /// <summary>
         /// Gets the prompt of the command running, empty with none, on one line: a prompt AutoCAD breaks in two ("Specify dimension
         /// line location or" and "[Mtext/Text/Angle/Horizontal/Vertical/Rotated]:") is broken in the history only, where the
         /// answer is written; the space a line is wrapped at (TRIM's " [cuTting edges/...]:") joins the two with one space.
         /// </summary>
-        public string Prompt => (Session?.PromptText ?? string.Empty).Replace("\n ", " ").Replace('\n', ' ');
+        public string Prompt =>
+            CadUiLanguage.Show(Session?.PromptText ?? string.Empty).Replace("\n ", " ").Replace('\n', ' ');
 
         /// <summary>Gets whether a command is running.</summary>
         public bool IsCommandRunning => Session?.IsRunning ?? false;
@@ -858,7 +899,7 @@ namespace OpenCAD2D.Wpf
                 ? string.Empty
                 : BlockEditorStatus
                     ?? _current.Info(_extensions)?.StatusText
-                    ?? (HasUnsavedChanges ? "Unsaved changes" : "Saved");
+                    ?? (HasUnsavedChanges ? CadTexts.Get("ui.main.unsaved-changes") : CadTexts.Get("ui.main.saved"));
 
         /// <summary>Gets a second state text an extension gives for a document of its own, drawn as a warning; empty for none.</summary>
         public string StatusNote => _current?.Info(_extensions)?.StatusNote ?? string.Empty;
@@ -936,7 +977,7 @@ namespace OpenCAD2D.Wpf
             catch (Exception ex)
                 when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
             {
-                Say("Cannot open " + path + ": " + ex.Message);
+                Say(CadTexts.Format("ui.main.cannot-open", path, ex.Message));
                 return false;
             }
 
@@ -945,7 +986,7 @@ namespace OpenCAD2D.Wpf
 
             if (silent != null)
             {
-                Say("Cannot open " + full + ": " + silent);
+                Say(CadTexts.Format("ui.main.cannot-open", full, silent));
                 return false;
             }
 
@@ -1083,13 +1124,12 @@ namespace OpenCAD2D.Wpf
             }
 
             Say(
-                "Opened "
-                    + document.Title
-                    + ": "
-                    + Count(document.EntityCount)
-                    + " entities, "
-                    + Count(document.Layers.Count)
-                    + " layers."
+                CadTexts.Format(
+                    "ui.main.opened-entities-layers",
+                    document.Title,
+                    Count(document.EntityCount),
+                    Count(document.Layers.Count)
+                )
             );
             SayReadLosses(document);
             SayOpenedReadOnly(document.ReadOnlyReason);
@@ -1141,7 +1181,7 @@ namespace OpenCAD2D.Wpf
             key = key ?? document.FileName ?? document.Title;
             string folder =
                 string.IsNullOrEmpty(document.FileName) || !System.IO.Path.IsPathRooted(document.FileName)
-                    ? "Open drawings"
+                    ? CadTexts.Get("ui.main.open-drawings")
                     : System.IO.Path.GetDirectoryName(document.FileName);
             CadDocument replaced = null;
             string meanwhile = null;
@@ -1168,7 +1208,12 @@ namespace OpenCAD2D.Wpf
                         if (System.IO.Path.IsPathRooted(key))
                         {
                             Show(known);
-                            Say(System.IO.Path.GetFileName(key) + " is open with changes not saved; close it first.");
+                            Say(
+                                CadTexts.Format(
+                                    "ui.main.is-open-with-changes-not-saved",
+                                    System.IO.Path.GetFileName(key)
+                                )
+                            );
                             return;
                         }
 
@@ -1208,13 +1253,12 @@ namespace OpenCAD2D.Wpf
 
             RaiseOpenDocumentsChanged();
             Say(
-                "Opened "
-                    + document.Title
-                    + ": "
-                    + Count(document.EntityCount)
-                    + " entities, "
-                    + Count(document.Layers.Count)
-                    + " layers."
+                CadTexts.Format(
+                    "ui.main.opened-entities-layers",
+                    document.Title,
+                    Count(document.EntityCount),
+                    Count(document.Layers.Count)
+                )
             );
             SayOpenedReadOnly(meanwhile);
         }
@@ -1509,7 +1553,7 @@ namespace OpenCAD2D.Wpf
             else
             {
                 // At the Command prompt Esc says so, as AutoCAD's does.
-                _current.Session.Write("*Cancel*");
+                _current.Session.Write(CadTexts.Get("cmd.common.cancel"));
                 SyncHistory();
                 ClearSelection();
             }
@@ -1626,7 +1670,7 @@ namespace OpenCAD2D.Wpf
 
                 if (trimmed.Length > 0)
                 {
-                    Say("Command: " + trimmed.ToUpperInvariant());
+                    Say(CadTexts.Format("ui.main.command", trimmed.ToUpperInvariant()));
                     string command = WithoutCommandPrefixes(trimmed);
 
                     // NEW and QNEW need no drawing open: they make one, NEW from the template chosen in Select Template.
@@ -1660,8 +1704,8 @@ namespace OpenCAD2D.Wpf
                         // With drawings open behind it the Start tab is what refuses, as AutoCAD's takes no commands.
                         Say(
                             _files.Values.Any(f => f.Document != null)
-                                ? "The Start tab takes no commands: click a drawing's tab, or type NEW or OPEN."
-                                : "No drawing is open: Ctrl+O opens a drawing."
+                                ? CadTexts.Get("ui.main.the-start-tab-takes-no-commands")
+                                : CadTexts.Get("ui.main.no-drawing-is-open-ctrl-o")
                         );
                     }
                 }
@@ -1962,7 +2006,7 @@ namespace OpenCAD2D.Wpf
                 {
                     if (!OpenQuickCalc())
                     {
-                        Say("QuickCalc is shown by the window.");
+                        Say(CadTexts.Get("ui.main.quickcalc-is-shown-by-the-window"));
                     }
 
                     return true;
@@ -1992,7 +2036,7 @@ namespace OpenCAD2D.Wpf
                 {
                     if (_current.Session.IsRunning)
                     {
-                        Say(CadBlockEditor.NotAllowed);
+                        Say(CadBlockEditor.NotAllowedSaid);
                         return true;
                     }
 
@@ -2181,8 +2225,8 @@ namespace OpenCAD2D.Wpf
                 {
                     Say(
                         _current.Document.HasFile
-                            ? "The drawing was opened from a DXF of R12: save it with Save As."
-                            : "The drawing has no file yet: save it with Save As."
+                            ? CadTexts.Get("ui.main.the-drawing-was-opened-from-a")
+                            : CadTexts.Get("ui.main.the-drawing-has-no-file-yet")
                     );
                     return false;
                 }
@@ -2209,7 +2253,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            Say(CadBlockEditor.NotAllowed);
+            Say(CadBlockEditor.NotAllowedSaid);
             return true;
         }
 
@@ -2270,7 +2314,7 @@ namespace OpenCAD2D.Wpf
             catch (Exception ex)
                 when (ex is ArgumentException || ex is NotSupportedException || ex is System.IO.PathTooLongException)
             {
-                Say("Cannot save " + path + ": " + ex.Message);
+                Say(CadTexts.Format("ui.main.cannot-save", path, ex.Message));
                 return false;
             }
 
@@ -2370,7 +2414,9 @@ namespace OpenCAD2D.Wpf
 
                 if (taken)
                 {
-                    Say(CadSettingsFile.FileNameOf(target) + " is open as another drawing; close it first.");
+                    Say(
+                        CadTexts.Format("ui.main.is-open-as-another-drawing-close", CadSettingsFile.FileNameOf(target))
+                    );
                     return false;
                 }
 
@@ -2381,7 +2427,11 @@ namespace OpenCAD2D.Wpf
 
                 try
                 {
-                    using (CadProgressMeter meter = Progress.Start("Saving " + System.IO.Path.GetFileName(target)))
+                    using (
+                        CadProgressMeter meter = Progress.Start(
+                            CadTexts.Format("ui.main.saving", System.IO.Path.GetFileName(target))
+                        )
+                    )
                     {
                         if (template != null)
                         {
@@ -2424,9 +2474,7 @@ namespace OpenCAD2D.Wpf
                             if (dwg == null && dxf != "AC1032" && CadDrawingFile.IsDwgName(path))
                             {
                                 throw new NotSupportedException(
-                                    "A DWG is written as AutoCAD 2018 (AC1032), 2013 (AC1027), 2010 (AC1024), 2007 (AC1021), 2004 (AC1018) or 2000 (AC1015) only, not as a DXF of "
-                                        + dxf
-                                        + "."
+                                    CadTexts.Format("ui.main.a-dwg-is-written-as-autocad", dxf)
                                 );
                             }
 
@@ -2471,7 +2519,7 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
-                Say("Cannot save " + path + ": " + ex.Message);
+                Say(CadTexts.Format("ui.main.cannot-save", path, ex.Message));
                 return false;
             }
 
@@ -2547,11 +2595,11 @@ namespace OpenCAD2D.Wpf
 
             if (copy != null)
             {
-                told("Saved " + copy + ".");
+                told(CadTexts.Format("ui.main.saved-2", copy));
 
                 if (left.LeftOutOfDwg.Length > 0)
                 {
-                    told("Left out of the DWG: " + left.LeftOutOfDwg + ".");
+                    told(CadTexts.Format("ui.main.left-out-of-the-dwg", left.LeftOutOfDwg));
                 }
 
                 foreach (string sentence in left.LeftOutOfDxf)
@@ -2564,7 +2612,7 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            told("Saved " + full + ".");
+            told(CadTexts.Format("ui.main.saved-2", full));
             CadCommands.SayLeftOut(document, told);
 
             RaiseModified();
@@ -2670,7 +2718,7 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            return new CadExportJob("Save Drawing As", types, type, file);
+            return new CadExportJob(CadTexts.Get("ui.main.title.save-drawing-as"), types, type, file);
         }
 
         /// <summary>Makes the template folder where it is missing; false where it cannot be made.</summary>
@@ -3038,7 +3086,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                _saidWithNone.Add(line);
+                _saidWithNone.Add(CadTexts.Keep(line));
                 History.Add(line);
                 Log(new[] { line });
                 HistoryAdded++;
@@ -3438,7 +3486,7 @@ namespace OpenCAD2D.Wpf
                     }
                     else
                     {
-                        ((CadCommandSession)sender).Write("Options is shown by the window.");
+                        ((CadCommandSession)sender).Write(CadTexts.Get("ui.main.options-is-shown-by-the-window"));
                     }
 
                     e.Handled = true;
@@ -3490,7 +3538,7 @@ namespace OpenCAD2D.Wpf
                             long said = HistoryAdded;
                             e.Answer = SaveAs(routine.FileName, routine.FileType, null, null, asking)
                                 ? null
-                                : SaidSince(said, "The drawing could not be saved.");
+                                : SaidSince(said, CadTexts.Get("ui.main.the-drawing-could-not-be-saved"));
                             e.Handled = true;
                         }
                     }
@@ -3632,10 +3680,10 @@ namespace OpenCAD2D.Wpf
                     OnEtransmitSetupsRequested(e);
                     break;
                 case "ETRANSMITRUN":
-                    OnStoppableRunRequested(e, "Creating the transmittal");
+                    OnStoppableRunRequested(e, CadTexts.Get("ui.main.creating-the-transmittal"));
                     break;
                 case "STLOUTRUN":
-                    OnStoppableRunRequested(e, "Writing the STL file");
+                    OnStoppableRunRequested(e, CadTexts.Get("ui.main.writing-the-stl-file"));
                     break;
                 case "LONGRUN":
                     OnLongRunRequested(e);
@@ -4100,31 +4148,31 @@ namespace OpenCAD2D.Wpf
             switch (toggle.Name)
             {
                 case "GRID":
-                    name = "Grid";
+                    name = CadTexts.Get("ui.main.grid");
                     break;
                 case "SNAP":
-                    name = "Snap";
+                    name = CadTexts.Get("ui.main.snap");
                     break;
                 case "ORTHO":
-                    name = "Ortho";
+                    name = CadTexts.Get("ui.main.ortho");
                     break;
                 case "POLAR":
-                    name = "Polar";
+                    name = CadTexts.Get("ui.main.polar");
                     break;
                 case "OSNAP":
-                    name = "Osnap";
+                    name = CadTexts.Get("ui.main.osnap");
                     break;
                 case "OTRACK":
-                    name = "Object Snap Tracking";
+                    name = CadTexts.Get("ui.main.object-snap-tracking");
                     break;
                 case "DYN":
-                    name = "Dynamic Input";
+                    name = CadTexts.Get("ui.main.dynamic-input");
                     break;
                 default:
                     return;
             }
 
-            Say("<" + name + (toggle.IsOn ? " on>" : " off>"));
+            Say(toggle.IsOn ? CadTexts.Format("ui.main.toggle-on", name) : CadTexts.Format("ui.main.toggle-off", name));
         }
 
         private void ApplyToggles()
@@ -4618,14 +4666,14 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void ShowOverLimit(int count, int limit)
         {
-            string label = count.ToString(CultureInfo.InvariantCulture) + " objects selected";
+            string label = CadTexts.Format("ui.main.objects-selected", count.ToString(CultureInfo.InvariantCulture));
             _kindName = null;
             _kindRows = new[] { new CadSelectionKind(null, label, new List<string>()) };
             SelectionKinds = new[] { label };
-            PropertiesBanner =
-                "The limit for the Properties palette is "
-                + limit.ToString(CultureInfo.InvariantCulture)
-                + " objects (PROPOBJLIMIT).";
+            PropertiesBanner = CadTexts.Format(
+                "ui.main.the-limit-for-the-properties-palette",
+                limit.ToString(CultureInfo.InvariantCulture)
+            );
             SelectionLabel = label;
             PropertyGroups = Array.Empty<PropertyGroupViewModel>();
             Raise(nameof(IsPickAddOn));
@@ -4695,7 +4743,7 @@ namespace OpenCAD2D.Wpf
                 case "Standard scale":
                     return CadViewports.StandardScales;
                 case "Display locked":
-                    return new[] { "Yes", "No" };
+                    return new[] { CadTexts.Get("ui.main.yes"), CadTexts.Get("ui.main.no") };
                 default:
                     return null;
             }
@@ -4862,7 +4910,7 @@ namespace OpenCAD2D.Wpf
 
             if (PickColor == null)
             {
-                Say("The Select Color dialog is shown by the window.");
+                Say(CadTexts.Get("ui.main.the-select-color-dialog-is-shown"));
             }
             else if (PickColor(dialog) && (old == null || !dialog.Color.Equals(old)))
             {
@@ -4918,7 +4966,7 @@ namespace OpenCAD2D.Wpf
                 FileRows.Add(
                     new FileRowViewModel(
                         true,
-                        group.Key == NotSavedKey ? "Not saved"
+                        group.Key == NotSavedKey ? CadTexts.Get("ui.main.not-saved")
                             : group.Key[0] == '0' ? key + " · " + kinds
                             : key,
                         null,
@@ -5195,19 +5243,20 @@ namespace OpenCAD2D.Wpf
                 if (Document != null)
                 {
                     int layouts = Document.Spaces.Count - 1;
-                    return Kind
-                        + " · "
-                        + Count(Document.EntityCount)
-                        + " entities · "
-                        + Count(layouts)
-                        + (layouts == 1 ? " layout" : " layouts");
+                    return CadTexts.Plural(
+                        "ui.main.entities-layouts",
+                        layouts,
+                        Kind,
+                        Count(Document.EntityCount),
+                        Count(layouts)
+                    );
                 }
 
                 try
                 {
                     var info = new FileInfo(Path);
                     return info.Exists
-                        ? Kind + " · " + Count((int)Math.Max(1, (info.Length + 1023) / 1024)) + " KB"
+                        ? CadTexts.Format("ui.main.kb-2", Kind, Count((int)Math.Max(1, (info.Length + 1023) / 1024)))
                         : Kind;
                 }
                 catch (Exception ex)

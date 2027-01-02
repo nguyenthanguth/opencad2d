@@ -41,7 +41,7 @@ namespace OpenCAD2D
             if (own == null)
             {
                 return CadEditResult.Refuse(
-                    KindName(problem.Kind) + " '" + problem.Name + "' is no longer in the drawing."
+                    CadTexts.Format("error.dws-check.is-no-longer-in-the-drawing", KindName(problem.Kind), problem.Name)
                 );
             }
 
@@ -54,7 +54,7 @@ namespace OpenCAD2D
                 && Is(document.Database.MLeaderstyle, problem.Name)
             )
             {
-                return CadEditResult.Refuse("Unable to merge MLeader Styles.");
+                return CadEditResult.Refuse(CadTexts.Get("error.dws-check.unable-to-merge-mleader-styles"));
             }
             document.BeginGroup(Step);
 
@@ -172,7 +172,7 @@ namespace OpenCAD2D
 
             if (result.Succeeded && (made || stated))
             {
-                var planned = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer " + to.Name, null, null);
+                var planned = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer " + to.Name, null, null); // not translated: the name of an edit, read by programs
                 CadEditResult rest = document.ApplyEdit(Step, new[] { planned }, s =>
                 {
                     DxfLayerTableRecord layer = s.Database.LayerTable[replacement.Name];
@@ -823,7 +823,7 @@ namespace OpenCAD2D
             if (Record(document.Database, problem.Kind, problem.Name) == null)
             {
                 return CadEditResult.Refuse(
-                    KindName(problem.Kind) + " '" + problem.Name + "' is no longer in the drawing."
+                    CadTexts.Format("error.dws-check.is-no-longer-in-the-drawing", KindName(problem.Kind), problem.Name)
                 );
             }
 

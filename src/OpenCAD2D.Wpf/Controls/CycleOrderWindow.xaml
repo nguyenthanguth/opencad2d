@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.CycleOrderWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Width="340"
     Height="270"
     WindowStyle="None"
@@ -41,9 +42,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.cycle-order.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -56,7 +62,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.cycle-order.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -65,7 +71,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.cycle-order.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnClose"
@@ -77,21 +83,21 @@
             <DockPanel Margin="16,12">
                 <TextBlock
                     DockPanel.Dock="Top"
-                    Text="Grips Ctrl cycles through at INSERT"
+                    Text="{local:T ui.cycle-order.grips-ctrl-cycles-through-at-insert}"
                     Foreground="{StaticResource GhTextMuted}"
                     Margin="0,0,0,3"
                 />
-                <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0" Width="96">
+                <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0" MinWidth="96">
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Move Up"
+                        Content="{local:T ui.cycle-order.move-up}"
                         Command="{Binding MoveUpCommand}"
                         Margin="0,0,0,6"
                         Padding="10,5"
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Move Down"
+                        Content="{local:T ui.cycle-order.move-down}"
                         Command="{Binding MoveDownCommand}"
                         Padding="10,5"
                     />
@@ -104,7 +110,7 @@
                         BorderThickness="1,1,1,0"
                         Padding="7,3"
                     >
-                        <TextBlock Text="Cycling     Grip" FontWeight="SemiBold" />
+                        <TextBlock Text="{local:T ui.cycle-order.cycling-grip}" FontWeight="SemiBold" />
                     </Border>
                     <ListBox
                         x:Name="List"
@@ -118,7 +124,7 @@
                         ItemContainerStyle="{StaticResource StyleListItem}"
                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                         PreviewKeyDown="OnListKey"
-                        AutomationProperties.Name="Grips"
+                        AutomationProperties.Name="{local:T ui.cycle-order.reader.grips}"
                     >
                         <ListBox.ItemTemplate>
                             <DataTemplate>
@@ -128,9 +134,9 @@
                                         IsChecked="{Binding Cycling, Mode=TwoWay}"
                                         Width="52"
                                         Margin="6,0,0,0"
-                                        AutomationProperties.Name="{Binding Name}"
+                                        AutomationProperties.Name="{local:Shown Name}"
                                     />
-                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{local:Shown Name}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>

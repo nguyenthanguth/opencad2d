@@ -240,7 +240,7 @@ namespace OpenCAD2D
             !Is(entity)
                 ? entity.GeometricExtents
                 : BoxOf((DxfUnknownEntity)entity)
-                    ?? throw new InvalidOperationException("The entity has no shape the library reads.");
+                    ?? throw new InvalidOperationException("The entity has no shape the library reads."); // not translated: for programmers (D9)
 
         /// <summary>
         /// The box of an entity moved by a transformation: of a 3DSOLID, a BODY or a surface that of its own box moved, which a
@@ -484,14 +484,10 @@ namespace OpenCAD2D
                 ", ",
                 lost.Select(kind => kind.Key + " " + kind.Value.ToString(CultureInfo.InvariantCulture))
             );
+            // The drawing holds the sentence for as long as it is open.
             return new[]
             {
-                partly.ToString(CultureInfo.InvariantCulture)
-                    + (partly == 1 ? " solid or surface" : " solids or surfaces")
-                    + " of this drawing cannot be drawn whole ("
-                    + kinds
-                    + "). The drawing keeps "
-                    + (partly == 1 ? "it as it is." : "them as they are."),
+                CadTexts.Lasting(CadTexts.Plural("cmd.solids.solids-or-surfaces-of-this-drawing", partly, kinds)),
             };
         }
     }

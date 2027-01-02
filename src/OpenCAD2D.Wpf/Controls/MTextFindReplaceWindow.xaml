@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.MTextFindReplaceWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Find and Replace"
+    Title="{local:T ui.mtext-find-replace.title.find-and-replace}"
     Width="470"
     SizeToContent="Height"
     WindowStyle="None"
@@ -48,15 +49,20 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.mtext-find-replace.tip.close}"
                     />
-                    <TextBlock Text="Find and Replace" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.mtext-find-replace.find-and-replace}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
             <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,8">
                 <TextBlock
-                    Text="{Binding FindMessage}"
+                    Text="{local:Shown FindMessage}"
                     MinHeight="16"
                     Foreground="{StaticResource GhTextMuted}"
                     TextTrimming="CharacterEllipsis"
@@ -68,59 +74,71 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="16" />
-                    <ColumnDefinition Width="120" />
+                    <ColumnDefinition Width="Auto" MinWidth="120" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel>
-                    <TextBlock Style="{StaticResource StyleLabel}" Text="Find what:" Margin="0,0,0,4" />
+                    <TextBlock
+                        Style="{StaticResource StyleLabel}"
+                        Text="{local:T ui.mtext-find-replace.find-what}"
+                        Margin="0,0,0,4"
+                    />
                     <TextBox
                         x:Name="FindBox"
                         Style="{StaticResource StyleBox}"
                         Padding="6,3"
                         Margin="0,0,0,10"
-                        AutomationProperties.Name="Find what"
+                        AutomationProperties.Name="{local:T ui.mtext-find-replace.reader.find-what}"
                         Text="{Binding FindText, UpdateSourceTrigger=PropertyChanged}"
                     />
-                    <TextBlock Style="{StaticResource StyleLabel}" Text="Replace with:" Margin="0,0,0,4" />
+                    <TextBlock
+                        Style="{StaticResource StyleLabel}"
+                        Text="{local:T ui.mtext-find-replace.replace-with}"
+                        Margin="0,0,0,4"
+                    />
                     <TextBox
                         Style="{StaticResource StyleBox}"
                         Padding="6,3"
                         Margin="0,0,0,2"
-                        AutomationProperties.Name="Replace with"
+                        AutomationProperties.Name="{local:T ui.mtext-find-replace.reader.replace-with}"
                         Text="{Binding ReplaceText, UpdateSourceTrigger=PropertyChanged}"
                     />
-                    <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Options" Margin="0">
+                    <HeaderedContentControl
+                        Style="{StaticResource BlockGroup}"
+                        Header="{local:T ui.mtext-find-replace.options}"
+                        Margin="0"
+                    >
                         <StackPanel>
                             <CheckBox
                                 Style="{StaticResource BlockCheck}"
-                                Content="Match case"
+                                Content="{local:T ui.mtext-find-replace.match-case}"
                                 IsChecked="{Binding MatchCase, Mode=TwoWay}"
-                                AutomationProperties.Name="Match case"
+                                AutomationProperties.Name="{local:T ui.mtext-find-replace.reader.match-case}"
                             />
                             <CheckBox
                                 Style="{StaticResource BlockCheck}"
-                                Content="Whole words only"
+                                Content="{local:T ui.mtext-find-replace.whole-words-only}"
                                 IsChecked="{Binding WholeWords, Mode=TwoWay}"
-                                AutomationProperties.Name="Whole words only"
+                                AutomationProperties.Name="{local:T ui.mtext-find-replace.reader.whole-words-only}"
                             />
                             <CheckBox
                                 Style="{StaticResource BlockCheck}"
-                                Content="Use wildcards"
+                                Content="{local:T ui.mtext-find-replace.use-wildcards}"
                                 IsChecked="{Binding UseWildcards, Mode=TwoWay}"
-                                AutomationProperties.Name="Use wildcards"
-                                ToolTip="* any run of characters, ? one character, # a digit, @ a letter, [AB] one of those"
+                                AutomationProperties.Name="{local:T ui.mtext-find-replace.reader.use-wildcards}"
+                                ToolTip="{local:T ui.mtext-find-replace.tip.any-run-of-characters-one-character}"
                             />
                             <CheckBox
                                 Style="{StaticResource BlockCheck}"
-                                Content="Match diacritics"
+                                Content="{local:T ui.mtext-find-replace.match-diacritics}"
                                 IsChecked="{Binding MatchDiacritics, Mode=TwoWay}"
-                                AutomationProperties.Name="Match diacritics"
+                                AutomationProperties.Name="{local:T ui.mtext-find-replace.reader.match-diacritics}"
                             />
                             <CheckBox
                                 Style="{StaticResource BlockCheck}"
-                                Content="Match half/full width forms"
+                                Content="{local:T ui.mtext-find-replace.match-half-full-width-forms}"
                                 IsChecked="{Binding MatchHalfFullWidth, Mode=TwoWay}"
-                                AutomationProperties.Name="Match half/full width forms"
+                                AutomationProperties.Name="{local:T ui.mtext-find-replace.reader.match-half-full-width-forms}"
                                 Margin="0"
                             />
                         </StackPanel>
@@ -133,20 +151,20 @@
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,0,6"
-                        Content="Find Next"
+                        Content="{local:T ui.mtext-find-replace.find-next}"
                         Command="{Binding FindNextCommand}"
                         IsDefault="True"
                     />
                     <Button
                         Style="{StaticResource Side}"
-                        Content="Replace"
+                        Content="{local:T ui.mtext-find-replace.replace}"
                         Padding="14,5"
                         MinWidth="75"
                         Command="{Binding ReplaceCommand}"
                     />
                     <Button
                         Style="{StaticResource Side}"
-                        Content="Replace All"
+                        Content="{local:T ui.mtext-find-replace.replace-all}"
                         Padding="14,5"
                         MinWidth="75"
                         Command="{Binding ReplaceAllCommand}"
@@ -154,7 +172,7 @@
                     <Button
                         Style="{StaticResource GhCloseButton}"
                         Margin="0,10,0,0"
-                        Content="Close"
+                        Content="{local:T ui.mtext-find-replace.close}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnClose"

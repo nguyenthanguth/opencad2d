@@ -122,7 +122,7 @@ namespace OpenCAD2D
         )
         {
             // Esc stops it from here on: nothing is written before the one edit, which takes itself back.
-            using CadProgressMeter meter = c.LongWork("Deleting duplicate objects");
+            using CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.overkill.deleting-duplicate-objects"));
             var chosen = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
             var entities = new List<DxfEntity>();
             HashSet<string> clippedBoundaries = null;

@@ -172,7 +172,7 @@ namespace OpenCAD2D.Wpf
 
         public int PageCount => Request.Pdf?.Pages.Count ?? 0;
 
-        public string OfPages => "of " + PageCount.ToString(CultureInfo.InvariantCulture);
+        public string OfPages => CadTexts.Format("ui.pdf-import.of", PageCount.ToString(CultureInfo.InvariantCulture));
 
         /// <summary>Gets or sets the page as typed; a number of a page chooses it.</summary>
         public string PageText
@@ -254,7 +254,10 @@ namespace OpenCAD2D.Wpf
                     return string.Empty;
                 }
 
-                return "1 mm of paper = " + (scale / 25.4).ToString("0.####", CultureInfo.InvariantCulture);
+                return CadTexts.Format(
+                    "ui.pdf-import.1-mm-of-paper",
+                    (scale / 25.4).ToString("0.####", CultureInfo.InvariantCulture)
+                );
             }
         }
 
@@ -288,15 +291,17 @@ namespace OpenCAD2D.Wpf
                     || page > PageCount
                 )
                 {
-                    return "There is no such page.";
+                    return CadTexts.Get("ui.pdf-import.there-is-no-such-page");
                 }
 
                 if (!TryNumber(_scaleText, out double scale) || !(scale > 0.0))
                 {
-                    return "Value must be positive and nonzero.";
+                    return CadTexts.Get("ui.pdf-import.value-must-be-positive-and-nonzero");
                 }
 
-                return TryNumber(_rotationText, out _) ? string.Empty : "Requires valid numeric angle.";
+                return TryNumber(_rotationText, out _)
+                    ? string.Empty
+                    : CadTexts.Get("ui.pdf-import.requires-valid-numeric-angle");
             }
         }
 
@@ -372,7 +377,7 @@ namespace OpenCAD2D.Wpf
             string file = Request.FileName;
             int number = Request.Page;
             Picture = null;
-            Summary = "Reading the page...";
+            Summary = CadTexts.Get("ui.pdf-import.reading-the-page");
             Background(() =>
             {
                 PdfImportPagePreview shown;
@@ -384,7 +389,7 @@ namespace OpenCAD2D.Wpf
                 catch (Exception exception) when (!(exception is OutOfMemoryException))
                 {
                     GeometryHelperLog.Warn("PdfImportViewModel: page " + number + " could not be shown.", exception);
-                    shown = new PdfImportPagePreview(null, "The page could not be read.");
+                    shown = new PdfImportPagePreview(null, CadTexts.Get("ui.pdf-import.the-page-could-not-be-read"));
                 }
                 _dispatcher.BeginInvoke(
                     new Action(() =>
@@ -458,20 +463,18 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            string summary =
-                Millimetres(page.Width * page.UserUnit)
-                + " x "
-                + Millimetres(page.Height * page.UserUnit)
-                + " mm. "
-                + Count(lines, "line")
-                + ", "
-                + Count(texts, "text")
-                + ", "
-                + Count(images, "image");
+            string summary = CadTexts.Format(
+                "ui.pdf-import.page-summary",
+                Millimetres(page.Width * page.UserUnit),
+                Millimetres(page.Height * page.UserUnit),
+                CadTexts.Plural("ui.pdf-import.lines", lines, Count(lines)),
+                CadTexts.Plural("ui.pdf-import.texts", texts, Count(texts)),
+                CadTexts.Plural("ui.pdf-import.images", images, Count(images))
+            );
 
             if (images > 0 && lines == 0 && fills == 0 && texts == 0)
             {
-                summary += ". A scan: only Raster images brings something.";
+                summary = CadTexts.Join(summary, ". ", CadTexts.Get("ui.pdf-import.a-scan"));
             }
 
             return new PdfImportPagePreview(CadStylePreview.PdfPage(file, number, 400, 260), summary);
@@ -480,11 +483,8 @@ namespace OpenCAD2D.Wpf
         private static string Millimetres(double points) =>
             (points * 25.4 / 72.0).ToString("0", CultureInfo.InvariantCulture);
 
-        private static string Count(int count, string what) =>
-            count.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', ' ')
-            + " "
-            + what
-            + (count == 1 ? "" : "s");
+        // A count with its thousands apart, as {1} of a counted text.
+        private static string Count(int count) => count.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', ' ');
 
         /// <summary>Takes what is typed for the answer of the dialog; false where something typed is wrong.</summary>
         public bool Accept()

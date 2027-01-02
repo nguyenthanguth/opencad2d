@@ -45,27 +45,21 @@ namespace OpenCAD2D
 
             if (splines > 0)
             {
-                c.Write(
-                    Count(
-                        splines,
-                        "closed, degenerate or unsupported object",
-                        "closed, degenerate or unsupported objects"
-                    ) + " rejected."
-                );
+                c.Write(CadTexts.Plural("cmd.regions.unsupported-rejected", splines));
             }
 
             if (allOpenCollinear)
             {
-                c.Write("All open edges cannot be colinear.");
+                c.Write(CadTexts.Get("cmd.regions.all-open-edges-cannot-be-colinear"));
             }
 
             if (openNonCoplanar)
             {
-                c.Write("Open objects must be coplanar.");
+                c.Write(CadTexts.Get("cmd.regions.open-objects-must-be-coplanar"));
             }
             else
             {
-                c.Write(Count(loops.Count, "loop", "loops") + " extracted.");
+                c.Write(CadTexts.Plural("cmd.regions.loops-extracted", loops.Count));
             }
 
             int made = MakeRegions(
@@ -83,25 +77,30 @@ namespace OpenCAD2D
 
             if (rejected > 0)
             {
-                c.Write(Count(rejected, "loop", "loops") + " rejected.");
+                c.Write(CadTexts.Plural("cmd.regions.loops-rejected", rejected));
 
                 if (selfIntersections > 0)
                 {
-                    c.Write(RejectedReason("Self intersections", selfIntersections));
+                    c.Write(RejectedReason(CadTexts.Get("cmd.regions.self-intersections"), selfIntersections));
                 }
 
                 if (degreeGreaterThanTwo > 0)
                 {
-                    c.Write(RejectedReason("Vertex with degree greater than two", degreeGreaterThanTwo));
+                    c.Write(
+                        RejectedReason(
+                            CadTexts.Get("cmd.regions.vertex-with-degree-greater-than-two"),
+                            degreeGreaterThanTwo
+                        )
+                    );
                 }
 
                 if (unableToCover > 0)
                 {
-                    c.Write(RejectedReason("Unable to cover wire", unableToCover));
+                    c.Write(RejectedReason(CadTexts.Get("cmd.regions.unable-to-cover-wire"), unableToCover));
                 }
             }
 
-            c.Write(Count(made, "Region", "Regions") + " created.");
+            c.Write(CadTexts.Plural("cmd.regions.regions-created", made));
         }
 
         /// <summary>
@@ -130,7 +129,11 @@ namespace OpenCAD2D
         private static readonly Tolerance TracedTolerance = new Tolerance(1E-7, 1E-9);
 
         private static string RejectedReason(string label, int count) =>
-            "    " + label.PadRight(39) + ": " + Count(count, "loop", "loops") + ".";
+            CadTexts.Join(
+                CadTexts.Pad(CadTexts.Join("    ", label), 43),
+                ": ",
+                CadTexts.Plural("cmd.regions.reason-loops", count)
+            );
 
         /// <summary>
         /// Makes a region of each loop, the loops of the holes of it given with it, on the current layer, as one undo step; says why

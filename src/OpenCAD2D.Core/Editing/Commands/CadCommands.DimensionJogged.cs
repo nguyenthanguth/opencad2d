@@ -24,7 +24,7 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                c.Write("The drawing has no dimension style to draw in.");
+                c.Write(CadTexts.Get("cmd.common.no-dimension-style"));
                 yield break;
             }
 
@@ -57,7 +57,7 @@ namespace OpenCAD2D
 
             ApplyViewportScale(style, throughVp);
 
-            yield return CadPrompt.ForPoint("Specify center location override");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.dimension-jogged.specify-center-location-override"));
 
             if (!c.Input.IsPoint)
             {
@@ -75,7 +75,7 @@ namespace OpenCAD2D
             }
             else
             {
-                c.Write("Dimension text = " + DimTextDefault(c, style, radius, false));
+                c.Write(CadTexts.Format("cmd.common.dimension-text", DimTextDefault(c, style, radius, false)));
             }
 
             while (true)
@@ -83,7 +83,11 @@ namespace OpenCAD2D
                 string words = text;
                 double? turned = textAngle;
                 yield return CadPrompt
-                    .ForPoint("Specify dimension line location", center, new[] { "Mtext", "Text", "Angle" })
+                    .ForPoint(
+                        CadTexts.Get("cmd.dimension-jogged.specify-dimension-line-location"),
+                        center,
+                        new[] { "Mtext", "Text", "Angle" }
+                    )
                     .Previewing(
                         DimPreview(c, style, input =>
                             JoggedMade(
@@ -112,7 +116,14 @@ namespace OpenCAD2D
                 {
                     var askedAngle = new Ref<double?>();
 
-                    foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension text", null, askedAngle))
+                    foreach (
+                        CadPrompt prompt in AskDimAngle(
+                            c,
+                            CadTexts.Get("cmd.dimension-jogged.specify-angle-of-dimension-text"),
+                            null,
+                            askedAngle
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -137,7 +148,7 @@ namespace OpenCAD2D
             string given = text;
             double? angle = textAngle;
             yield return CadPrompt
-                .ForPoint("Specify jog location", location)
+                .ForPoint(CadTexts.Get("cmd.dimension-jogged.specify-jog-location"), location)
                 .Previewing(
                     DimPreview(c, style, input =>
                         JoggedMade(c, style, center, radius, over, location, input.Point, given, angle, out _)
@@ -164,7 +175,7 @@ namespace OpenCAD2D
 
             if (picture == null || made == null)
             {
-                c.Write("*Invalid* The dimension cannot be drawn there.");
+                c.Write(CadTexts.Get("cmd.dimension-jogged.invalid-the-dimension-cannot-be-drawn"));
                 yield break;
             }
 

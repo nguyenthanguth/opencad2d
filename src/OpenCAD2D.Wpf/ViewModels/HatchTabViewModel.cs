@@ -23,26 +23,32 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed class HatchTabViewModel : ObservableObject
     {
-        private static readonly string[] TypeNames = { "Pattern", "User defined", "Solid", "Gradient" };
+        private static readonly string[] TypeNames =
+        {
+            CadTexts.Get("ui.hatch-tab.pattern"),
+            CadTexts.Get("ui.hatch-tab.user-defined"),
+            CadTexts.Get("ui.hatch-tab.solid"),
+            CadTexts.Get("ui.hatch-tab.gradient"),
+        };
 
         private static readonly string[] IslandNames =
         {
-            "Normal Island Detection",
-            "Outer Island Detection",
-            "Ignore Island Detection",
-            "No Island Detection",
+            CadTexts.Get("ui.hatch-tab.normal-island-detection"),
+            CadTexts.Get("ui.hatch-tab.outer-island-detection"),
+            CadTexts.Get("ui.hatch-tab.ignore-island-detection"),
+            CadTexts.Get("ui.hatch-tab.no-island-detection"),
         };
 
         private static readonly string[] OrderNames =
         {
-            "Do not assign",
-            "Send to back",
-            "Bring to front",
-            "Send behind boundary",
-            "Bring in front of boundary",
+            CadTexts.Get("ui.hatch-tab.do-not-assign"),
+            CadTexts.Get("ui.hatch-tab.send-to-back"),
+            CadTexts.Get("ui.hatch-tab.bring-to-front"),
+            CadTexts.Get("ui.hatch-tab.send-behind-boundary"),
+            CadTexts.Get("ui.hatch-tab.bring-in-front-of-boundary"),
         };
 
-        private const string UseCurrent = "Use current";
+        private static readonly string UseCurrent = CadTexts.Get("ui.hatch-tab.use-current");
 
         private readonly MainViewModel _model;
         private readonly string[] _handles;
@@ -92,10 +98,13 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<string> Handles => _handles ?? Array.Empty<string>();
 
         /// <summary>Gets the name of the tab: Hatch Creation or Hatch Editor.</summary>
-        public string Title => IsCreation ? "Hatch Creation" : "Hatch Editor";
+        public string Title =>
+            IsCreation
+                ? CadTexts.Get("ui.hatch-tab.title.hatch-creation")
+                : CadTexts.Get("ui.hatch-tab.title.hatch-editor");
 
         /// <summary>Gets the words of the Close button: Close Hatch Creation or Close Hatch Editor.</summary>
-        public string CloseText => "Close " + Title;
+        public string CloseText => CadTexts.Format("ui.hatch-tab.close", Title);
 
         /// <summary>Gets why a value typed was refused; empty where none was.</summary>
         public string Message
@@ -280,7 +289,7 @@ namespace OpenCAD2D.Wpf
         public string Angle
         {
             get => Text(IsGradient ? Settings.GradientAngle : Settings.Angle);
-            set => Number(value, "The angle", false, v => Change(s =>
+            set => Number(value, CadTexts.Get("ui.hatch-tab.the-angle"), false, v => Change(s =>
                     {
                         if (s.Type == CadHatchType.Gradient)
                         {
@@ -297,14 +306,14 @@ namespace OpenCAD2D.Wpf
         public string Scale
         {
             get => Text(Settings.Scale);
-            set => Number(value, "The scale", true, v => Change(s => s.Scale = v));
+            set => Number(value, CadTexts.Get("ui.hatch-tab.the-scale"), true, v => Change(s => s.Scale = v));
         }
 
         /// <summary>Gets the spacing of lines of the user's, as typed; above nought.</summary>
         public string Spacing
         {
             get => Text(Settings.Spacing);
-            set => Number(value, "The spacing", true, v => Change(s => s.Spacing = v));
+            set => Number(value, CadTexts.Get("ui.hatch-tab.the-spacing"), true, v => Change(s => s.Spacing = v));
         }
 
         /// <summary>Gets or sets whether lines of the user's are crossed by as many square to them (Double).</summary>
@@ -353,7 +362,7 @@ namespace OpenCAD2D.Wpf
             get
             {
                 DxfColor color = Color(true);
-                return color == null ? "None" : SelectColorViewModel.Text(color);
+                return color == null ? CadTexts.Get("ui.hatch-tab.none") : SelectColorViewModel.Text(color);
             }
         }
 
@@ -415,7 +424,7 @@ namespace OpenCAD2D.Wpf
                 }
                 else
                 {
-                    Message = "The transparency is 0 to 90, ByLayer or ByBlock.";
+                    Message = CadTexts.Get("ui.hatch-tab.the-transparency-is-0-to-90");
                     return;
                 }
 
@@ -532,9 +541,15 @@ namespace OpenCAD2D.Wpf
                 {
                     return Settings.OriginMode == CadHatchOriginMode.Current
                         ? Text(Settings.OriginX) + ", " + Text(Settings.OriginY)
-                        : new[] { "Current", "Bottom left", "Bottom right", "Top right", "Top left", "Center" }[
-                            (int)Settings.OriginMode
-                        ];
+                        : new[]
+                        {
+                            CadTexts.Get("ui.hatch-tab.current"),
+                            CadTexts.Get("ui.hatch-tab.bottom-left"),
+                            CadTexts.Get("ui.hatch-tab.bottom-right"),
+                            CadTexts.Get("ui.hatch-tab.top-right"),
+                            CadTexts.Get("ui.hatch-tab.top-left"),
+                            CadTexts.Get("ui.hatch-tab.center"),
+                        }[(int)Settings.OriginMode];
                 }
 
                 return Text(Settings.OriginX) + ", " + Text(Settings.OriginY);
@@ -580,11 +595,11 @@ namespace OpenCAD2D.Wpf
         public string GapTolerance
         {
             get => Text(Document?.HatchSettings.GapTolerance ?? 0.0);
-            set => Number(value, "The gap tolerance", false, v =>
+            set => Number(value, CadTexts.Get("ui.hatch-tab.the-gap-tolerance"), false, v =>
                 {
                     if (v < 0.0 || v > 5000.0)
                     {
-                        Message = "The gap tolerance is 0 to 5000.";
+                        Message = CadTexts.Get("ui.hatch-tab.the-gap-tolerance-is-0-to");
                         Raise(nameof(GapTolerance));
                         return;
                     }
@@ -779,7 +794,9 @@ namespace OpenCAD2D.Wpf
                 || (positive && !(number > 0.0))
             )
             {
-                Message = what + (positive ? " is a number above nought." : " is a number.");
+                Message = positive
+                    ? CadTexts.Format("ui.hatch-settings.is-a-number-above-nought", what)
+                    : CadTexts.Format("ui.hatch-settings.is-a-number", what);
                 RaiseAll();
                 return;
             }
@@ -828,7 +845,7 @@ namespace OpenCAD2D.Wpf
 
             if (_model.PickColor == null)
             {
-                Session?.Write("The Select Color dialog is shown by the window.");
+                Session?.Write(CadTexts.Get("ui.hatch-tab.the-select-color-dialog-is-shown"));
             }
             else if (_model.PickColor(dialog))
             {
@@ -1001,7 +1018,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                Run("O", how == "U" ? "U" : "Set");
+                Run("O", how == "U" ? "U" : "Set"); // not translated: a keyword of the command
             }
         }
 
@@ -1015,13 +1032,13 @@ namespace OpenCAD2D.Wpf
             if (IsCreation)
             {
                 _model.Execute("O");
-                _model.Execute("Default");
+                _model.Execute("Default"); // not translated: a keyword of the command
                 _model.Execute(corner);
                 _model.Execute(StoreAsDefaultOrigin ? "Y" : "N");
             }
             else
             {
-                Run("O", "Default", corner, StoreAsDefaultOrigin ? "Y" : "N");
+                Run("O", "Default", corner, StoreAsDefaultOrigin ? "Y" : "N"); // not translated: a keyword of the command
             }
         }
 
@@ -1042,13 +1059,13 @@ namespace OpenCAD2D.Wpf
                 if (ReturnToPointPrompt())
                 {
                     Keep(CadCommands.HatchInheritKey, inheritOrigin);
-                    _model.Execute("Inherit properties");
+                    _model.Execute("Inherit properties"); // not translated: a keyword of the command
                 }
             }
             else
             {
                 Keep(CadCommands.HatchInheritKey, inheritOrigin);
-                Run("Inherit properties");
+                Run("Inherit properties"); // not translated: a keyword of the command
             }
         }
 

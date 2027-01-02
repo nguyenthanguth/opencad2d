@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Quick Properties"
+    Title="{local:T ui.quick-properties.title.quick-properties}"
     Width="240"
     SizeToContent="Height"
     WindowStyle="None"
@@ -52,13 +52,13 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.quick-properties.tip.close}"
                     />
                     <ComboBox
                         x:Name="KindBox"
                         Style="{StaticResource GhComboBox}"
                         Margin="0,0,4,0"
-                        AutomationProperties.Name="Selected objects"
+                        AutomationProperties.Name="{local:T ui.quick-properties.reader.selected-objects}"
                         ItemsSource="{Binding SelectionKinds}"
                         SelectedItem="{Binding SelectedKind, Mode=TwoWay}"
                         DropDownClosed="OnComboDropDownClosed"
@@ -91,12 +91,12 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock
-                                Text="{Binding Label}"
+                                Text="{local:Shown Label}"
                                 Foreground="{StaticResource GhTextMuted}"
                                 Padding="8,0,4,0"
                                 VerticalAlignment="Center"
                                 TextTrimming="CharacterEllipsis"
-                                ToolTip="{Binding Label}"
+                                ToolTip="{local:Shown Label}"
                             />
                             <Grid Grid.Column="1" Margin="0,1,2,1">
                                 <Border
@@ -137,11 +137,11 @@
                                         <TextBlock
                                             x:Name="Value"
                                             Grid.Column="1"
-                                            Text="{Binding Value}"
+                                            Text="{local:Shown Value}"
                                             Foreground="{StaticResource GhTextMuted}"
                                             VerticalAlignment="Center"
                                             TextTrimming="CharacterEllipsis"
-                                            ToolTip="{Binding Value}"
+                                            ToolTip="{local:Shown Value}"
                                         />
                                         <TextBox
                                             x:Name="Editor"
@@ -149,7 +149,7 @@
                                             Style="{StaticResource GhTextBox}"
                                             Visibility="Collapsed"
                                             Padding="0"
-                                            AutomationProperties.Name="{Binding Label}"
+                                            AutomationProperties.Name="{local:Shown Label}"
                                             Text="{Binding Value, UpdateSourceTrigger=LostFocus}"
                                             local:CommitOnEnter.Enabled="True"
                                         />
@@ -159,7 +159,7 @@
                                     x:Name="Choice"
                                     Style="{StaticResource GhComboBox}"
                                     Visibility="Collapsed"
-                                    AutomationProperties.Name="{Binding Label}"
+                                    AutomationProperties.Name="{local:Shown Label}"
                                     ItemsSource="{Binding Options}"
                                     SelectedItem="{Binding Value, Mode=TwoWay}"
                                     local:CadPickAgain.IsEnabled="True"
@@ -171,7 +171,7 @@
                                     Visibility="Collapsed"
                                     Margin="6,0,0,0"
                                     VerticalAlignment="Center"
-                                    AutomationProperties.Name="{Binding Label}"
+                                    AutomationProperties.Name="{local:Shown Label}"
                                     IsChecked="{Binding IsOn, Mode=TwoWay}"
                                 />
                             </Grid>
@@ -216,8 +216,8 @@
                 BorderBrush="{StaticResource GhBorder}"
                 BorderThickness="0,1,0,0"
                 Visibility="Collapsed"
-                ToolTip="Hover to show all properties"
-                AutomationProperties.Name="Show all properties"
+                ToolTip="{local:T ui.quick-properties.tip.hover-to-show-all-properties}"
+                AutomationProperties.Name="{local:T ui.quick-properties.reader.show-all-properties}"
             >
                 <Path
                     Data="M0,0 L4,4 L8,0"

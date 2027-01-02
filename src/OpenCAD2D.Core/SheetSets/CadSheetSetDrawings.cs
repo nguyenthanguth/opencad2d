@@ -70,7 +70,10 @@ namespace OpenCAD2D.SheetSets
             string path = Full(drawingFile);
             if (!File.Exists(path))
             {
-                throw new FileNotFoundException("The drawing " + path + " is not there.", path);
+                throw new FileNotFoundException(
+                    CadTexts.Format("cmd.sheet-set-drawings.the-drawing-is-not-there", path),
+                    path
+                );
             }
 
             return CadDrawingFile.IsDwgName(path)
@@ -115,7 +118,10 @@ namespace OpenCAD2D.SheetSets
                 string refusal = null;
                 if (layout.LayoutName.IndexOf('#') >= 0)
                 {
-                    refusal = "The layout name \"" + layout.LayoutName + "\" holds a #, which a sheet set cannot use.";
+                    refusal = CadTexts.Format(
+                        "error.sheet-set-drawings.the-layout-name-holds-a-which",
+                        layout.LayoutName
+                    );
                 }
                 else if (into != null && Owns(into, database, drawingPath, layout, ignore))
                 {
@@ -133,13 +139,12 @@ namespace OpenCAD2D.SheetSets
         }
 
         private static string AlreadyASheet(DxfLayout layout, CadSheetSet set) =>
-            "The layout \""
-            + layout.LayoutName
-            + "\" is already a sheet of the sheet set \""
-            + set.Name
-            + "\" ("
-            + set.File.Path
-            + ").";
+            CadTexts.Format(
+                "cmd.sheet-set-drawings.the-layout-is-already-a-sheet",
+                layout.LayoutName,
+                set.Name,
+                set.File.Path
+            );
 
         /// <summary>Whether a sheet of the set (but one) is a layout of the drawing, found as <see cref="CadSheetSetSheet.FindLayout"/> finds it.</summary>
         private static bool Owns(
@@ -267,29 +272,30 @@ namespace OpenCAD2D.SheetSets
         {
             if (string.IsNullOrWhiteSpace(name))
             {
-                return "A layout needs a name.";
+                return CadTexts.Get("error.sheet-set-drawings.a-layout-needs-a-name");
             }
 
             if (name.Length > 255)
             {
-                return "A layout name is at most 255 characters.";
+                return CadTexts.Get("error.sheet-set-drawings.a-layout-name-is-at-most");
             }
 
             if (name.IndexOfAny(CadCommands.LayoutBadCharacters.ToCharArray()) >= 0)
             {
-                return "The layout name \""
-                    + name
-                    + "\" holds a character a layout cannot: "
-                    + CadCommands.LayoutBadCharacters;
+                return CadTexts.Format(
+                    "error.sheet-set-drawings.the-layout-name-holds-a-character",
+                    name,
+                    CadCommands.LayoutBadCharacters
+                );
             }
 
             if (name.IndexOf('#') >= 0)
             {
-                return "The layout name \"" + name + "\" holds a #, which a sheet set cannot use.";
+                return CadTexts.Format("error.sheet-set-drawings.the-layout-name-holds-a-which", name);
             }
 
             return string.Equals(name, "Model", StringComparison.OrdinalIgnoreCase)
-                ? "Model space cannot be a sheet."
+                ? CadTexts.Get("error.sheet-set-drawings.model-space-cannot-be-a-sheet")
                 : null;
         }
 
@@ -328,11 +334,11 @@ namespace OpenCAD2D.SheetSets
             if (refuseLoss && left.Length > 0)
             {
                 throw new NotSupportedException(
-                    "The drawing "
-                        + IoPath.GetFileName(path)
-                        + " cannot be saved as a DWG without losing "
-                        + left
-                        + "; it is left as it was."
+                    CadTexts.Format(
+                        "cmd.sheet-set-drawings.the-drawing-cannot-be-saved-as",
+                        IoPath.GetFileName(path),
+                        left
+                    )
                 );
             }
 

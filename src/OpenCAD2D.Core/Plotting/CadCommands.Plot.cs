@@ -50,7 +50,7 @@ namespace OpenCAD2D
                 {
                     if (name != "PLOT")
                     {
-                        c.Write(name + " is shown by the window.");
+                        c.Write(CadTexts.Format("cmd.plot.is-shown-by-the-window", name));
                         yield break;
                     }
 
@@ -72,7 +72,7 @@ namespace OpenCAD2D
 
                     if (c.Session.Request("-PLOT", c.Document, new CadPlotJob(space, job.Settings, job.Display, file)))
                     {
-                        c.Write("Plot written to " + file + ".");
+                        c.Write(CadTexts.Line("cmd.plot.plot-written-to", file));
                     }
 
                     yield break;
@@ -84,8 +84,8 @@ namespace OpenCAD2D
                 }
 
                 job.PicksWindow = false;
-                c.Write("Specify window for printing");
-                yield return CadPrompt.ForPoint("Specify first corner");
+                c.Write(CadTexts.Get("cmd.plot.specify-window-for-printing"));
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-corner"));
 
                 if (c.Input.IsPoint)
                 {
@@ -94,7 +94,7 @@ namespace OpenCAD2D
                     GeoPoint2 first = c.Input.Point;
                     GeoPoint2? firstPicked = c.Input.Text == null && !c.Input.IsTypedPoint ? first : (GeoPoint2?)null;
                     GeoPoint2 a = OnPaper(c.Document, c.Input, null, default);
-                    yield return CadPrompt.ForPoint("Specify opposite corner", first);
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), first);
 
                     if (c.Input.IsPoint)
                     {
@@ -198,7 +198,11 @@ namespace OpenCAD2D
 
             if (!pageSetupOnly)
             {
-                yield return CadPrompt.ForKeyword("Detailed plot configuration?", PlotYesNo, "No");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.plot.detailed-plot-configuration"),
+                    PlotYesNo,
+                    "No"
+                );
                 detailed = c.Input.Is("Yes");
             }
 
@@ -208,12 +212,12 @@ namespace OpenCAD2D
             while (!pageSetupOnly)
             {
                 yield return CadPrompt
-                    .ForKeywordOrText("Enter a layout name or", new[] { "?" }, space.Name)
+                    .ForKeywordOrText(CadTexts.Get("cmd.plot.enter-a-layout-name-or"), new[] { "?" }, space.Name)
                     .AllowingSpaces();
 
                 if (c.Input.Is("?"))
                 {
-                    c.Write("Layout(s) in drawing:");
+                    c.Write(CadTexts.Get("cmd.plot.layout-s-in-drawing"));
                     var names = c.Document.Spaces.Select(each => each.Name).ToList();
                     names.Sort(
                         (a, b) =>
@@ -240,7 +244,7 @@ namespace OpenCAD2D
 
                     if (named == null)
                     {
-                        c.Write("<" + c.Input.Text.Trim() + "> not found.");
+                        c.Write(CadTexts.Format("cmd.plot.not-found", c.Input.Text.Trim()));
                         continue;
                     }
 
@@ -257,7 +261,10 @@ namespace OpenCAD2D
             {
                 while (true)
                 {
-                    yield return CadPrompt.ForString("Enter a page setup name").ShowingEmptyDefault().AllowingSpaces();
+                    yield return CadPrompt
+                        .ForString(CadTexts.Get("cmd.plot.enter-a-page-setup-name"))
+                        .ShowingEmptyDefault()
+                        .AllowingSpaces();
 
                     if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
                     {
@@ -289,7 +296,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("<" + typedSetup + "> not found.");
+                    c.Write(CadTexts.Format("cmd.plot.not-found", typedSetup));
                 }
             }
 
@@ -316,12 +323,12 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForKeywordOrText("Enter an output device name or", new[] { "?" }, device)
+                    .ForKeywordOrText(CadTexts.Get("cmd.plot.enter-an-output-device-name-or"), new[] { "?" }, device)
                     .AllowingSpaces();
 
                 if (c.Input.Is("?"))
                 {
-                    c.Write("Available plot devices.");
+                    c.Write(CadTexts.Get("cmd.plot.available-plot-devices"));
                     c.Write("  \"" + CadPlotSettings.PdfDevice + "\"");
                     c.Write("  \"" + CadPlotSettings.PngDevice + "\"");
                     c.Write("  \"" + CadPlotSettings.JpgDevice + "\"");
@@ -343,7 +350,7 @@ namespace OpenCAD2D
                     {
                         if (!pageSetupOnly)
                         {
-                            c.Write("Can not use None device for plotting.");
+                            c.Write(CadTexts.Get("cmd.plot.can-not-use-none-device-for"));
                             yield break;
                         }
 
@@ -359,7 +366,7 @@ namespace OpenCAD2D
 
                     if (!builtIn && printer == null)
                     {
-                        c.Write("<" + typed + "> not found.");
+                        c.Write(CadTexts.Format("cmd.plot.not-found", typed));
                         continue;
                     }
 
@@ -372,7 +379,7 @@ namespace OpenCAD2D
                     {
                         if (!pageSetupOnly)
                         {
-                            c.Write("Can not use None device for plotting.");
+                            c.Write(CadTexts.Get("cmd.plot.can-not-use-none-device-for"));
                             yield break;
                         }
 
@@ -439,15 +446,15 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt
-                        .ForKeyword("Write the plot to a file", PlotYesNo, "N")
-                        .Refusing("Yes or No, please.");
+                        .ForKeyword(CadTexts.Get("cmd.plot.write-the-plot-to-a-file"), PlotYesNo, "N")
+                        .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
 
                     if (!c.Input.Is("Yes"))
                     {
                         break;
                     }
 
-                    c.Write("Plot to file is not supported for this printer.");
+                    c.Write(CadTexts.Get("cmd.plot.plot-to-file-is-not-supported"));
                 }
             }
             else
@@ -469,7 +476,7 @@ namespace OpenCAD2D
             if (asksShadeQuality)
             {
                 yield return CadPrompt.ForKeyword(
-                    "Save changes to page setup? Or set shade plot quality?",
+                    CadTexts.Get("cmd.plot.save-changes-to-page-setup-or"),
                     new[] { "Yes", "No", "Quality" },
                     "N"
                 );
@@ -481,7 +488,11 @@ namespace OpenCAD2D
                         yield return prompt;
                     }
 
-                    yield return CadPrompt.ForKeyword("Save changes to page setup?", PlotYesNo, "No");
+                    yield return CadPrompt.ForKeyword(
+                        CadTexts.Get("cmd.plot.save-changes-to-page-setup"),
+                        PlotYesNo,
+                        "No"
+                    );
                     save = c.Input.Is("Yes");
                 }
                 else
@@ -493,14 +504,16 @@ namespace OpenCAD2D
             {
                 // AutoCAD writes these two with a one-letter default, the first with a question mark after its keywords and no colon.
                 yield return CadPrompt
-                    .ForKeyword("Save changes to page setup", PlotYesNo, "N")
+                    .ForKeyword(CadTexts.Get("cmd.plot.save-changes-to-page-setup-2"), PlotYesNo, "N")
                     .WithWordsAfterKeywords("?")
                     .WithoutColon()
-                    .Refusing("Yes or No, please.");
+                    .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
                 save = c.Input.Is("Yes");
             }
 
-            yield return CadPrompt.ForKeyword("Proceed with plot", PlotYesNo, "Y").Refusing("Yes or No, please.");
+            yield return CadPrompt
+                .ForKeyword(CadTexts.Get("cmd.plot.proceed-with-plot"), PlotYesNo, "Y")
+                .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
             bool proceed = !c.Input.Is("No");
             DisplayBox display = DisplayOf(c, space);
 
@@ -516,7 +529,7 @@ namespace OpenCAD2D
 
             if (settings.Area == CadPlotArea.Window && !settings.HasValidWindow)
             {
-                c.Write("Invalid Window");
+                c.Write(CadTexts.Get("cmd.plot.invalid-window"));
                 yield break;
             }
 
@@ -524,17 +537,21 @@ namespace OpenCAD2D
 
             if (page.IsEmpty)
             {
-                c.Write("Nothing to plot: the plot area is empty.");
+                c.Write(CadTexts.Get("cmd.plot.nothing-to-plot-the-plot-area"));
                 yield break;
             }
 
-            string area =
-                "Effective plotting area:  "
-                + Mm(page.Area.Width * page.Scale)
-                + " wide by "
-                + Mm(page.Area.Height * page.Scale)
-                + " high"
-                + (settings.IsRaster ? " (pixels)" : string.Empty);
+            string area = settings.IsRaster
+                ? CadTexts.Format(
+                    "cmd.plot.effective-plotting-area-pixels",
+                    Mm(page.Area.Width * page.Scale),
+                    Mm(page.Area.Height * page.Scale)
+                )
+                : CadTexts.Format(
+                    "cmd.plot.effective-plotting-area",
+                    Mm(page.Area.Width * page.Scale),
+                    Mm(page.Area.Height * page.Scale)
+                );
 
             if (chosen != null && file == null)
             {
@@ -543,7 +560,7 @@ namespace OpenCAD2D
 
                 if (!c.Session.Request("-PLOT", c.Document, new CadPlotJob(space, settings, display, null)))
                 {
-                    c.Write("Printing needs the window's printers: nothing was printed.");
+                    c.Write(CadTexts.Get("cmd.plot.printing-needs-the-windows-printers-nothing"));
                 }
 
                 yield break;
@@ -554,9 +571,9 @@ namespace OpenCAD2D
             if (!c.Session.Request("-PLOT", c.Document, plotJob))
             {
                 c.Write(
-                    "Plotting to a file needs the window's "
-                        + (settings.IsRaster ? "image" : "PDF")
-                        + " writer: nothing was written."
+                    settings.IsRaster
+                        ? CadTexts.Get("cmd.plot.plotting-to-a-file-needs-the-windows-image-writer")
+                        : CadTexts.Get("cmd.plot.plotting-to-a-file-needs-the-windows-pdf-writer")
                 );
                 yield break;
             }
@@ -567,7 +584,7 @@ namespace OpenCAD2D
             }
 
             c.Write(area);
-            c.Write("Plot written to " + file + ".");
+            c.Write(CadTexts.Format("cmd.plot.plot-written-to", file));
         }
 
         /// <summary>
@@ -718,7 +735,11 @@ namespace OpenCAD2D
             else if (settings.IsRaster)
             {
                 // An image is measured in pixels alone, as AutoCAD's raster devices are.
-                yield return CadPrompt.ForKeyword("Enter paper units", new[] { "Pixels" }, "Pixels");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.plot.enter-paper-units"),
+                    new[] { "Pixels" },
+                    "Pixels"
+                );
                 inches = false;
                 units = "Pixels";
             }
@@ -728,7 +749,7 @@ namespace OpenCAD2D
                     CadHeaderDefaults.MeasurementOf(c.Document.Database) == DxfMeasurementValue.English;
                 string defaultPaperUnit = measurementInches ? "Inches" : "Millimeters";
                 yield return CadPrompt.ForKeyword(
-                    "Enter paper units",
+                    CadTexts.Get("cmd.plot.enter-paper-units"),
                     new[] { "Inches", "Millimeters" },
                     defaultPaperUnit
                 );
@@ -754,12 +775,16 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForKeyword(
-                "Enter drawing orientation",
+                CadTexts.Get("cmd.plot.enter-drawing-orientation"),
                 new[] { "Portrait", "Landscape" },
                 settings.Landscape ? "Landscape" : "Portrait"
             );
             settings.Landscape = c.Input.IsNone ? settings.Landscape : c.Input.Is("Landscape");
-            yield return CadPrompt.ForKeyword("Plot upside down?", PlotYesNo, settings.UpsideDown ? "Yes" : "No");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.plot.plot-upside-down"),
+                PlotYesNo,
+                settings.UpsideDown ? "Yes" : "No"
+            );
             settings.UpsideDown = c.Input.IsNone ? settings.UpsideDown : c.Input.Is("Yes");
 
             string[] areas = space.IsModel
@@ -767,7 +792,7 @@ namespace OpenCAD2D
                 : new[] { "Display", "Extents", "Layout", "View", "Window" };
             CadPlotArea current =
                 space.IsModel && settings.Area == CadPlotArea.Layout ? CadPlotArea.Extents : settings.Area;
-            yield return CadPrompt.ForKeyword("Enter plot area", areas, current.ToString());
+            yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.plot.enter-plot-area"), areas, current.ToString());
 
             if (!c.Input.IsNone)
             {
@@ -782,7 +807,10 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt
-                        .ForString("Enter view name", settings.ViewName.Length > 0 ? settings.ViewName : null)
+                        .ForString(
+                            CadTexts.Get("cmd.plot.enter-view-name"),
+                            settings.ViewName.Length > 0 ? settings.ViewName : null
+                        )
                         .ShowingEmptyDefault()
                         .AllowingSpaces();
                     string typed =
@@ -790,7 +818,7 @@ namespace OpenCAD2D
 
                     if (typed.Length == 0)
                     {
-                        c.Write("No view specified.  You must enter a view name.");
+                        c.Write(CadTexts.Get("cmd.plot.no-view-specified-you-must-enter"));
                         continue;
                     }
 
@@ -800,7 +828,7 @@ namespace OpenCAD2D
 
                     if (found == null)
                     {
-                        c.Write("<" + typed + "> not found.");
+                        c.Write(CadTexts.Format("cmd.plot.not-found", typed));
                         continue;
                     }
 
@@ -814,7 +842,12 @@ namespace OpenCAD2D
                 DisplayBox window = settings.Window;
                 GeoPoint2 first = window.IsEmpty ? default(GeoPoint2) : new GeoPoint2(window.MinX, window.MinY);
                 GeoPoint2 second = window.IsEmpty ? default(GeoPoint2) : new GeoPoint2(window.MaxX, window.MaxY);
-                yield return CadPrompt.ForPoint("Enter lower left corner of window", null, null, Corner(first));
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.plot.enter-lower-left-corner-of-window"),
+                    null,
+                    null,
+                    Corner(first)
+                );
                 GeoPoint2? given = c.Input.IsPoint ? c.Input.Point : (GeoPoint2?)null;
                 GeoPoint2? givenPicked =
                     c.Input.IsPoint && c.Input.Text == null && !c.Input.IsTypedPoint ? given : null;
@@ -823,7 +856,7 @@ namespace OpenCAD2D
                 bool through = ReferenceEquals(space, c.Document.CurrentSpace);
                 first = c.Input.IsPoint && through ? OnPaper(c.Document, c.Input, null, default) : given ?? first;
                 yield return CadPrompt.ForPoint(
-                    "Enter upper right corner of window",
+                    CadTexts.Get("cmd.plot.enter-upper-right-corner-of-window"),
                     given ?? first,
                     null,
                     Corner(second)
@@ -863,8 +896,12 @@ namespace OpenCAD2D
                         ? "Center"
                         : Mm(settings.OffsetX / unit) + "," + Mm(settings.OffsetY / unit);
                 yield return centres
-                    ? CadPrompt.ForKeywordOrText("Enter plot offset (x,y) or", new[] { "Center" }, offset)
-                    : CadPrompt.ForString("Enter plot offset (x,y)", offset);
+                    ? CadPrompt.ForKeywordOrText(
+                        CadTexts.Get("cmd.plot.enter-plot-offset-x-y-or"),
+                        new[] { "Center" },
+                        offset
+                    )
+                    : CadPrompt.ForString(CadTexts.Get("cmd.plot.enter-plot-offset-x-y"), offset);
 
                 if (centres && c.Input.Is("Center"))
                 {
@@ -878,7 +915,7 @@ namespace OpenCAD2D
                         || !Guard.IsFinite(y * unit)
                     )
                     {
-                        c.Write("<" + c.Input.Text.Trim() + "> not a valid offset.");
+                        c.Write(CadTexts.Format("cmd.plot.not-a-valid-offset", c.Input.Text.Trim()));
                         continue;
                     }
 
@@ -898,13 +935,13 @@ namespace OpenCAD2D
             if (space.IsModel)
             {
                 string defaultShade =
-                    settings.ShadePlot == DxfPlotSettingsShadePlotType.Wireframe ? "Legacy wireframe"
-                    : settings.ShadePlot == DxfPlotSettingsShadePlotType.Hidden ? "Legacy hidden"
-                    : settings.ShadePlot == DxfPlotSettingsShadePlotType.VisualStyle ? "Visual styles"
+                    settings.ShadePlot == DxfPlotSettingsShadePlotType.Wireframe ? "Legacy wireframe" // not translated: a keyword, or the name of a visual style
+                    : settings.ShadePlot == DxfPlotSettingsShadePlotType.Hidden ? "Legacy hidden" // not translated: a keyword, or the name of a visual style
+                    : settings.ShadePlot == DxfPlotSettingsShadePlotType.VisualStyle ? "Visual styles" // not translated: a keyword, or the name of a visual style
                     : settings.ShadePlot == DxfPlotSettingsShadePlotType.Rendered ? "Rendered"
-                    : "As displayed";
+                    : "As displayed"; // not translated: a keyword, or the name of a visual style
                 yield return CadPrompt.ForKeyword(
-                    "Enter shade plot setting",
+                    CadTexts.Get("cmd.plot.enter-shade-plot-setting"),
                     new[] { "As displayed", "legacy Wireframe", "legacy Hidden", "Visual styles", "Rendered" },
                     defaultShade
                 );
@@ -930,21 +967,21 @@ namespace OpenCAD2D
             else
             {
                 yield return CadPrompt.ForKeyword(
-                    "Scale lineweights with plot scale?",
+                    CadTexts.Get("cmd.plot.scale-lineweights-with-plot-scale"),
                     PlotYesNo,
                     settings.ScaleLineweights ? "Yes" : "No"
                 );
                 settings.ScaleLineweights = c.Input.IsNone ? settings.ScaleLineweights : c.Input.Is("Yes");
 
                 yield return CadPrompt.ForKeyword(
-                    "Plot paper space first?",
+                    CadTexts.Get("cmd.plot.plot-paper-space-first"),
                     PlotYesNo,
                     settings.PlotPaperSpaceFirst ? "Yes" : "No"
                 );
                 settings.PlotPaperSpaceFirst = c.Input.IsNone ? settings.PlotPaperSpaceFirst : c.Input.Is("Yes");
 
                 yield return CadPrompt.ForKeyword(
-                    "Hide paperspace objects?",
+                    CadTexts.Get("cmd.plot.hide-paperspace-objects"),
                     PlotYesNo,
                     settings.HidePaperSpaceObjects ? "Yes" : "No"
                 );
@@ -965,11 +1002,13 @@ namespace OpenCAD2D
                     settings.IsNoneDevice ? (settings.NoneMedia?.Label ?? settings.Paper.Label)
                     : sheets == null ? settings.Paper.Label
                     : settings.Paper.Name;
-                yield return CadPrompt.ForKeywordOrText("Enter paper size or", new[] { "?" }, offered).AllowingSpaces();
+                yield return CadPrompt
+                    .ForKeywordOrText(CadTexts.Get("cmd.plot.enter-paper-size-or"), new[] { "?" }, offered)
+                    .AllowingSpaces();
 
                 if (c.Input.Is("?"))
                 {
-                    c.Write("Available media sizes.");
+                    c.Write(CadTexts.Get("cmd.plot.available-media-sizes"));
 
                     if (settings.IsNoneDevice)
                     {
@@ -1001,7 +1040,7 @@ namespace OpenCAD2D
 
                         if (noneEntry == null)
                         {
-                            c.Write("<" + typed + "> not found.");
+                            c.Write(CadTexts.Format("cmd.plot.not-found", typed));
                             continue;
                         }
 
@@ -1017,7 +1056,7 @@ namespace OpenCAD2D
 
                     if (paper == null)
                     {
-                        c.Write("<" + typed + "> not found.");
+                        c.Write(CadTexts.Format("cmd.plot.not-found", typed));
                         continue;
                     }
 
@@ -1059,7 +1098,7 @@ namespace OpenCAD2D
                 }
 
                 yield return CadPrompt.ForKeywordOrText(
-                    "Enter plot scale (Plotted " + units + "=Drawing Units) or",
+                    CadTexts.Format("cmd.plot.enter-plot-scale-plotted-drawing-units", units),
                     new[] { "Fit" },
                     scale
                 );
@@ -1077,7 +1116,7 @@ namespace OpenCAD2D
                         || !Guard.IsFinite(paper * unit / drawing)
                     )
                     {
-                        c.Write("<" + c.Input.Text.Trim() + "> not a valid scale.");
+                        c.Write(CadTexts.Format("cmd.plot.not-a-valid-scale", c.Input.Text.Trim()));
                         continue;
                     }
 
@@ -1095,7 +1134,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> PlotStyles(CadCommandContext c, CadPlotSettings settings)
         {
             yield return CadPrompt.ForKeyword(
-                "Plot with plot styles?",
+                CadTexts.Get("cmd.plot.plot-with-plot-styles"),
                 PlotYesNo,
                 settings.PlotWithPlotStyles ? "Yes" : "No"
             );
@@ -1126,17 +1165,17 @@ namespace OpenCAD2D
                 );
                 yield return CadPrompt
                     .ForKeywordOrText(
-                        "Enter plot style table name or",
+                        CadTexts.Get("cmd.plot.enter-plot-style-table-name-or"),
                         new[] { "?" },
                         settings.StyleSheet.Length == 0 ? null : settings.StyleSheet
                     )
-                    .WithWordsAfterKeywords(" (enter . for none)")
+                    .WithWordsAfterKeywords(CadTexts.Join(" ", CadTexts.Get("cmd.plot.enter-for-none")))
                     .ShowingEmptyDefault()
                     .AllowingSpaces();
 
                 if (c.Input.Is("?"))
                 {
-                    c.Write("Available plot style tables.");
+                    c.Write(CadTexts.Get("cmd.plot.available-plot-style-tables"));
 
                     foreach (string name in names)
                     {
@@ -1161,7 +1200,7 @@ namespace OpenCAD2D
 
                     if (chosen == null)
                     {
-                        c.Write("<" + typed + "> not found.");
+                        c.Write(CadTexts.Format("cmd.plot.not-found", typed));
                         continue;
                     }
 
@@ -1172,7 +1211,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForKeyword(
-                "Plot with lineweights?",
+                CadTexts.Get("cmd.plot.plot-with-lineweights"),
                 PlotYesNo,
                 settings.PlotLineweights ? "Yes" : "No"
             );
@@ -1351,8 +1390,8 @@ namespace OpenCAD2D
             "Realistic",
             "Conceptual",
             "Shaded",
-            "shade with Edges",
-            "shades of Grey",
+            "shade with Edges", // not translated: a keyword, or the name of a visual style
+            "shades of Grey", // not translated: a keyword, or the name of a visual style
             "SKetchy",
             "X-ray",
             "Other",
@@ -1365,8 +1404,8 @@ namespace OpenCAD2D
             ("Realistic", "Realistic"),
             ("Conceptual", "Conceptual"),
             ("Shaded", "Shaded"),
-            ("shade with Edges", "Shaded with edges"),
-            ("shades of Grey", "Shades of Gray"),
+            ("shade with Edges", "Shaded with edges"), // not translated: a keyword, or the name of a visual style
+            ("shades of Grey", "Shades of Gray"), // not translated: a keyword, or the name of a visual style
             ("SKetchy", "Sketchy"),
             ("X-ray", "X-Ray"),
         };
@@ -1375,7 +1414,11 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> PlotVisualStyle(CadCommandContext c, CadPlotSettings settings)
         {
             string defaultStyle = VisualStylePromptDefault(settings.ShadePlotVisualStyle);
-            yield return CadPrompt.ForKeyword("Enter an option", PlotVisualStyleKeywords, defaultStyle);
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.common.enter-an-option"),
+                PlotVisualStyleKeywords,
+                defaultStyle
+            );
 
             if (c.Input.Is("Other"))
             {
@@ -1384,7 +1427,7 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt
-                        .ForKeywordOrText("Enter a visual style name or", new[] { "?" }, null)
+                        .ForKeywordOrText(CadTexts.Get("cmd.plot.enter-a-visual-style-name-or"), new[] { "?" }, null)
                         .AllowingSpaces();
 
                     if (c.Input.Is("?"))
@@ -1404,7 +1447,7 @@ namespace OpenCAD2D
 
                     if (found == null)
                     {
-                        c.Write("The \"" + typed + "\" visual style does not exist");
+                        c.Write(CadTexts.Format("cmd.plot.the-visual-style-does-not-exist", typed));
                         continue;
                     }
 
@@ -1507,7 +1550,7 @@ namespace OpenCAD2D
                 : settings.ShadePlotResLevel == DxfShadePlotResLevel.Custom ? "Custom"
                 : "Normal";
             yield return CadPrompt.ForKeyword(
-                "Enter shade plot quality",
+                CadTexts.Get("cmd.plot.enter-shade-plot-quality"),
                 new[] { "Draft", "Preview", "Normal", "pResentation", "Maximum", "Custom" },
                 defaultQuality
             );
@@ -1532,11 +1575,11 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForInteger(
-                        "Enter custom dpi",
+                        CadTexts.Get("cmd.plot.enter-custom-dpi"),
                         null,
                         settings.ShadePlotCustomDpi.ToString(CultureInfo.InvariantCulture)
                     )
-                    .Refusing("Requires an integer between 100 and 300.");
+                    .Refusing(CadTexts.Get("error.plot.requires-an-integer-between-100-and"));
 
                 if (c.Input.IsNone)
                 {
@@ -1547,7 +1590,7 @@ namespace OpenCAD2D
 
                 if (dpi < 100 || dpi > 300)
                 {
-                    c.Write("Requires an integer between 100 and 300.");
+                    c.Write(CadTexts.Get("cmd.plot.requires-an-integer-between-100-and"));
                     continue;
                 }
 
@@ -1557,7 +1600,7 @@ namespace OpenCAD2D
         }
 
         private static CadPrompt PlotFilePrompt(string offered) =>
-            CadPrompt.ForString("Enter file name", offered).AllowingSpaces();
+            CadPrompt.ForString(CadTexts.Get("cmd.common.enter-file-name"), offered).AllowingSpaces();
 
         private static string ResolvePlotFile(CadCommandContext c, string offered, string extension)
         {

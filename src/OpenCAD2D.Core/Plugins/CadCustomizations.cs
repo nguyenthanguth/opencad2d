@@ -107,13 +107,13 @@ namespace OpenCAD2D.Plugins
 
             if (full == null || !File.Exists(full))
             {
-                return Failed("Customization file " + path + " was not found.");
+                return Failed(CadTexts.Format("cmd.customizations.customization-file-was-not-found", path));
             }
 
             // The question comes before the file is read.
             if (!_mayLoad(full))
             {
-                return Failed(full + " was not loaded: it is not in a trusted folder.");
+                return Failed(CadTexts.Format("cmd.customizations.was-not-loaded-it-is-not", full));
             }
 
             if (!CadCuix.TryRead(full, out CadCuix cuix, out string refused))
@@ -132,12 +132,16 @@ namespace OpenCAD2D.Plugins
 
                 if (same && there.Stamp == stamp)
                 {
-                    return Failed("Customization group " + there.Name + " is loaded already.");
+                    return Failed(
+                        CadTexts.Format("cmd.customizations.customization-group-is-loaded-already", there.Name)
+                    );
                 }
 
                 if (there.Bundle == null && standing?.Contains(there.Name) == true)
                 {
-                    CadCustomizationResult stands = Failed("Customization group " + there.Name + " is loaded already.");
+                    CadCustomizationResult stands = Failed(
+                        CadTexts.Format("cmd.customizations.customization-group-is-loaded-already", there.Name)
+                    );
                     stands.Stands = true;
                     return stands;
                 }
@@ -145,11 +149,11 @@ namespace OpenCAD2D.Plugins
                 if (there.Bundle != null && bundle == null)
                 {
                     return Failed(
-                        "Customization group "
-                            + there.Name
-                            + " is loaded already, by "
-                            + Path.GetFileName(there.Bundle)
-                            + "."
+                        CadTexts.Format(
+                            "cmd.customizations.customization-group-is-loaded-already-by",
+                            there.Name,
+                            Path.GetFileName(there.Bundle)
+                        )
                     );
                 }
 
@@ -178,19 +182,28 @@ namespace OpenCAD2D.Plugins
 
             if (group == null)
             {
-                return Failed("Customization group " + (nameOrPath ?? string.Empty).Trim() + " is not loaded.");
+                return Failed(
+                    CadTexts.Format(
+                        "cmd.customizations.customization-group-is-not-loaded",
+                        (nameOrPath ?? string.Empty).Trim()
+                    )
+                );
             }
 
             if (group.Bundle != null)
             {
                 return Failed(
-                    "Customization group " + group.Name + " comes and goes with " + Path.GetFileName(group.Bundle) + "."
+                    CadTexts.Format(
+                        "cmd.customizations.customization-group-comes-and-goes-with",
+                        group.Name,
+                        Path.GetFileName(group.Bundle)
+                    )
                 );
             }
 
             _groups.Remove(group);
             Changed?.Invoke(this, EventArgs.Empty);
-            return new CadCustomizationResult(true, new[] { "Customization group " + group.Name + " unloaded." })
+            return new CadCustomizationResult(true, new[] { "Customization group " + group.Name + " unloaded." }) // not translated: a name, compared with or stored
             {
                 Group = group,
             };
@@ -238,7 +251,7 @@ namespace OpenCAD2D.Plugins
 
             if (cuix.Tabs.Count > 0)
             {
-                parts.Add(Counted(cuix.Tabs.Count, "ribbon tab"));
+                parts.Add(Counted(cuix.Tabs.Count, "ribbon tab")); // not translated: the kind, which Counted reads
             }
 
             if (cuix.Menus.Count > 0)
@@ -247,7 +260,7 @@ namespace OpenCAD2D.Plugins
             }
 
             parts.Add(Counted(cuix.Macros.Count, "command"));
-            string line = "Customization group " + cuix.Name + " loaded: " + string.Join(", ", parts) + ".";
+            string line = CadTexts.Format("cmd.customizations.group-loaded", cuix.Name, Listed(parts, ", "));
 
             if (cuix.Ignored.Count > 0)
             {
@@ -255,32 +268,90 @@ namespace OpenCAD2D.Plugins
                 string all =
                     ignored.Count == 1
                         ? ignored[0]
-                        : string.Join(", ", ignored.Take(ignored.Count - 1)) + " and " + ignored[ignored.Count - 1];
-                line += " " + all + (cuix.Ignored.Sum(k => k.Value) == 1 ? " is" : " are") + " not shown.";
+                        : CadTexts.Format(
+                            "cmd.customizations.and",
+                            Listed(ignored.Take(ignored.Count - 1).ToList(), ", "),
+                            ignored[ignored.Count - 1]
+                        );
+                line = CadTexts.Join(
+                    line,
+                    " ",
+                    CadTexts.Plural("cmd.customizations.not-shown", cuix.Ignored.Sum(k => k.Value), all)
+                );
             }
 
             var lines = new List<string> { line };
 
             if (cuix.Faults.Count > 0)
             {
+                string named = Listed(cuix.Faults.Take(MostNamed).ToList(), "; ");
                 lines.Add(
-                    "Left out: "
-                        + string.Join("; ", cuix.Faults.Take(MostNamed))
-                        + (
-                            cuix.Faults.Count > MostNamed
-                                ? "; and "
-                                    + (cuix.Faults.Count - MostNamed).ToString(CultureInfo.InvariantCulture)
-                                    + " more"
-                                : string.Empty
-                        )
-                        + "."
+                    cuix.Faults.Count > MostNamed
+                        ? CadTexts.Plural("cmd.customizations.left-out-and-more", cuix.Faults.Count - MostNamed, named)
+                        : CadTexts.Format("cmd.customizations.left-out", named)
                 );
             }
 
             return lines;
         }
 
-        private static string Counted(int count, string kind) =>
-            count.ToString(CultureInfo.InvariantCulture) + " " + kind + (count == 1 ? string.Empty : "s");
+        // Several sentences or names in one line, each translated.
+        private static string Listed(IReadOnlyList<string> parts, string between)
+        {
+            string all = parts.Count == 0 ? string.Empty : parts[0];
+
+            for (int i = 1; i < parts.Count; i++)
+            {
+                all = CadTexts.Join(all, between, parts[i]);
+            }
+
+            return all;
+        }
+
+        private static string Counted(int count, string kind)
+        {
+            switch (kind)
+            {
+                case "ribbon tab":
+                    return CadTexts.Plural("cmd.customizations.ribbon-tabs", count);
+                case "menu":
+                    return CadTexts.Plural("cmd.customizations.menus", count);
+                case "command":
+                    return CadTexts.Plural("cmd.customizations.commands", count);
+                case "contextual tab":
+                    return CadTexts.Plural("cmd.customizations.contextual-tabs", count);
+                case "system control":
+                    return CadTexts.Plural("cmd.customizations.system-controls", count);
+                case "shortcut menu":
+                    return CadTexts.Plural("cmd.customizations.shortcut-menus", count);
+                case "toolbar":
+                    return CadTexts.Plural("cmd.customizations.toolbars", count);
+                case "quick access toolbar":
+                    return CadTexts.Plural("cmd.customizations.quick-access-toolbars", count);
+                case "double click action":
+                    return CadTexts.Plural("cmd.customizations.double-click-actions", count);
+                case "shortcut key":
+                    return CadTexts.Plural("cmd.customizations.shortcut-keys", count);
+                case "screen menu":
+                    return CadTexts.Plural("cmd.customizations.screen-menus", count);
+                case "tablet menu":
+                    return CadTexts.Plural("cmd.customizations.tablet-menus", count);
+                case "image menu":
+                    return CadTexts.Plural("cmd.customizations.image-menus", count);
+                case "mouse button menu":
+                    return CadTexts.Plural("cmd.customizations.mouse-button-menus", count);
+                case "digitizer menu":
+                    return CadTexts.Plural("cmd.customizations.digitizer-menus", count);
+                case "workspace":
+                    return CadTexts.Plural("cmd.customizations.workspaces", count);
+                case "AutoLISP file":
+                    return CadTexts.Plural("cmd.customizations.autolisp-files", count);
+                default:
+                    return count.ToString(CultureInfo.InvariantCulture)
+                        + " "
+                        + kind
+                        + (count == 1 ? string.Empty : "s"); // not translated: a kind this build has no words for
+            }
+        }
     }
 }

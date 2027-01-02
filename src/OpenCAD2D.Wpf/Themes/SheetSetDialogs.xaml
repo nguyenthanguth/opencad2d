@@ -63,7 +63,7 @@
                                         x:Name="PART_Cross"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource GhTitleCloseButton}"
-                                        ToolTip="Close"
+                                        ToolTip="{local:T ui.sheet-set-dialogs.tip.close}"
                                     />
                                     <TextBlock
                                         Text="{TemplateBinding Title}"
@@ -88,7 +88,7 @@
                                             Padding="14,5"
                                             MinWidth="75"
                                             Margin="0,0,8,0"
-                                            Content="{TemplateBinding OkText}"
+                                            Content="{local:Shown OkText, RelativeSource={RelativeSource TemplatedParent}}"
                                             IsDefault="True"
                                             IsEnabled="{TemplateBinding OkEnabled}"
                                         />
@@ -98,7 +98,7 @@
                                             Padding="14,5"
                                             MinWidth="75"
                                             Margin="0,0,8,0"
-                                            Content="Cancel"
+                                            Content="{local:T ui.sheet-set-dialogs.cancel}"
                                             IsCancel="True"
                                         />
                                         <Button
@@ -107,7 +107,7 @@
                                             Padding="14,5"
                                             MinWidth="75"
                                             Margin="0,0,8,0"
-                                            Content="Close"
+                                            Content="{local:T ui.sheet-set-dialogs.close}"
                                             IsCancel="True"
                                             Visibility="Collapsed"
                                         />
@@ -116,7 +116,7 @@
                                             Style="{StaticResource GhDialogButton}"
                                             Padding="14,5"
                                             MinWidth="75"
-                                            Content="Help"
+                                            Content="{local:T ui.sheet-set-dialogs.help}"
                                         />
                                     </StackPanel>
                                     <ContentPresenter

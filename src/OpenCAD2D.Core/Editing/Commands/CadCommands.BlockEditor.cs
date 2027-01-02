@@ -83,7 +83,7 @@ namespace OpenCAD2D
             c.ClearsSelection = c.PreSelected.Count > 0;
             var request = new CadBlockEditRequest(
                 c.Document,
-                "Edit Block Definition",
+                CadTexts.Get("cmd.block-editor.edit-block-definition"),
                 offered ?? CadBlockEditor.CurrentDrawing
             );
 
@@ -109,7 +109,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForKeywordOrText("Enter block name or", new[] { "?" }, null)
+                    .ForKeywordOrText(CadTexts.Get("cmd.block-editor.enter-block-name-or"), new[] { "?" }, null)
                     .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
@@ -143,11 +143,12 @@ namespace OpenCAD2D
             CadBlockEditor editor = c.Document.BlockEditor;
             int count = editor.Space.Block.Count(e => !e.IsErased);
             c.Write(
-                "Block Editor opened: "
-                    + editor.Name
-                    + " ("
-                    + count.ToString(CultureInfo.InvariantCulture)
-                    + (count == 1 ? " object)" : " objects)")
+                CadTexts.Plural(
+                    "cmd.block-editor.block-editor-opened-objects",
+                    count,
+                    editor.Name,
+                    count.ToString(CultureInfo.InvariantCulture)
+                )
             );
         }
 
@@ -172,11 +173,15 @@ namespace OpenCAD2D
         {
             if (c.Document.BlockEditor == null)
             {
-                c.Write("The Block Editor is not open.");
+                c.Write(CadTexts.Get("cmd.block-editor.the-block-editor-is-not-open"));
                 yield break;
             }
 
-            var request = new CadBlockEditRequest(c.Document, "Save Block As", string.Empty);
+            var request = new CadBlockEditRequest(
+                c.Document,
+                CadTexts.Get("cmd.block-editor.save-block-as"),
+                string.Empty
+            );
             string name;
 
             if (c.Session.Request("BSAVEAS", c.Document, request))
@@ -190,7 +195,7 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return CadPrompt.ForString("Enter block name", null);
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.block-editor.enter-block-name"), null);
 
                 if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
                 {
@@ -218,7 +223,7 @@ namespace OpenCAD2D
 
             if (editor == null)
             {
-                c.Write("The Block Editor is not open.");
+                c.Write(CadTexts.Get("cmd.block-editor.the-block-editor-is-not-open"));
                 yield break;
             }
 
@@ -232,7 +237,7 @@ namespace OpenCAD2D
                 if (!asked.Handled)
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Save changes to " + editor.Name + "?",
+                        CadTexts.Format("cmd.block-editor.save-changes-to", editor.Name),
                         new[] { "Save", "Discard", "Cancel" },
                         "Save"
                     );

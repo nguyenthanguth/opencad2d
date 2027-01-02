@@ -46,7 +46,7 @@ namespace OpenCAD2D.Wpf
             _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
             _folder = folder;
             _instance = instance;
-            model.RemoteStatus = "The remote channel has not been started.";
+            model.RemoteStatus = CadTexts.Get("ui.remote-switch.the-remote-channel-has-not-been");
         }
 
         /// <summary>Gets the server now running; null while the setting is off or the pipe could not be opened.</summary>
@@ -63,7 +63,7 @@ namespace OpenCAD2D.Wpf
             if (!allowed)
             {
                 Stop();
-                _model.RemoteStatus = "Other programs cannot connect.";
+                _model.RemoteStatus = CadTexts.Get("ui.remote-switch.other-programs-cannot-connect");
                 return;
             }
 
@@ -87,13 +87,15 @@ namespace OpenCAD2D.Wpf
                     "Program: other programs cannot connect to the app; the remote server did not start.",
                     ex
                 );
-                _model.RemoteStatus =
-                    "Other programs cannot connect: the pipe could not be opened (" + ex.Message + ").";
+                _model.RemoteStatus = CadTexts.Format(
+                    "ui.remote-switch.other-programs-cannot-connect-the-pipe",
+                    ex.Message
+                );
                 return;
             }
 
             _server = server;
-            _model.RemoteStatus = "Other programs can connect: " + server.PipeName;
+            _model.RemoteStatus = CadTexts.Format("ui.remote-switch.other-programs-can-connect", server.PipeName);
         }
 
         /// <summary>Has the running server write its file again with the time now as the time the window was last activated.</summary>

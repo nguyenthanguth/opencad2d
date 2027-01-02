@@ -69,7 +69,10 @@ namespace OpenCAD2D.Wpf
         public CadScaleListRow Scale { get; }
 
         /// <summary>Gets the title: Add Scale or Edit Scale.</summary>
-        public string Title => Scale == null ? "Add Scale" : "Edit Scale";
+        public string Title =>
+            Scale == null
+                ? CadTexts.Get("ui.scale-list.title.add-scale")
+                : CadTexts.Get("ui.scale-list.title.edit-scale");
 
         /// <summary>Gets or sets the name appearing in the scale list.</summary>
         public string Name
@@ -121,7 +124,7 @@ namespace OpenCAD2D.Wpf
         /// <param name="name">The name of the scale.</param>
         /// <returns>The question.</returns>
         public static string RedefineQuestion(string name) =>
-            name + " already exists.  Would you like to redefine this scale?";
+            CadTexts.Format("ui.scale-list.already-exists-would-you-like-to", name);
 
         /// <summary>OK: the name and units checked, <see cref="Result"/> made from them.</summary>
         /// <returns>Whether the dialog may close.</returns>
@@ -132,13 +135,13 @@ namespace OpenCAD2D.Wpf
 
             if (name.Length == 0)
             {
-                Message = "No name specified for this scale.  Please enter a name.";
+                Message = CadTexts.Get("ui.scale-list.no-name-specified-for-this-scale");
                 return false;
             }
 
             if (name.Any(char.IsControl))
             {
-                Message = "Must enter a valid name.";
+                Message = CadTexts.Get("ui.scale-list.must-enter-a-valid-name");
                 return false;
             }
 
@@ -150,20 +153,19 @@ namespace OpenCAD2D.Wpf
 
             if (used != null && existing == null)
             {
-                Message = used + " already exists.";
+                Message = CadTexts.Format("ui.scale-list.already-exists", used);
                 return false;
             }
 
             if (existing != null && existing.IsKept)
             {
-                Message =
-                    existing.Name + " already exists and is a referenced scale. Please enter a different scale name.";
+                Message = CadTexts.Format("ui.scale-list.already-exists-and-is-a-referenced", existing.Name);
                 return false;
             }
 
             if (!TryUnits(_paper, out double paper) || !TryUnits(_drawing, out double drawing))
             {
-                Message = "Invalid scale number.";
+                Message = CadTexts.Get("ui.scale-list.invalid-scale-number");
                 return false;
             }
 
@@ -228,37 +230,53 @@ namespace OpenCAD2D.Wpf
     public sealed class ScaleListEditViewModel : ObservableObject
     {
         /// <summary>The heading of Reset's question, as the task dialog of AutoCAD 2021's Edit Drawing Scales has it.</summary>
+        // not translated: compared by value; what is shown is the text of the language files
         public const string ResetTitle = "Scale List - Reset";
 
         /// <summary>The line of Reset's question, as AutoCAD 2021's task dialog has it.</summary>
+        // not translated: compared by value; what is shown is the text of the language files
         public const string ResetQuestion =
+            // not translated: compared by value; what is shown is the text of the language files
             "Resetting will restore a default list of scales for the drawing. Which default scale list do you want to restore?";
 
         /// <summary>The detail of Reset's question, which AutoCAD 2021's task dialog shows under Show details.</summary>
+        // not translated: compared by value; what is shown is the text of the language files
         public const string ResetDetail =
+            // not translated: compared by value; what is shown is the text of the language files
             "Unreferenced scales will be purged from the drawing and the default scales will be added. Any changes you made to the scale list will be lost.";
 
         /// <summary>The label of Reset's button that restores the metric scales, as AutoCAD 2021's task dialog has it.</summary>
+        // not translated: compared by value; what is shown is the text of the language files
         public const string ResetMetric = "Metric scales";
 
         /// <summary>The label of Reset's button that restores the imperial scales, as AutoCAD 2021's task dialog has it.</summary>
+        // not translated: compared by value; what is shown is the text of the language files
         public const string ResetImperial = "Imperial scales";
 
         /// <summary>The label of Reset's button that restores both lists, as AutoCAD 2021's task dialog has it.</summary>
+        // not translated: compared by value; what is shown is the text of the language files
         public const string ResetMetricAndImperial = "Metric and Imperial scales";
 
         /// <summary>
         /// The question Delete asks over a choice that holds scales in use, as AutoCAD 2021's message box has it: two lines, the
         /// first ending in a space, the lines parted by a line break.
         /// </summary>
+        // not translated: compared by value; what is shown is the text of the language files
         public const string DeleteInUseQuestion =
+            // not translated: compared by value; what is shown is the text of the language files
             "Scales in use cannot be deleted. \r\nDelete selected scales not in use?";
 
         /// <summary>The message Delete gives over a choice that would leave the list with no scale, AutoCAD 2021's "deleteLast".</summary>
+        // not translated: compared by value; what is shown is the text of the language files
         public const string DeleteLastMessage = "The scale list must contain at least one scale.";
 
         /// <summary>The line the box under the list shows over several scales chosen, as AutoCAD 2021's "Varies".</summary>
+        // not translated: compared by value; what is shown is the text of the language files
         public const string Varies = "Varies: multiple scales selected.";
+
+        private static readonly string DeleteLastText = CadTexts.Get("ui.scale-list.delete-last");
+
+        private static readonly string VariesText = CadTexts.Get("ui.scale-list.varies");
 
         private ScaleRowViewModel _selected;
         private IReadOnlyList<ScaleRowViewModel> _chosen = new ScaleRowViewModel[0];
@@ -322,7 +340,8 @@ namespace OpenCAD2D.Wpf
         private bool IsOne => _chosen.Count == 1;
 
         /// <summary>Gets the legend of the box under the list: "Selected scale: 1:50".</summary>
-        public string SelectedTitle => "Selected scale: " + (IsOne ? _chosen[0].Name : string.Empty);
+        public string SelectedTitle =>
+            CadTexts.Format("ui.scale-list.title.selected-scale", (IsOne ? _chosen[0].Name : string.Empty));
 
         /// <summary>Gets the paper units of the scale chosen; none over several.</summary>
         public string PaperUnits => IsOne ? CadScaleListRow.Number(_chosen[0].Scale.PaperUnits) : string.Empty;
@@ -333,11 +352,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the line of the scale chosen: "1 paper unit = 50 drawing units"; <see cref="Varies"/> over several.</summary>
         public string Sentence =>
             IsOne ? _chosen[0].Scale.Sentence()
-            : _chosen.Count > 1 ? Varies
+            : _chosen.Count > 1 ? VariesText
             : string.Empty;
 
         /// <summary>Gets the line at the foot: "18 scales".</summary>
-        public string Summary => MainViewModel.Count(Scales.Count) + (Scales.Count == 1 ? " scale" : " scales");
+        public string Summary =>
+            CadTexts.Plural("ui.scale-list.scales", Scales.Count, MainViewModel.Count(Scales.Count));
 
         /// <summary>Gets whether Edit… is live: one scale chosen.</summary>
         public bool CanEdit => IsOne;
@@ -449,7 +469,7 @@ namespace OpenCAD2D.Wpf
 
             if (doomed.Count == Scales.Count)
             {
-                ShowMessage?.Invoke(DeleteLastMessage);
+                ShowMessage?.Invoke(DeleteLastText);
                 return false;
             }
 

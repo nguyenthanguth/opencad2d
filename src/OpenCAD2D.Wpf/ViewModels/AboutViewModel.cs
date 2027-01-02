@@ -52,8 +52,9 @@ namespace OpenCAD2D.Wpf
             Version windows = WindowsVersion();
             Rows = new[]
             {
-                new AboutRow("Product", "OpenCAD2D " + UpdateVersion.Current),
-                new AboutRow("Geometry library", "GeometryHelper " + LibraryVersion()),
+                new AboutRow(CadTexts.Get("ui.about.product"), "OpenCAD2D " + UpdateVersion.Current),
+                // not translated: names
+                new AboutRow(CadTexts.Get("ui.about.geometry-library"), "GeometryHelper " + LibraryVersion()),
                 new AboutRow(
                     ".NET",
                     RuntimeInformation
@@ -61,13 +62,14 @@ namespace OpenCAD2D.Wpf
                         .Replace(".NET ", "") + (Environment.Is64BitProcess ? ", 64-bit" : ", 32-bit")
                 ),
                 // Windows 11 calls itself 10.0 still: its builds start at 22000.
+                // not translated: names
                 new AboutRow("Windows", "Windows " + (windows.Build >= 22000 ? "11" : "10") + ", " + windows),
-                new AboutRow("Licence", "MIT, free for any use"),
+                new AboutRow(CadTexts.Get("ui.about.licence"), CadTexts.Get("ui.about.mit-free-for-any-use")),
             };
         }
 
         /// <summary>Gets the title: <c>About OpenCAD2D</c>.</summary>
-        public string Title => "About OpenCAD2D";
+        public string Title => CadTexts.Get("ui.about.title.about-opencad2d");
 
         /// <summary>Gets the versions and the licence.</summary>
         public IReadOnlyList<AboutRow> Rows { get; }

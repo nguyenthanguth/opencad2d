@@ -97,7 +97,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             return image;
         }
 
-        private MainViewModel WithImages(out string colour, out string scan, out string other)
+        internal MainViewModel WithImages(out string colour, out string scan, out string other)
         {
             var database = new DxfDatabase("AC1027");
             DxfRasterImage a = Place(database, Bitmap("colour.bmp", false), "colour", 0);

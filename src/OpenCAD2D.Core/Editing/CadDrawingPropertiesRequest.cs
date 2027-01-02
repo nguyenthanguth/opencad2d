@@ -37,14 +37,29 @@ namespace OpenCAD2D
             FileName = document.Title;
             Statistics = new List<KeyValuePair<string, string>>
             {
-                new KeyValuePair<string, string>("Created", Date(database.Tdcreate)),
-                new KeyValuePair<string, string>("Modified", Date(database.Tdupdate)),
-                new KeyValuePair<string, string>("Last saved by", LastSavedBy(database, _info)),
-                new KeyValuePair<string, string>("Revision number", _info.RevisionNumber),
-                new KeyValuePair<string, string>("Total editing time", EditingTime(database.Tdindwg)),
+                new KeyValuePair<string, string>(
+                    CadTexts.Get("cmd.drawing-properties-request.created"),
+                    Date(database.Tdcreate)
+                ),
+                new KeyValuePair<string, string>(
+                    CadTexts.Get("cmd.drawing-properties-request.modified"),
+                    Date(database.Tdupdate)
+                ),
+                new KeyValuePair<string, string>(
+                    CadTexts.Get("cmd.drawing-properties-request.last-saved-by"),
+                    LastSavedBy(database, _info)
+                ),
+                new KeyValuePair<string, string>(
+                    CadTexts.Get("cmd.drawing-properties-request.revision-number"),
+                    _info.RevisionNumber
+                ),
+                new KeyValuePair<string, string>(
+                    CadTexts.Get("cmd.drawing-properties-request.total-editing-time"),
+                    CadTexts.Lasting(EditingTime(database.Tdindwg))
+                ),
             };
             General = FileRows(document);
-            WindowTitle = FileName + " Properties";
+            WindowTitle = CadTexts.Lasting(CadTexts.Format("cmd.drawing-properties-request.properties", FileName));
         }
 
         /// <summary>Gets the title of the window: the name of the file and "Properties", as AutoCAD writes <c>Plan.dwg Properties</c>.</summary>
@@ -172,11 +187,11 @@ namespace OpenCAD2D
             int minutes = (int)Math.Min(int.MaxValue, Math.Floor(Math.Max(0.0, time.TotalMinutes)));
             int hours = minutes / 60;
             minutes %= 60;
-            string h = hours.ToString(CultureInfo.InvariantCulture) + (hours == 1 ? " hour" : " hours");
-            string m = minutes.ToString(CultureInfo.InvariantCulture) + (minutes == 1 ? " minute" : " minutes");
+            string h = CadTexts.Plural("cmd.drawing-properties-request.hours", hours);
+            string m = CadTexts.Plural("cmd.drawing-properties-request.minutes", minutes);
             return hours == 0 ? m
                 : minutes == 0 ? h
-                : h + ", " + m;
+                : CadTexts.Join(h, ", ", m);
         }
 
         /// <summary>A size as AutoCAD writes it: 12.50KB (12 800 bytes), in megabytes from one.</summary>
@@ -184,8 +199,16 @@ namespace OpenCAD2D
         {
             string whole = bytes.ToString("N0", CultureInfo.CurrentCulture);
             return bytes >= 1024L * 1024L
-                ? (bytes / 1048576.0).ToString("0.00", CultureInfo.CurrentCulture) + "MB (" + whole + " bytes)"
-                : (bytes / 1024.0).ToString("0.00", CultureInfo.CurrentCulture) + "KB (" + whole + " bytes)";
+                ? CadTexts.Format(
+                    "cmd.drawing-properties-request.mb-bytes",
+                    (bytes / 1048576.0).ToString("0.00", CultureInfo.CurrentCulture),
+                    whole
+                )
+                : CadTexts.Format(
+                    "cmd.drawing-properties-request.kb-bytes",
+                    (bytes / 1024.0).ToString("0.00", CultureInfo.CurrentCulture),
+                    whole
+                );
         }
 
         private List<KeyValuePair<string, string>> FileRows(CadDocument document)
@@ -195,10 +218,10 @@ namespace OpenCAD2D
             var rows = new List<KeyValuePair<string, string>>
             {
                 new KeyValuePair<string, string>(
-                    "Type",
-                    extension == ".dxf" ? "AutoCAD DXF"
-                        : extension == ".dwt" ? "AutoCAD Drawing Template"
-                        : "AutoCAD Drawing"
+                    CadTexts.Get("cmd.drawing-properties-request.type"),
+                    extension == ".dxf" ? CadTexts.Get("cmd.drawing-properties-request.autocad-dxf")
+                        : extension == ".dwt" ? CadTexts.Get("cmd.drawing-properties-request.autocad-drawing-template")
+                        : CadTexts.Get("cmd.drawing-properties-request.autocad-drawing")
                 ),
             };
 
@@ -207,11 +230,36 @@ namespace OpenCAD2D
                 if (name.Length > 0 && CadShareProbe.Shared.FileExists(name))
                 {
                     var file = new FileInfo(name);
-                    rows.Add(new KeyValuePair<string, string>("Location", file.DirectoryName ?? string.Empty));
-                    rows.Add(new KeyValuePair<string, string>("Size", Size(file.Length)));
-                    rows.Add(new KeyValuePair<string, string>("Created", Date(file.CreationTime)));
-                    rows.Add(new KeyValuePair<string, string>("Modified", Date(file.LastWriteTime)));
-                    rows.Add(new KeyValuePair<string, string>("Accessed", Date(file.LastAccessTime)));
+                    rows.Add(
+                        new KeyValuePair<string, string>(
+                            CadTexts.Get("cmd.drawing-properties-request.location"),
+                            file.DirectoryName ?? string.Empty
+                        )
+                    );
+                    rows.Add(
+                        new KeyValuePair<string, string>(
+                            CadTexts.Get("cmd.drawing-properties-request.size"),
+                            Size(file.Length)
+                        )
+                    );
+                    rows.Add(
+                        new KeyValuePair<string, string>(
+                            CadTexts.Get("cmd.drawing-properties-request.created"),
+                            Date(file.CreationTime)
+                        )
+                    );
+                    rows.Add(
+                        new KeyValuePair<string, string>(
+                            CadTexts.Get("cmd.drawing-properties-request.modified"),
+                            Date(file.LastWriteTime)
+                        )
+                    );
+                    rows.Add(
+                        new KeyValuePair<string, string>(
+                            CadTexts.Get("cmd.drawing-properties-request.accessed"),
+                            Date(file.LastAccessTime)
+                        )
+                    );
                     IsReadOnly = file.IsReadOnly;
                     IsHidden = (file.Attributes & FileAttributes.Hidden) != 0;
                 }

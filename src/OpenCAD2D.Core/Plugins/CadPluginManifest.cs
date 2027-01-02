@@ -119,22 +119,17 @@ namespace OpenCAD2D.Plugins
         {
             if (!string.Equals(Kind, CommandKind, StringComparison.Ordinal))
             {
-                return "The plugin "
-                    + Name
-                    + " is of the kind \""
-                    + Kind
-                    + "\", and this presenter loads command plugins only.";
+                return CadTexts.Format("error.plugin-manifest.the-plugin-is-of-the-kind", Name, Kind);
             }
 
             if (CadPlugin.CompareApiVersion(MinimumApiVersion, CadPlugin.ApiVersion) > 0)
             {
-                return "The plugin "
-                    + Name
-                    + " needs version "
-                    + MinimumApiVersion
-                    + " of the plugin API, and this presenter has "
-                    + CadPlugin.ApiVersion
-                    + ": it needs a newer presenter.";
+                return CadTexts.Format(
+                    "error.plugin-manifest.the-plugin-needs-version-of-the",
+                    Name,
+                    MinimumApiVersion,
+                    CadPlugin.ApiVersion
+                );
             }
 
             return null;
@@ -172,14 +167,14 @@ namespace OpenCAD2D.Plugins
                 when (exception is SerializationException || exception is System.Xml.XmlException)
             {
                 throw new FormatException(
-                    "The plugin's manifest is not JSON of the form plugin.json has: " + exception.Message,
+                    CadTexts.Format("cmd.plugin-manifest.the-plugins-manifest-is-not-json", exception.Message),
                     exception
                 );
             }
 
             if (data == null || string.IsNullOrWhiteSpace(data.Name))
             {
-                throw new FormatException("The plugin's manifest gives no name.");
+                throw new FormatException(CadTexts.Get("cmd.plugin-manifest.the-plugins-manifest-gives-no-name"));
             }
 
             if (
@@ -188,9 +183,7 @@ namespace OpenCAD2D.Plugins
             )
             {
                 throw new FormatException(
-                    "The plugin's manifest gives the API version \""
-                        + data.MinimumApiVersion
-                        + "\", which is not a version."
+                    CadTexts.Format("cmd.plugin-manifest.the-plugins-manifest-gives-the-api", data.MinimumApiVersion)
                 );
             }
 
@@ -207,7 +200,7 @@ namespace OpenCAD2D.Plugins
             catch (FormatException exception)
             {
                 throw new FormatException(
-                    "The plugin's manifest is not JSON of the form plugin.json has: " + exception.Message,
+                    CadTexts.Format("cmd.plugin-manifest.the-plugins-manifest-is-not-json", exception.Message),
                     exception
                 );
             }

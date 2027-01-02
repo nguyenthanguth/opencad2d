@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.ScaleEditWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Width="420"
     SizeToContent="Height"
     WindowStyle="None"
@@ -39,16 +40,21 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.scale-edit.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
             <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
                 <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.scale-edit.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -57,7 +63,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.scale-edit.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"
@@ -66,11 +72,15 @@
                 </StackPanel>
             </Border>
             <StackPanel Margin="16,12">
-                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Scale name" Margin="0">
+                <HeaderedContentControl
+                    Style="{StaticResource BlockGroup}"
+                    Header="{local:T ui.scale-edit.scale-name}"
+                    Margin="0"
+                >
                     <StackPanel>
                         <TextBlock
                             Style="{StaticResource StyleLabel}"
-                            Text="Name appearing in scale list:"
+                            Text="{local:T ui.scale-edit.name-appearing-in-scale-list}"
                             Margin="0,0,0,3"
                         />
                         <TextBox
@@ -82,7 +92,7 @@
                 </HeaderedContentControl>
                 <HeaderedContentControl
                     Style="{StaticResource BlockGroup}"
-                    Header="Scale properties"
+                    Header="{local:T ui.scale-edit.scale-properties}"
                     Margin="0,10,0,0"
                     IsEnabled="{Binding CanChangeUnits}"
                 >
@@ -96,11 +106,15 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock Style="{StaticResource StyleLabel}" Text="Paper units:" Margin="0,0,0,3" />
+                        <TextBlock
+                            Style="{StaticResource StyleLabel}"
+                            Text="{local:T ui.scale-edit.paper-units}"
+                            Margin="0,0,0,3"
+                        />
                         <TextBlock
                             Grid.Column="2"
                             Style="{StaticResource StyleLabel}"
-                            Text="Drawing units:"
+                            Text="{local:T ui.scale-edit.drawing-units}"
                             Margin="0,0,0,3"
                         />
                         <TextBox
@@ -108,7 +122,7 @@
                             Style="{StaticResource StyleBox}"
                             FontFamily="{StaticResource GhMonoFont}"
                             Text="{Binding PaperUnits, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.Name="Paper units"
+                            AutomationProperties.Name="{local:T ui.scale-edit.reader.paper-units}"
                         />
                         <TextBlock
                             Grid.Row="1"
@@ -124,7 +138,7 @@
                             Style="{StaticResource StyleBox}"
                             FontFamily="{StaticResource GhMonoFont}"
                             Text="{Binding DrawingUnits, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.Name="Drawing units"
+                            AutomationProperties.Name="{local:T ui.scale-edit.reader.drawing-units}"
                         />
                     </Grid>
                 </HeaderedContentControl>
@@ -132,7 +146,7 @@
                     Margin="0,8,0,0"
                     TextWrapping="Wrap"
                     Foreground="{StaticResource GhWarn}"
-                    Text="{Binding Message}"
+                    Text="{local:Shown Message}"
                 />
             </StackPanel>
         </DockPanel>

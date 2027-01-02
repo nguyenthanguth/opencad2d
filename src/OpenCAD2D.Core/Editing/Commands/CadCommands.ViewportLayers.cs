@@ -15,6 +15,7 @@ namespace OpenCAD2D
     internal static partial class CadCommands
     {
         /// <summary>The key LAYVPI keeps its setting under: 1 for the viewports of the current layout only, else of all layouts.</summary>
+        // not translated: a key of the session's values
         private const string LayvpiCurrentLayout = "layvpi:current layout";
 
         private static readonly string[] ModelViewportLayerOptions = { "Newfrz", "Vpvisdflt" };
@@ -48,6 +49,7 @@ namespace OpenCAD2D
             "All",
         };
 
+        // not translated: a keyword
         private static readonly string[] ViewportTargetOptions = { "All", "Select", "Current", "eXcept current" };
 
         private static readonly string[] StandardColorNames =
@@ -61,8 +63,12 @@ namespace OpenCAD2D
             "White",
         };
 
-        private const string OverrideLayerPrompt =
-            "Enter layer name(s) to receive VP property override or <specify layers by object selection>";
+        private static string OverrideLayerPrompt =>
+            CadTexts.Prompt(
+                "cmd.viewport-layers.enter-layer-name-s-to-receive",
+                null,
+                "<specify layers by object selection>"
+            );
 
         /// <summary>
         /// VPLAYER: on a layout tab "Enter an option
@@ -86,7 +92,7 @@ namespace OpenCAD2D
                     c.Document.CurrentSpace.IsModel ? ModelViewportLayerOptions
                     : named ? NamedViewportLayerOptions
                     : LayoutViewportLayerOptions;
-                CadPrompt ask = CadPrompt.ForKeyword("Enter an option", options);
+                CadPrompt ask = CadPrompt.ForKeyword(CadTexts.Get("cmd.common.enter-an-option"), options);
 
                 if (!c.Document.CurrentSpace.IsModel)
                 {
@@ -145,7 +151,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Newfrz"))
                 {
-                    yield return CadPrompt.ForString("Enter name(s) of new layers frozen in all viewports");
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.viewport-layers.enter-name-s-of-new-layers"));
 
                     var newNames = new List<string>();
 
@@ -293,7 +299,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt
-                            .ForKeyword("Enter an option", RemoveOverrideOptions)
+                            .ForKeyword(CadTexts.Get("cmd.common.enter-an-option"), RemoveOverrideOptions)
                             .Abbreviating(new[] { "PStyle", "TRansparency" }, new[] { "P", "T" });
 
                         if (c.Input.Kind == CadInputKind.Keyword)
@@ -302,7 +308,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("Invalid option keyword.");
+                        c.Write(CadTexts.Get("cmd.common.invalid-option"));
                     }
 
                     var layersToRemove = new Ref<List<string>>();
@@ -347,16 +353,11 @@ namespace OpenCAD2D
                 bool freeze = c.Input.Is("Freeze");
                 bool thaw = c.Input.Is("Thaw");
                 bool reset = c.Input.Is("Reset");
-                string what =
-                    freeze ? "freeze"
-                    : thaw ? "thaw"
-                    : reset ? "reset"
-                    : "change viewport visibility";
                 var layersRef = new Ref<List<string>>();
 
                 if (thaw)
                 {
-                    yield return CadPrompt.ForString("Enter layer name(s) to thaw");
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.viewport-layers.enter-layer-name-s-to-thaw"));
 
                     if (!c.Input.IsNone && !string.IsNullOrWhiteSpace(c.Input.Text))
                     {
@@ -368,7 +369,23 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in AskViewportLayers(
                             c,
-                            "Enter layer name(s) to " + what + " or <specify layers by object selection>",
+                            freeze
+                                    ? CadTexts.Prompt(
+                                        "cmd.viewport-layers.enter-layer-name-s-to-freeze-or",
+                                        null,
+                                        "<specify layers by object selection>"
+                                    )
+                                : reset
+                                    ? CadTexts.Prompt(
+                                        "cmd.viewport-layers.enter-layer-name-s-to-reset-or",
+                                        null,
+                                        "<specify layers by object selection>"
+                                    )
+                                : CadTexts.Prompt(
+                                    "cmd.viewport-layers.enter-layer-name-s-to-change-visibility-or",
+                                    null,
+                                    "<specify layers by object selection>"
+                                ),
                             layersRef
                         )
                     )
@@ -387,7 +404,7 @@ namespace OpenCAD2D
                 if (!freeze && !thaw && !reset)
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter a viewport visibility option",
+                        CadTexts.Get("cmd.viewport-layers.enter-a-viewport-visibility-option"),
                         new[] { "Frozen", "Thawed" },
                         "Thawed"
                     );
@@ -544,7 +561,11 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> AskViewportTargets(CadCommandContext c, Ref<List<string>> viewports)
         {
-            yield return CadPrompt.ForKeyword("Specify viewport(s)", ViewportTargetOptions, "Current");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.viewport-layers.specify-viewport-s"),
+                ViewportTargetOptions,
+                "Current"
+            );
             DxfViewport current = CadViewportLayerEditor.TargetViewport(c.Document);
 
             if (c.Input.Is("Select"))
@@ -602,13 +623,13 @@ namespace OpenCAD2D
             }
             else
             {
-                c.Write("There is no current viewport: enter one (MSPACE) or select one first.");
+                c.Write(CadTexts.Get("cmd.viewport-layers.there-is-no-current-viewport-enter"));
             }
         }
 
         private static IEnumerable<CadPrompt> ListViewportFrozenLayers(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select a viewport");
+            yield return CadPrompt.ForEntity(CadTexts.Get("cmd.viewport-layers.select-a-viewport"));
             DxfViewport listed =
                 c.Input.Kind == CadInputKind.Selection
                     ? CadViewportClips.ViewportOf(c.Document, c.Input.Handles[0])
@@ -616,12 +637,15 @@ namespace OpenCAD2D
 
             if (listed == null || listed.Number == 1)
             {
-                c.Write("The object selected is not a viewport.");
+                c.Write(CadTexts.Get("cmd.viewport-layers.the-object-selected-is-not-a"));
                 yield break;
             }
 
             c.Write(
-                "Layers currently frozen in viewport " + listed.Number.ToString(CultureInfo.InvariantCulture) + ":"
+                CadTexts.Format(
+                    "cmd.viewport-layers.layers-currently-frozen-in-viewport",
+                    listed.Number.ToString(CultureInfo.InvariantCulture)
+                )
             );
             c.Write(string.Empty);
             IReadOnlyList<DxfLayerTableRecord> frozen = listed.GetFrozenLayers();
@@ -657,7 +681,14 @@ namespace OpenCAD2D
         /// "Red,Green,Blue:"; leaves <paramref name="color"/> null when Enter or COlorbook ends it.
         /// </summary>
         private static IEnumerable<CadPrompt> AskViewportLayerColor(CadCommandContext c, Ref<DxfColor> color) =>
-            AskColor(c, "New color", null, allowByLayerByBlock: false, spaceBeforeColon: true, color);
+            AskColor(
+                c,
+                CadTexts.Get("cmd.viewport-layers.new-color"),
+                null,
+                allowByLayerByBlock: false,
+                spaceBeforeColon: true,
+                color
+            );
 
         /// <summary>
         /// Shared color prompt ("[Truecolor/COlorbook]") for ACI 1-255, standard color names (and unique prefixes), Truecolor
@@ -690,7 +721,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("COlorbook"))
                 {
-                    c.Write("Color books are not available here.");
+                    c.Write(CadTexts.Get("cmd.viewport-layers.color-books-are-not-available-here"));
                     yield break;
                 }
 
@@ -698,7 +729,7 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Red,Green,Blue");
+                        yield return CadPrompt.ForString(CadTexts.Get("cmd.viewport-layers.red-green-blue"));
 
                         if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Text)
                         {
@@ -716,7 +747,7 @@ namespace OpenCAD2D
                             }
                         }
 
-                        c.Write("Invalid color.  Type three comma separated values from 0 to 255.");
+                        c.Write(CadTexts.Get("cmd.viewport-layers.invalid-color-type-three-comma-separated"));
                     }
                 }
 
@@ -734,7 +765,7 @@ namespace OpenCAD2D
                 {
                     if (!allowByLayerByBlock)
                     {
-                        c.Write("Invalid color.");
+                        c.Write(CadTexts.Get("cmd.viewport-layers.invalid-color"));
                         continue;
                     }
 
@@ -748,7 +779,7 @@ namespace OpenCAD2D
                 {
                     if (index < 1 || index > 255)
                     {
-                        c.Write("Invalid color number.");
+                        c.Write(CadTexts.Get("cmd.viewport-layers.invalid-color-number"));
                         continue;
                     }
 
@@ -778,7 +809,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("A color number or standard color name is required.");
+                c.Write(CadTexts.Get("cmd.common.color-number-required"));
             }
         }
 
@@ -792,7 +823,10 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForString("Enter loaded linetype name or [?]", "Continuous");
+                yield return CadPrompt.ForString(
+                    CadTexts.Prompt("cmd.viewport-layers.enter-loaded-linetype-name-or", "[?]", null),
+                    "Continuous"
+                );
 
                 if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Text)
                 {
@@ -821,7 +855,7 @@ namespace OpenCAD2D
                     || string.Equals(typed, "ByBlock", StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    c.Write("Invalid linetype name.");
+                    c.Write(CadTexts.Get("cmd.common.invalid-linetype-name"));
                     continue;
                 }
 
@@ -863,7 +897,7 @@ namespace OpenCAD2D
                     || string.Equals(typed, "ByBlock", StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    c.Write("Invalid weight.");
+                    c.Write(CadTexts.Get("cmd.viewport-layers.invalid-weight"));
                     continue;
                 }
 
@@ -883,7 +917,9 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForString("Enter Plot Style Name or [?]", "Normal").AllowingSpaces();
+                yield return CadPrompt
+                    .ForString(CadTexts.Prompt("cmd.viewport-layers.enter-plot-style-name-or", "[?]", null), "Normal")
+                    .AllowingSpaces();
 
                 if (c.Input.Kind != CadInputKind.Text)
                 {
@@ -910,7 +946,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Unknown plot style.");
+                c.Write(CadTexts.Get("cmd.common.unknown-plot-style"));
             }
         }
 
@@ -922,7 +958,7 @@ namespace OpenCAD2D
 
         private static void WritePlotStyleNames(CadCommandContext c)
         {
-            c.Write("Plot Style Names:");
+            c.Write(CadTexts.Get("cmd.viewport-layers.plot-style-names"));
             c.Write("=================");
 
             foreach (string name in ListedPlotStyles(c))
@@ -950,6 +986,7 @@ namespace OpenCAD2D
                     c.Command.Name,
                     new[]
                     {
+                        // not translated: the name of an edit, read by programs
                         new CadEditRecord(CadEditRecordKind.TableChanged, null, "Plot style " + style, null, style)
                         {
                             DrawsNothing = true,
@@ -988,8 +1025,8 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForInteger("Enter transparency value (0-90)")
-                    .Refusing("Requires an integer between 0 and 90.");
+                    .ForInteger(CadTexts.Get("cmd.viewport-layers.enter-transparency-value-0-90"))
+                    .Refusing(CadTexts.Get("error.viewport-layers.requires-an-integer-between-0-and"));
 
                 if (c.Input.IsNone || c.Input.Kind != CadInputKind.Number)
                 {
@@ -1012,7 +1049,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Requires an integer between 0 and 90.");
+                c.Write(CadTexts.Get("cmd.viewport-layers.requires-an-integer-between-0-and"));
             }
         }
 
@@ -1024,7 +1061,7 @@ namespace OpenCAD2D
         {
             if (c.Document.CurrentSpace.IsModel)
             {
-                c.Write("** Command not allowed in Model Tab **");
+                c.Write(CadTexts.Get("cmd.common.not-in-model-tab"));
                 yield break;
             }
 
@@ -1032,7 +1069,7 @@ namespace OpenCAD2D
 
             if (current == null)
             {
-                c.Write("LAYVPI works in a viewport: enter one (MSPACE) first.");
+                c.Write(CadTexts.Get("cmd.viewport-layers.layvpi-works-in-a-viewport-enter"));
                 yield break;
             }
 
@@ -1042,16 +1079,20 @@ namespace OpenCAD2D
             while (true)
             {
                 bool layoutOnly = c.Remembered(LayvpiCurrentLayout, 0.0) > 0.0;
-                c.Write("Current settings: Viewports=" + (layoutOnly ? "Current layout" : "All layouts"));
+                c.Write(
+                    layoutOnly
+                        ? CadTexts.Get("cmd.viewport-layers.current-settings-viewports-current-layout")
+                        : CadTexts.Get("cmd.viewport-layers.current-settings-viewports-all-layouts")
+                );
                 yield return CadPrompt.ForEntity(
-                    "Select objects on the layer to be isolated in viewport",
+                    CadTexts.Get("cmd.viewport-layers.select-objects-on-the-layer-to"),
                     new[] { "Settings", "Undo" }
                 );
 
                 if (c.Input.Is("Settings"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter an option for viewports",
+                        CadTexts.Get("cmd.viewport-layers.enter-an-option-for-viewports"),
                         new[] { "All layouts", "Current layout" },
                         layoutOnly ? "Current layout" : "All layouts"
                     );
@@ -1063,7 +1104,7 @@ namespace OpenCAD2D
                 {
                     if (done.Count == 0)
                     {
-                        c.Write("Nothing to undo.");
+                        c.Write(CadTexts.Get("cmd.common.nothing-to-undo"));
                         continue;
                     }
 
@@ -1107,7 +1148,7 @@ namespace OpenCAD2D
                 if (result.Succeeded)
                 {
                     done.Add(new KeyValuePair<string, List<string>>(name, others));
-                    c.Write("Layer \"" + name + "\" has been frozen in all viewports but the current one.");
+                    c.Write(CadTexts.Format("cmd.viewport-layers.layer-has-been-frozen-in-all", name));
                 }
                 else
                 {
@@ -1159,7 +1200,7 @@ namespace OpenCAD2D
 
                 if (!any)
                 {
-                    c.Write("No matching layer names found for \"" + trimmed + "\".");
+                    c.Write(CadTexts.Format("cmd.viewport-layers.no-matching-layer-names-found-for", trimmed));
                 }
             }
 

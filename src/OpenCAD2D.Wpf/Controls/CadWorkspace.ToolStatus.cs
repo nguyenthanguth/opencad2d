@@ -265,7 +265,7 @@ namespace OpenCAD2D.Wpf
                 Foreground = muted,
                 Padding = new Thickness(4, 0, 4, 0),
                 Focusable = false,
-                ToolTip = "Close",
+                ToolTip = CadUiLanguage.Show(CadTexts.Get("ui.workspace.tip.close")),
             };
             cross.Click += (sender, e) => closed(3);
             DockPanel.SetDock(cross, Dock.Right);

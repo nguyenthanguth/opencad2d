@@ -49,8 +49,9 @@ namespace OpenCAD2D.Wpf
         private readonly string _appPython;
 
         /// <summary>What is said where a tool asked for the app's own package, which its venv has without an install.</summary>
-        internal const string OwnPackageNote =
-            "opencad2d was not installed from the Python Package Index: a tool has the app's own copy.";
+        internal static readonly string OwnPackageNote = CadTexts.Get(
+            "ui.python-environments.opencad2d-was-not-installed-from-the"
+        );
         private readonly string _wheels;
         private readonly string[] _pipOptions;
         private readonly object _lock = new object();
@@ -192,7 +193,7 @@ namespace OpenCAD2D.Wpf
             {
                 return PythonEnvironment.Failed(
                     target,
-                    tool + " has no requirements.txt: a Python tool is a folder with requirements.txt."
+                    CadTexts.Format("ui.python-environments.has-no-requirements-txt-a-python", tool)
                 );
             }
 
@@ -225,7 +226,7 @@ namespace OpenCAD2D.Wpf
                 {
                     return PythonEnvironment.Failed(
                         target,
-                        tool + " needs its packages installed first: its next command asks."
+                        CadTexts.Format("ui.python-environments.needs-its-packages-installed-first-its", tool)
                     );
                 }
 
@@ -244,7 +245,11 @@ namespace OpenCAD2D.Wpf
                     return KeepOld(
                         PythonEnvironment.Failed(
                             target,
-                            tool + " was not installed: its environment could not be made (" + exception.Message + ")."
+                            CadTexts.Format(
+                                "ui.python-environments.was-not-installed-its-environment-could",
+                                tool,
+                                exception.Message
+                            )
                         )
                     );
                 }
@@ -278,9 +283,7 @@ namespace OpenCAD2D.Wpf
             {
                 return PythonEnvironment.Failed(
                     target,
-                    "The Python at "
-                        + python.Executable
-                        + " has no pip: install Python from python.org with pip, or set another in Options > Files > Python."
+                    CadTexts.Format("ui.python-environments.the-python-at-has-no-pip", python.Executable)
                 );
             }
 
@@ -302,7 +305,11 @@ namespace OpenCAD2D.Wpf
                 Discard(staging);
                 return PythonEnvironment.Failed(
                     target,
-                    tool + " was not installed: its environment could not be made. " + Lines(made)
+                    CadTexts.Format(
+                        "ui.python-environments.was-not-installed-its-environment-could-2",
+                        tool,
+                        Lines(made)
+                    )
                 );
             }
 
@@ -483,8 +490,7 @@ namespace OpenCAD2D.Wpf
 
                     if (error.IndexOf("No matching distribution", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        error +=
-                            "\nA tool's packages come as wheels only (nothing is built): a package with no wheel for this Python is not taken.";
+                        error = CadTexts.Join(error, "\n", CadTexts.Get("ui.python-environments.wheels-only"));
                     }
                     return null;
                 }
@@ -565,7 +571,10 @@ namespace OpenCAD2D.Wpf
                         !ReferenceEquals(other.Key, package.Key)
                         && other.Key.GetArray("requires_dist").OfType<string>().Any(r => SameName(NameOf(r), name))
                     );
-                    asked = needs.Key == null ? "needed by another" : "for " + needs.Key.GetString("name");
+                    asked =
+                        needs.Key == null
+                            ? CadTexts.Get("ui.python-environments.needed-by-another")
+                            : CadTexts.Format("ui.python-environments.for", needs.Key.GetString("name"));
                 }
 
                 packages.Add(new PythonPackage(name, package.Key.GetString("version"), package.Value, asked));
@@ -625,12 +634,12 @@ namespace OpenCAD2D.Wpf
             if (run.ExitCode != 0)
             {
                 Discard(temporary);
-                return "The Python tools could not be set up: pip could not install "
-                    + string.Join(", ", BasePackages)
-                    + " from "
-                    + _wheels
-                    + ".\n"
-                    + PipError(run);
+                return CadTexts.Format(
+                    "ui.python-environments.the-python-tools-could-not-be",
+                    string.Join(", ", BasePackages),
+                    _wheels,
+                    PipError(run)
+                );
             }
 
             try
@@ -666,10 +675,11 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
-                return tool
-                    + " was not installed: its environment is in use and could not be replaced ("
-                    + exception.Message
-                    + ").";
+                return CadTexts.Format(
+                    "ui.python-environments.was-not-installed-its-environment-is",
+                    tool,
+                    exception.Message
+                );
             }
 
             try
@@ -679,10 +689,11 @@ namespace OpenCAD2D.Wpf
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
                 Directory.Move(old, target);
-                return tool
-                    + " was not installed: its new environment could not be put in place ("
-                    + exception.Message
-                    + ").";
+                return CadTexts.Format(
+                    "ui.python-environments.was-not-installed-its-new-environment",
+                    tool,
+                    exception.Message
+                );
             }
 
             Discard(old);
@@ -732,6 +743,7 @@ namespace OpenCAD2D.Wpf
         {
             // A venv not made yet is made first by hand, as the app makes it.
             string hand =
+                // not translated: a command line to type
                 (
                     Directory.Exists(target)
                         ? string.Empty
@@ -745,8 +757,8 @@ namespace OpenCAD2D.Wpf
                 + Path.Combine(folder, "requirements.txt")
                 + "\"";
             return offline
-                ? tool + " was not installed. If this computer is offline, connect and try again, or run: " + hand
-                : tool + " was not installed: its packages were not approved. To install them yourself, run: " + hand;
+                ? CadTexts.Format("ui.python-environments.was-not-installed-if-this-computer", tool, hand)
+                : CadTexts.Format("ui.python-environments.was-not-installed-its-packages-were", tool, hand);
         }
 
         /// <summary>Pip's own words for a run that failed: from its first <c>ERROR:</c> line to the end, else the last lines.</summary>

@@ -21,7 +21,8 @@ namespace OpenCAD2D.Wpf
         public string Name => Row.Name;
 
         /// <summary>Gets Yes where a pick takes the group whole, else No.</summary>
-        public string Selectable => Row.Selectable ? "Yes" : "No";
+        public string Selectable =>
+            Row.Selectable ? CadTexts.Get("ui.group-manager.yes") : CadTexts.Get("ui.group-manager.no");
     }
 
     /// <summary>
@@ -181,7 +182,7 @@ namespace OpenCAD2D.Wpf
 
             if (highlight)
             {
-                Pick("Order Highlight");
+                Pick(CadTexts.Get("ui.group-manager.order-highlight"));
             }
 
             return highlight;
@@ -252,8 +253,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets "Positions 0 to 3": the positions of its objects.</summary>
         public string Positions =>
             Row == null || Row.Count == 0
-                ? "No objects"
-                : "Positions 0 to " + (Row.Count - 1).ToString(CultureInfo.InvariantCulture);
+                ? CadTexts.Get("ui.group-manager.no-objects")
+                : CadTexts.Format(
+                    "ui.group-manager.positions-0-to",
+                    (Row.Count - 1).ToString(CultureInfo.InvariantCulture)
+                );
 
         /// <summary>Gets the groups of the Group Name list, as Object Grouping lists them: the named ones, and the unnamed with Include Unnamed.</summary>
         public IReadOnlyList<string> Groups =>
@@ -296,13 +300,15 @@ namespace OpenCAD2D.Wpf
         public int MostObjects => Math.Max(0, (Row?.Count ?? 0) - Math.Max(Position(_from), Position(_to)));
 
         /// <summary>Gets the label of Remove from position with its range: "Remove from position (0-11):".</summary>
-        public string RemoveFromLabel => "Remove from position (" + Range(0, LastPosition) + "):";
+        public string RemoveFromLabel =>
+            CadTexts.Format("ui.group-manager.remove-from-position", Range(0, LastPosition));
 
         /// <summary>Gets the label of Enter new position with its range: "Enter new position number for the object (0-11):".</summary>
-        public string NewPositionLabel => "Enter new position number for the object (" + Range(0, LastPosition) + "):";
+        public string NewPositionLabel =>
+            CadTexts.Format("ui.group-manager.enter-new-position-number-for-the", Range(0, LastPosition));
 
         /// <summary>Gets the label of Number of objects with its range: "Number of objects (1-9):".</summary>
-        public string CountLabel => "Number of objects (" + Range(1, MostObjects) + "):";
+        public string CountLabel => CadTexts.Format("ui.group-manager.number-of-objects", Range(1, MostObjects));
 
         /// <summary>Gets the note under the buttons: "STAIR_CORE has 12 objects, numbered 0 to 11 in the order they were added." and what Highlight does.</summary>
         public string Summary
@@ -310,18 +316,14 @@ namespace OpenCAD2D.Wpf
             get
             {
                 int size = Row?.Count ?? 0;
-                return Group
-                    + " has "
-                    + size.ToString(CultureInfo.InvariantCulture)
-                    + (size == 1 ? " object" : " objects")
-                    + (
-                        size == 0
-                            ? "."
-                            : ", numbered 0 to "
-                                + (size - 1).ToString(CultureInfo.InvariantCulture)
-                                + " in the order they were added."
-                    )
-                    + " Highlight hides the dialog and steps through them on the canvas (Next, Previous, eXit); Enter brings it back.";
+                return size == 0
+                    ? CadTexts.Format("ui.group-manager.summary-empty", Group, "0")
+                    : CadTexts.Plural(
+                        "ui.group-manager.summary",
+                        size,
+                        Group,
+                        (size - 1).ToString(CultureInfo.InvariantCulture)
+                    );
             }
         }
 
@@ -402,7 +404,7 @@ namespace OpenCAD2D.Wpf
         {
             if (LastPosition < 0)
             {
-                Message = "The group has no objects.";
+                Message = CadTexts.Get("ui.group-manager.the-group-has-no-objects");
                 return false;
             }
 
@@ -439,7 +441,7 @@ namespace OpenCAD2D.Wpf
 
             if (!read)
             {
-                Message = "Requires a whole number.";
+                Message = CadTexts.Get("ui.group-manager.requires-a-whole-number");
             }
 
             return read;

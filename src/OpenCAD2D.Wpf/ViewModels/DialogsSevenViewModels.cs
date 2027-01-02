@@ -52,8 +52,11 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the line of the footer: "3 annotative objects selected".</summary>
         public string Caption =>
-            ObjectCount.ToString(CultureInfo.InvariantCulture)
-            + (ObjectCount == 1 ? " annotative object selected" : " annotative objects selected");
+            CadTexts.Plural(
+                "ui.dialogs-seven.annotative-objects-selected",
+                ObjectCount,
+                ObjectCount.ToString(CultureInfo.InvariantCulture)
+            );
 
         /// <summary>Gets or sets whether only the scales common to all the objects are listed; all their scales where false.</summary>
         public bool IsCommonOnly
@@ -209,10 +212,11 @@ namespace OpenCAD2D.Wpf
                         scale,
                         shown == count
                             ? string.Empty
-                            : "on "
-                                + shown.ToString(CultureInfo.InvariantCulture)
-                                + " of "
-                                + count.ToString(CultureInfo.InvariantCulture)
+                            : CadTexts.Format(
+                                "ui.dialogs-seven.on-of",
+                                shown.ToString(CultureInfo.InvariantCulture),
+                                count.ToString(CultureInfo.InvariantCulture)
+                            )
                     )
                 );
             }
@@ -295,7 +299,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Add: "New field" put at the end and picked.</summary>
         public void Add()
         {
-            var row = new UserFieldRowViewModel("New field");
+            var row = new UserFieldRowViewModel(CadTexts.Get("ui.dialogs-seven.new-field"));
             Rows.Add(row);
             Picked = row;
         }

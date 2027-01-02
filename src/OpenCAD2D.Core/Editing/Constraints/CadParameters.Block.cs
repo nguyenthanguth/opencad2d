@@ -95,7 +95,7 @@ namespace OpenCAD2D
             string blockName = document.BlockEditor.Name;
             var planned = new List<CadEditRecord>
             {
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Parameter " + name, null, null),
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Parameter " + name, null, null), // not translated: the name of an edit, read by programs
             };
 
             // The library leaves the DIMENSION of a constraint DIMCONSTRAINT made as it was drawn.

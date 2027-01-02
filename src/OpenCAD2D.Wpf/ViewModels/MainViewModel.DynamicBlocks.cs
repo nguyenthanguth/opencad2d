@@ -116,9 +116,9 @@ namespace OpenCAD2D.Wpf
             {
                 items.Add(
                     new CadMenuItemViewModel(
-                        "Reset Block",
+                        CadTexts.Get("ui.main.reset-block"),
                         () => StartCommand("RESETBLOCK"),
-                        toolTip: "Resets the selected dynamic block references to their default values (RESETBLOCK)",
+                        toolTip: CadTexts.Get("ui.main.resets-the-selected-dynamic-block-references"),
                         accessKey: 'R'
                     )
                 );
@@ -126,7 +126,9 @@ namespace OpenCAD2D.Wpf
 
             if (TableSelected())
             {
-                items.Add(new CadMenuItemViewModel("Table Indicator Color…", PickTableIndicatorColor));
+                items.Add(
+                    new CadMenuItemViewModel(CadTexts.Get("ui.main.table-indicator-color"), PickTableIndicatorColor)
+                );
             }
 
             return items.Count == 0 ? null : items;

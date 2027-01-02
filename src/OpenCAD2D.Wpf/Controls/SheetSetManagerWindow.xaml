@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Sheet Set Manager"
+    Title="{local:T ui.sheet-set-manager.title.sheet-set-manager}"
     Width="320"
     Height="760"
     MinWidth="260"
@@ -27,6 +27,14 @@
 
             <!-- A tab of the three under the control: its words, a blue line under the one shown. -->
             <Style x:Key="SsmTab" TargetType="RadioButton">
+                <!-- The words of a tab wrap where the three have no room beside one another. -->
+                <Setter Property="ContentTemplate">
+                    <Setter.Value>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" />
+                        </DataTemplate>
+                    </Setter.Value>
+                </Setter>
                 <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
                 <Setter Property="FontWeight" Value="Medium" />
                 <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -149,7 +157,7 @@
                                     />
                                     <TextBlock
                                         x:Name="Words"
-                                        Text="{Binding Text}"
+                                        Text="{local:Shown Text}"
                                         VerticalAlignment="Center"
                                         TextTrimming="CharacterEllipsis"
                                     />
@@ -241,10 +249,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close (SHEETSETHIDE)"
+                        ToolTip="{local:T ui.sheet-set-manager.tip.close-sheetsethide}"
                     />
                     <TextBlock
-                        Text="Sheet Set Manager"
+                        Text="{local:T ui.sheet-set-manager.sheet-set-manager}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -279,11 +287,11 @@
                             VerticalAlignment="Center"
                             Margin="0,0,6,0"
                             Visibility="{Binding IsLocked, Converter={StaticResource Shown}}"
-                            ToolTip="{Binding LockToolTip}"
+                            ToolTip="{local:Shown LockToolTip}"
                         />
                         <TextBlock
                             x:Name="ControlWords"
-                            Text="{Binding ControlText}"
+                            Text="{local:Shown ControlText}"
                             FontWeight="SemiBold"
                             VerticalAlignment="Center"
                             TextTrimming="CharacterEllipsis"
@@ -311,7 +319,8 @@
                         x:Name="SheetListTab"
                         Style="{StaticResource SsmTab}"
                         GroupName="SsmTabs"
-                        Content="Sheet List"
+                        Content="{local:T ui.sheet-set-manager.sheet-list}"
+                        Tag="{local:En ui.sheet-set-manager.sheet-list}"
                         IsChecked="True"
                         Checked="OnTab"
                     />
@@ -319,15 +328,17 @@
                         x:Name="SheetViewsTabButton"
                         Style="{StaticResource SsmTab}"
                         GroupName="SsmTabs"
-                        Content="Sheet Views"
                         Checked="OnTab"
+                        Content="{local:T ui.sheet-set-manager.sheet-views}"
+                        Tag="{local:En ui.sheet-set-manager.sheet-views}"
                     />
                     <RadioButton
                         x:Name="ModelViewsTabButton"
                         Style="{StaticResource SsmTab}"
                         GroupName="SsmTabs"
-                        Content="Model Views"
                         Checked="OnTab"
+                        Content="{local:T ui.sheet-set-manager.model-views}"
+                        Tag="{local:En ui.sheet-set-manager.model-views}"
                     />
                 </UniformGrid>
             </Grid>
@@ -345,24 +356,24 @@
                     <Button
                         Style="{StaticResource SsmTool}"
                         Click="OnPublishPdf"
-                        ToolTip="Publish to PDF"
-                        AutomationProperties.Name="Publish to PDF"
+                        ToolTip="{local:T ui.sheet-set-manager.tip.publish-to-pdf}"
+                        AutomationProperties.Name="{local:T ui.sheet-set-manager.reader.publish-to-pdf}"
                     >
                         <local:SheetSetIcon Glyph="pdf" />
                     </Button>
                     <Button
                         Style="{StaticResource SsmTool}"
                         Click="OnPublishPlotter"
-                        ToolTip="Publish to Plotter"
-                        AutomationProperties.Name="Publish to Plotter"
+                        ToolTip="{local:T ui.sheet-set-manager.tip.publish-to-plotter}"
+                        AutomationProperties.Name="{local:T ui.sheet-set-manager.reader.publish-to-plotter}"
                     >
                         <local:SheetSetIcon Glyph="plotter" />
                     </Button>
                     <Button
                         Style="{StaticResource SsmTool}"
                         Click="OnPublishOverride"
-                        ToolTip="Publish Using Page Setup Override"
-                        AutomationProperties.Name="Publish Using Page Setup Override"
+                        ToolTip="{local:T ui.sheet-set-manager.tip.publish-using-page-setup-override}"
+                        AutomationProperties.Name="{local:T ui.sheet-set-manager.reader.publish-using-page-setup-override}"
                     >
                         <StackPanel Orientation="Horizontal">
                             <local:SheetSetIcon Glyph="override" Margin="0,0,2,0" />
@@ -372,8 +383,8 @@
                     <Button
                         Style="{StaticResource SsmTool}"
                         Click="OnPublishMenu"
-                        ToolTip="Publish"
-                        AutomationProperties.Name="Publish"
+                        ToolTip="{local:T ui.sheet-set-manager.tip.publish}"
+                        AutomationProperties.Name="{local:T ui.sheet-set-manager.reader.publish}"
                     >
                         <StackPanel Orientation="Horizontal">
                             <local:SheetSetIcon Glyph="publish" Margin="0,0,2,0" />
@@ -407,7 +418,7 @@
                 />
                 <TextBlock
                     x:Name="Hint"
-                    Text="{Binding HintText}"
+                    Text="{local:Shown HintText}"
                     Foreground="{StaticResource SsmDisabled}"
                     TextAlignment="Center"
                     TextWrapping="Wrap"
@@ -456,7 +467,7 @@
                         <RadioButton
                             Style="{StaticResource SsmSwitch}"
                             GroupName="SsmPane"
-                            Content="Details"
+                            Content="{local:T ui.sheet-set-manager.details}"
                             IsChecked="{Binding ShowDetails, Mode=OneWay}"
                             Checked="OnDetails"
                         />
@@ -464,7 +475,7 @@
                             x:Name="PreviewSwitch"
                             Style="{StaticResource SsmSwitch}"
                             GroupName="SsmPane"
-                            Content="Preview"
+                            Content="{local:T ui.sheet-set-manager.preview}"
                             IsChecked="{Binding ShowPreview, Mode=OneWay}"
                             Checked="OnPreview"
                         />
@@ -485,8 +496,8 @@
                                         <ColumnDefinition Width="88" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding Label}" Foreground="{StaticResource GhTextMuted}" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap">
+                                    <TextBlock Text="{local:Shown Label}" Foreground="{StaticResource GhTextMuted}" />
+                                    <TextBlock Grid.Column="1" Text="{local:Shown Value}" TextWrapping="Wrap">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Foreground" Value="{StaticResource GhText}" />
@@ -519,7 +530,7 @@
                         <Image Source="{Binding Preview}" Stretch="Uniform" />
                     </Border>
                     <TextBlock
-                        Text="No picture of this."
+                        Text="{local:T ui.sheet-set-manager.no-picture-of-this}"
                         Foreground="{StaticResource GhTextMuted}"
                         FontSize="11"
                         Margin="10,8"

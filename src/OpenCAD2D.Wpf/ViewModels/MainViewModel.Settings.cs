@@ -58,7 +58,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public IReadOnlyList<KeyValuePair<string, string>> OptionsButtons { get; } =
             GlobalSettingsViewModel
-                .TabNames.Select(n => new KeyValuePair<string, string>(n, "Options › " + n))
+                .TabNames.Select(n => new KeyValuePair<string, string>(n, CadTexts.Format("ui.main.options-3", n)))
                 .ToList();
 
         /// <summary>
@@ -697,7 +697,10 @@ namespace OpenCAD2D.Wpf
             {
                 if (_settingsTab == null)
                 {
-                    _settingsTab = new CadBuiltInTab("Settings", new SettingsRibbonViewModel(this));
+                    _settingsTab = new CadBuiltInTab(
+                        CadTexts.Get("ui.main.settings"),
+                        new SettingsRibbonViewModel(this)
+                    );
                     _builtInTabs.Add(_settingsTab);
                 }
 
@@ -722,8 +725,13 @@ namespace OpenCAD2D.Wpf
                 _settings.SaveSkipped -= OnSettingsSaveSkipped;
             }
 
+            string language = _settings?.Language;
             SwapSettings((settings ?? throw new ArgumentNullException(nameof(settings))).Clone());
             _settings.SaveSkipped += OnSettingsSaveSkipped;
+
+            // Settings that name no language, as the defaults of Reset do, leave the one in use.
+            _settings.Language = _settings.Language ?? language;
+            CadUiLanguage.Use(_settings.Language == null ? null : _settings.ShownLanguage);
 
             ApplySheetSetOptions();
             UseLoadSecuritySettings();
@@ -902,7 +910,7 @@ namespace OpenCAD2D.Wpf
             // As AutoCAD 2021 writes it for its own timed save.
             foreach (string copy in written)
             {
-                Say("Automatic save to " + copy + " ...");
+                Say(CadTexts.Line("ui.main.automatic-save-to", copy));
             }
 
             return written;
@@ -1098,7 +1106,11 @@ namespace OpenCAD2D.Wpf
                     {
                         file.AutosaveFailed = true;
                         Say(
-                            "Autosave could not write a copy of " + CadSettingsFile.FileNameOf(path) + ": " + ex.Message
+                            CadTexts.Line(
+                                "ui.main.autosave-could-not-write-a-copy",
+                                CadSettingsFile.FileNameOf(path),
+                                ex.Message
+                            )
                         );
                     }
                 }
@@ -1866,11 +1878,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _notifiedSettingsSaveSkipped = true;
-            Say(
-                "The settings were not saved: "
-                    + path
-                    + " could not be read when OpenCAD2D started (another program may hold it). Close the other program and restart OpenCAD2D."
-            );
+            Say(CadTexts.Format("ui.main.the-settings-were-not-saved-could", path));
         }
 
         private void OnSettingsSaveSkipped(object sender, string path) => NoteSettingsSaveSkipped(path);
@@ -1885,12 +1893,8 @@ namespace OpenCAD2D.Wpf
 
             _notifiedSettingsNotRead = true;
             string copy = _settings.KeptAsidePath;
-            Say(
-                "The settings file "
-                    + SettingsPath
-                    + " does not read (it is damaged or cut off); the defaults are used."
-                    + (copy == null ? string.Empty : " A copy of it is kept as " + copy + ".")
-            );
+            string damaged = CadTexts.Format("ui.main.the-settings-file-does-not-read", SettingsPath);
+            Say(copy == null ? damaged : CadTexts.Join(damaged, CadTexts.Format("ui.main.a-copy-of-it-is-kept", copy)));
         }
 
         /// <summary>
@@ -1957,11 +1961,11 @@ namespace OpenCAD2D.Wpf
 
             if (error != null)
             {
-                Say("acad.pgp was not saved: " + error);
+                Say(CadTexts.Format("ui.main.acad-pgp-was-not-saved", error));
             }
             else if (changed)
             {
-                Say("The command aliases were written to " + PgpPath);
+                Say(CadTexts.Format("ui.main.the-command-aliases-were-written-to", PgpPath));
             }
         }
 
@@ -1989,12 +1993,12 @@ namespace OpenCAD2D.Wpf
             if (stay.Count > 0)
             {
                 Say(
-                    (stay.Count == 1 ? "The alias " : "The aliases ")
-                        + string.Join(", ", stay)
-                        + (stay.Count == 1 ? " comes" : " come")
-                        + " from "
-                        + support
-                        + " and can only be removed there."
+                    CadTexts.Plural(
+                        "ui.main.the-aliases-come-from-and-can",
+                        stay.Count,
+                        string.Join(", ", stay),
+                        support
+                    )
                 );
             }
         }

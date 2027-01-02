@@ -71,9 +71,10 @@ namespace OpenCAD2D.Share
             if (!ShareLink.TryGetSlug(link, Site, out string slug))
             {
                 throw new ShareException(
-                    "That is not the link of a tool on Share. Paste the address of its page, such as "
-                        + new Uri(Site, "share/stairs").AbsoluteUri
-                        + "."
+                    CadTexts.Format(
+                        "cmd.share-client.that-is-not-the-link-of",
+                        new Uri(Site, "share/stairs").AbsoluteUri
+                    )
                 );
             }
 
@@ -81,7 +82,7 @@ namespace OpenCAD2D.Share
                     new Uri(Site, "api/tools/" + slug),
                     MostJson,
                     "Share's answer",
-                    "Share has no tool called \"" + slug + "\".",
+                    CadTexts.Format("cmd.share-client.share-has-no-tool-called", slug),
                     cancel
                 )
                 .ConfigureAwait(false);
@@ -117,7 +118,7 @@ namespace OpenCAD2D.Share
 
             try
             {
-                byte[] bytes = await ReadAsync(tool.PictureUrl, MostPicture, "The picture", null, cancel)
+                byte[] bytes = await ReadAsync(tool.PictureUrl, MostPicture, "The picture", null, cancel) // not translated: a part of another message, for a download that fails quietly
                     .ConfigureAwait(false);
                 return string.Equals(Sha256Of(bytes), tool.PictureSha256, StringComparison.Ordinal) ? bytes : null;
             }
@@ -156,7 +157,7 @@ namespace OpenCAD2D.Share
             if (file.Size > MostFile)
             {
                 throw new ShareException(
-                    file.Name + " is larger than 64 MB, which is no tool of source, so it was not installed."
+                    file.Name + " is larger than 64 MB, which is no tool of source, so it was not installed." // not translated: a part of another message, for a download that fails quietly
                 );
             }
 
@@ -307,7 +308,7 @@ namespace OpenCAD2D.Share
                 catch (HttpRequestException e)
                 {
                     throw new ShareException(
-                        "Share could not be reached (" + e.Message + "). Check the connection and try again.",
+                        CadTexts.Format("cmd.share-client.share-could-not-be-reached-check", e.Message),
                         e
                     );
                 }
@@ -321,18 +322,18 @@ namespace OpenCAD2D.Share
             if (status >= 300 && status < 400)
             {
                 throw new ShareException(
-                    "Share answered "
-                        + status
-                        + " "
-                        + response.ReasonPhrase
-                        + ", a redirect, which this app does not follow."
+                    CadTexts.Format(
+                        "cmd.share-client.share-answered-a-redirect-which-this",
+                        status,
+                        response.ReasonPhrase
+                    )
                 );
             }
 
             if (!response.IsSuccessStatusCode)
             {
                 throw new ShareException(
-                    "Share answered " + status + " " + response.ReasonPhrase + ". Try again later."
+                    CadTexts.Format("cmd.share-client.share-answered-try-again-later", status, response.ReasonPhrase)
                 );
             }
         }
@@ -464,15 +465,15 @@ namespace OpenCAD2D.Share
 
         private static ShareException BrokenOff(string what, Exception e) =>
             new ShareException(
-                what + ": the download broke off (" + e.Message + "). Nothing was installed; try again.",
+                CadTexts.Format("cmd.share-client.the-download-broke-off-nothing-was", what, e.Message),
                 e
             );
 
         private static ShareException TimedOut(Exception e) =>
-            new ShareException("Share did not answer in time, so the download broke off. Try again later.", e);
+            new ShareException(CadTexts.Get("cmd.share-client.share-did-not-answer-in-time"), e);
 
         private static ShareException TooBig(string what) =>
-            new ShareException(what + " is bigger than Share said it would be, so it was not accepted.");
+            new ShareException(CadTexts.Format("cmd.share-client.is-bigger-than-share-said-it", what));
 
         private static string AgentVersion()
         {

@@ -70,13 +70,17 @@ namespace OpenCAD2D.Wpf
             if (!zip)
             {
                 // The files go into the folder picked.
-                return PickFolder(this, "Specify Location Folder", Model.Transmittal.PackageFolder);
+                return PickFolder(
+                    this,
+                    CadTexts.Get("ui.etransmit.specify-location-folder"),
+                    Model.Transmittal.PackageFolder
+                );
             }
 
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
-                Title = "Specify Zip File",
-                Filter = "Zip file (*.zip)|*.zip",
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.etransmit.title.specify-zip-file")),
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.etransmit.zip-file-zip-zip")),
                 DefaultExt = ".zip",
             };
             CadGetFileDialog.ApplyInitialPath(dialog, offered, setDirectory: true);
@@ -96,8 +100,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "Add File To Transmittal",
-                Filter = "All Files (*.*)|*.*",
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.etransmit.title.add-file-to-transmittal")),
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.etransmit.all-files")),
                 Multiselect = true,
             };
 

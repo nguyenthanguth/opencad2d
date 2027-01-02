@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Leader Settings"
+    Title="{local:T ui.leader-settings.title.leader-settings}"
     Width="520"
     Height="440"
     WindowStyle="None"
@@ -63,9 +63,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.leader-settings.tip.close}"
                     />
-                    <TextBlock Text="Leader Settings" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.leader-settings.leader-settings}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -75,7 +80,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.leader-settings.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -84,7 +89,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.leader-settings.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
@@ -95,7 +100,7 @@
                         VerticalAlignment="Center"
                         TextWrapping="Wrap"
                         Foreground="{StaticResource GhWarn}"
-                        Text="{Binding Notice}"
+                        Text="{local:Shown Notice}"
                     />
                 </DockPanel>
             </Border>
@@ -110,19 +115,19 @@
                 <StackPanel Orientation="Horizontal">
                     <RadioButton
                         Style="{StaticResource GhChip}"
-                        Content="Annotation"
+                        Content="{local:T ui.leader-settings.annotation}"
                         IsChecked="{Binding IsAnnotationTab, Mode=TwoWay}"
                         Margin="0,0,6,0"
                     />
                     <RadioButton
                         Style="{StaticResource GhChip}"
-                        Content="Leader Line &amp; Arrow"
+                        Content="{local:T ui.leader-settings.leader-line-arrow}"
                         IsChecked="{Binding IsLineTab, Mode=TwoWay}"
                         Margin="0,0,6,0"
                     />
                     <RadioButton
                         Style="{StaticResource GhChip}"
-                        Content="Attachment"
+                        Content="{local:T ui.leader-settings.attachment}"
                         IsChecked="{Binding IsAttachmentTab, Mode=TwoWay}"
                         IsEnabled="{Binding IsMText}"
                     />
@@ -145,37 +150,37 @@
                     <HeaderedContentControl
                         Grid.RowSpan="3"
                         Style="{StaticResource BlockGroup}"
-                        Header="Annotation Type"
+                        Header="{local:T ui.leader-settings.annotation-type}"
                         VerticalAlignment="Top"
                     >
                         <StackPanel>
                             <RadioButton
                                 Style="{StaticResource Radio}"
-                                Content="MText"
+                                Content="{local:T ui.leader-settings.mtext}"
                                 GroupName="Type"
                                 IsChecked="{Binding IsMText, Mode=TwoWay}"
                             />
                             <RadioButton
                                 Style="{StaticResource Radio}"
-                                Content="Copy an Object"
+                                Content="{local:T ui.leader-settings.copy-an-object}"
                                 GroupName="Type"
                                 IsChecked="{Binding IsCopyObject, Mode=TwoWay}"
                             />
                             <RadioButton
                                 Style="{StaticResource Radio}"
-                                Content="Tolerance"
+                                Content="{local:T ui.leader-settings.tolerance}"
                                 GroupName="Type"
                                 IsChecked="{Binding IsTolerance, Mode=TwoWay}"
                             />
                             <RadioButton
                                 Style="{StaticResource Radio}"
-                                Content="Block Reference"
+                                Content="{local:T ui.leader-settings.block-reference}"
                                 GroupName="Type"
                                 IsChecked="{Binding IsBlockReference, Mode=TwoWay}"
                             />
                             <RadioButton
                                 Style="{StaticResource Radio}"
-                                Content="None"
+                                Content="{local:T ui.leader-settings.none}"
                                 GroupName="Type"
                                 IsChecked="{Binding IsNoAnnotation, Mode=TwoWay}"
                                 Margin="0"
@@ -185,23 +190,23 @@
                     <HeaderedContentControl
                         Grid.Column="2"
                         Style="{StaticResource BlockGroup}"
-                        Header="MText options"
+                        Header="{local:T ui.leader-settings.mtext-options}"
                         IsEnabled="{Binding IsMText}"
                     >
                         <StackPanel>
                             <CheckBox
                                 Style="{StaticResource Check}"
-                                Content="Prompt for width"
+                                Content="{local:T ui.leader-settings.prompt-for-width}"
                                 IsChecked="{Binding PromptForWidth, Mode=TwoWay}"
                             />
                             <CheckBox
                                 Style="{StaticResource Check}"
-                                Content="Always left justify"
+                                Content="{local:T ui.leader-settings.always-left-justify}"
                                 IsChecked="{Binding AlwaysLeftJustify, Mode=TwoWay}"
                             />
                             <CheckBox
                                 Style="{StaticResource Check}"
-                                Content="Frame text"
+                                Content="{local:T ui.leader-settings.frame-text}"
                                 IsChecked="{Binding FrameText, Mode=TwoWay}"
                                 Margin="0"
                             />
@@ -211,24 +216,24 @@
                         Grid.Column="2"
                         Grid.Row="2"
                         Style="{StaticResource BlockGroup}"
-                        Header="Annotation Reuse"
+                        Header="{local:T ui.leader-settings.annotation-reuse}"
                     >
                         <StackPanel>
                             <RadioButton
                                 Style="{StaticResource Radio}"
-                                Content="None"
+                                Content="{local:T ui.leader-settings.none}"
                                 GroupName="Reuse"
                                 IsChecked="{Binding IsReuseNone, Mode=TwoWay}"
                             />
                             <RadioButton
                                 Style="{StaticResource Radio}"
-                                Content="Reuse Next"
+                                Content="{local:T ui.leader-settings.reuse-next}"
                                 GroupName="Reuse"
                                 IsChecked="{Binding IsReuseNext, Mode=TwoWay}"
                             />
                             <RadioButton
                                 Style="{StaticResource Radio}"
-                                Content="Reuse Current"
+                                Content="{local:T ui.leader-settings.reuse-current}"
                                 GroupName="Reuse"
                                 IsChecked="{Binding IsReuseCurrent, Mode=TwoWay}"
                                 Margin="0"
@@ -249,17 +254,20 @@
                         <RowDefinition Height="12" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Leader Line">
+                    <HeaderedContentControl
+                        Style="{StaticResource BlockGroup}"
+                        Header="{local:T ui.leader-settings.leader-line}"
+                    >
                         <StackPanel>
                             <RadioButton
                                 Style="{StaticResource Radio}"
-                                Content="Straight"
+                                Content="{local:T ui.leader-settings.straight}"
                                 GroupName="Line"
                                 IsChecked="{Binding IsStraight, Mode=TwoWay}"
                             />
                             <RadioButton
                                 Style="{StaticResource Radio}"
-                                Content="Spline"
+                                Content="{local:T ui.leader-settings.spline}"
                                 GroupName="Line"
                                 IsChecked="{Binding IsSpline, Mode=TwoWay}"
                                 Margin="0"
@@ -269,7 +277,7 @@
                     <HeaderedContentControl
                         Grid.Column="2"
                         Style="{StaticResource BlockGroup}"
-                        Header="Arrowhead"
+                        Header="{local:T ui.leader-settings.arrowhead}"
                         VerticalAlignment="Top"
                     >
                         <StackPanel>
@@ -279,7 +287,7 @@
                                 ItemsSource="{Binding ArrowChoices}"
                                 SelectedItem="{Binding SelectedArrowChoice, Mode=TwoWay}"
                                 MaxDropDownHeight="268"
-                                AutomationProperties.Name="Arrowhead"
+                                AutomationProperties.Name="{local:T ui.leader-settings.reader.arrowhead}"
                             >
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate>
@@ -293,7 +301,7 @@
                                                     Margin="0,0,6,0"
                                                     Stretch="None"
                                                 />
-                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                <TextBlock Text="{local:Shown Name}" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </Border>
                                         <DataTemplate.Triggers>
@@ -308,11 +316,15 @@
                             </ComboBox>
                         </StackPanel>
                     </HeaderedContentControl>
-                    <HeaderedContentControl Grid.Row="2" Style="{StaticResource BlockGroup}" Header="Number of Points">
+                    <HeaderedContentControl
+                        Grid.Row="2"
+                        Style="{StaticResource BlockGroup}"
+                        Header="{local:T ui.leader-settings.number-of-points}"
+                    >
                         <StackPanel>
                             <CheckBox
                                 Style="{StaticResource Check}"
-                                Content="No Limit"
+                                Content="{local:T ui.leader-settings.no-limit}"
                                 IsChecked="{Binding NoLimit, Mode=TwoWay}"
                             />
                             <StackPanel Orientation="Horizontal">
@@ -334,7 +346,7 @@
                                                 Height="11"
                                                 Padding="0"
                                                 Click="OnMorePoints"
-                                                AutomationProperties.Name="One more point"
+                                                AutomationProperties.Name="{local:T ui.leader-settings.reader.one-more-point}"
                                             />
                                             <Button
                                                 Style="{StaticResource GhDialogButton}"
@@ -344,7 +356,7 @@
                                                 Height="11"
                                                 Padding="0"
                                                 Click="OnFewerPoints"
-                                                AutomationProperties.Name="One point fewer"
+                                                AutomationProperties.Name="{local:T ui.leader-settings.reader.one-point-fewer}"
                                             />
                                         </StackPanel>
                                         <TextBox
@@ -352,12 +364,12 @@
                                             BorderThickness="0"
                                             FontFamily="{StaticResource GhMonoFont}"
                                             Text="{Binding MaxPoints, UpdateSourceTrigger=PropertyChanged}"
-                                            AutomationProperties.Name="Maximum number of points"
+                                            AutomationProperties.Name="{local:T ui.leader-settings.reader.maximum-number-of-points}"
                                         />
                                     </DockPanel>
                                 </Border>
                                 <TextBlock
-                                    Text="Maximum"
+                                    Text="{local:T ui.leader-settings.maximum}"
                                     VerticalAlignment="Center"
                                     Margin="8,0,0,0"
                                     IsEnabled="{Binding IsMaximumEnabled}"
@@ -369,11 +381,11 @@
                         Grid.Row="2"
                         Grid.Column="2"
                         Style="{StaticResource BlockGroup}"
-                        Header="Angle Constraints"
+                        Header="{local:T ui.leader-settings.angle-constraints}"
                     >
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="104" />
+                                <ColumnDefinition Width="Auto" MinWidth="104" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
@@ -382,7 +394,7 @@
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <TextBlock
-                                Text="First Segment:"
+                                Text="{local:T ui.leader-settings.first-segment}"
                                 VerticalAlignment="Center"
                                 Foreground="{StaticResource GhIcon}"
                             />
@@ -391,11 +403,11 @@
                                 Style="{StaticResource GhComboBox}"
                                 ItemsSource="{Binding AngleChoices}"
                                 SelectedItem="{Binding FirstSegment, Mode=TwoWay}"
-                                AutomationProperties.Name="First Segment"
+                                AutomationProperties.Name="{local:T ui.leader-settings.reader.first-segment}"
                             />
                             <TextBlock
                                 Grid.Row="2"
-                                Text="Second Segment:"
+                                Text="{local:T ui.leader-settings.second-segment}"
                                 VerticalAlignment="Center"
                                 Foreground="{StaticResource GhIcon}"
                             />
@@ -405,7 +417,7 @@
                                 Style="{StaticResource GhComboBox}"
                                 ItemsSource="{Binding AngleChoices}"
                                 SelectedItem="{Binding SecondSegment, Mode=TwoWay}"
-                                AutomationProperties.Name="Second Segment"
+                                AutomationProperties.Name="{local:T ui.leader-settings.reader.second-segment}"
                             />
                         </Grid>
                     </HeaderedContentControl>
@@ -414,7 +426,7 @@
                 <!-- Attachment: where the leader meets the text on either side, and Underline bottom line. -->
                 <HeaderedContentControl
                     Style="{StaticResource BlockGroup}"
-                    Header="Multi-line Text Attachment"
+                    Header="{local:T ui.leader-settings.multi-line-text-attachment}"
                     VerticalAlignment="Top"
                     Visibility="{Binding IsAttachmentTab, Converter={StaticResource Shown}}"
                 >
@@ -426,13 +438,17 @@
                                 <ColumnDefinition Width="110" />
                             </Grid.ColumnDefinitions>
                             <TextBlock
-                                Text="Text on left side"
+                                Text="{local:T ui.leader-settings.text-on-left-side}"
+                                TextWrapping="Wrap"
+                                TextAlignment="Center"
                                 HorizontalAlignment="Center"
                                 Foreground="{StaticResource GhIcon}"
                             />
                             <TextBlock
                                 Grid.Column="2"
-                                Text="Text on right side"
+                                Text="{local:T ui.leader-settings.text-on-right-side}"
+                                TextWrapping="Wrap"
+                                TextAlignment="Center"
                                 HorizontalAlignment="Center"
                                 Foreground="{StaticResource GhIcon}"
                             />
@@ -454,15 +470,19 @@
                                             Style="{StaticResource Cell}"
                                             GroupName="Left"
                                             IsChecked="{Binding IsLeft, Mode=TwoWay}"
-                                            AutomationProperties.Name="{Binding Name, StringFormat='Text on left side: {0}'}"
+                                            AutomationProperties.Name="{local:Shown Name, FormatKey=ui.leader-settings.reader.text-on-left-side}"
                                         />
-                                        <TextBlock Grid.Column="1" Text="{Binding Name}" HorizontalAlignment="Center" />
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            Text="{local:Shown Name}"
+                                            HorizontalAlignment="Center"
+                                        />
                                         <RadioButton
                                             Grid.Column="2"
                                             Style="{StaticResource Cell}"
                                             GroupName="Right"
                                             IsChecked="{Binding IsRight, Mode=TwoWay}"
-                                            AutomationProperties.Name="{Binding Name, StringFormat='Text on right side: {0}'}"
+                                            AutomationProperties.Name="{local:Shown Name, FormatKey=ui.leader-settings.reader.text-on-right-side}"
                                         />
                                     </Grid>
                                 </DataTemplate>
@@ -470,7 +490,7 @@
                         </ItemsControl>
                         <CheckBox
                             Style="{StaticResource Check}"
-                            Content="Underline bottom line"
+                            Content="{local:T ui.leader-settings.underline-bottom-line}"
                             IsChecked="{Binding Underline, Mode=TwoWay}"
                             Margin="0,6,0,0"
                         />

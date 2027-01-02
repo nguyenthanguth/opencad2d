@@ -30,8 +30,8 @@ namespace OpenCAD2D.Wpf
             {
                 MessageBoxResult answer = MessageBox.Show(
                     this,
-                    question,
-                    "Text Style",
+                    CadUiLanguage.Show(question),
+                    CadUiLanguage.Show(CadTexts.Get("ui.text-style.text-style")),
                     MessageBoxButton.YesNoCancel,
                     MessageBoxImage.Question
                 );

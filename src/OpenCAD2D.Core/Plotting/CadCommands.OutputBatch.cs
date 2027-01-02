@@ -19,10 +19,10 @@ namespace OpenCAD2D
             "On",
             "OFF",
             "Fields",
-            "User Fields",
-            "Log file",
+            "User Fields", // not translated: a keyword
+            "Log file", // not translated: a keyword
             "LOCation",
-            "Text Properties",
+            "Text Properties", // not translated: a keyword
             "UNits",
         };
 
@@ -71,7 +71,12 @@ namespace OpenCAD2D
             CadPlotSettings inUse = CadPlotSettings.Read(c.Document, space);
             inUse.UseDevice(CadPlotSettings.PdfDevice);
             var options = new CadExportPdfOptions(space.IsModel, inUse.Clone(), c.Session.PlotStamp.Clone());
-            var job = new CadExportJob("Save As PDF", new[] { CadExportJob.Pdf }, CadExportJob.Pdf, offered)
+            var job = new CadExportJob(
+                CadTexts.Get("cmd.output-batch.save-as-pdf"),
+                new[] { CadExportJob.Pdf },
+                CadExportJob.Pdf,
+                offered
+            )
             {
                 PdfOptions = options,
             };
@@ -95,7 +100,7 @@ namespace OpenCAD2D
 
             if (options.Export == CadExportPdfOptions.Window && window.IsEmpty)
             {
-                yield return CadPrompt.ForPoint("Specify first corner");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-corner"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -103,7 +108,7 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 first = c.Input.Point;
-                yield return CadPrompt.ForPoint("Specify opposite corner", first);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), first);
 
                 if (!c.Input.IsPoint)
                 {
@@ -175,7 +180,7 @@ namespace OpenCAD2D
         /// <summary>EXPORTDWF and EXPORTDWFX: the presenter has no DWF writer, so they say so and write nothing; EXPORTPDF writes a PDF.</summary>
         private static IEnumerable<CadPrompt> ExportDwf(CadCommandContext c, string format)
         {
-            c.Write(format + " files have no writer in the presenter: nothing was exported. EXPORTPDF writes a PDF.");
+            c.Write(CadTexts.Format("cmd.output-batch.files-have-no-writer-in-the", format));
             yield break;
         }
 
@@ -187,7 +192,12 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Import(CadCommandContext c)
         {
-            var job = new CadExportJob("Import File", new[] { CadExportJob.Drawing }, CadExportJob.Drawing, null)
+            var job = new CadExportJob(
+                CadTexts.Get("cmd.output-batch.import-file"),
+                new[] { CadExportJob.Drawing },
+                CadExportJob.Drawing,
+                null
+            )
             {
                 Opens = true,
             };
@@ -204,7 +214,7 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return CadPrompt.ForString("Enter import file name");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.output-batch.enter-import-file-name"));
 
                 if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
                 {
@@ -216,7 +226,7 @@ namespace OpenCAD2D
 
             if (!FileThere(c, file))
             {
-                c.Write("Can't find file.");
+                c.Write(CadTexts.Get("cmd.output-batch.cant-find-file"));
                 yield break;
             }
 
@@ -224,8 +234,9 @@ namespace OpenCAD2D
             {
                 string extension = Path.GetExtension(file);
                 c.Write(
-                    (extension.Length == 0 ? "A file of no type" : extension.ToUpperInvariant() + " files")
-                        + " cannot be imported by the presenter, which reads a DWG or a DXF drawing: nothing was imported."
+                    extension.Length == 0
+                        ? CadTexts.Get("cmd.output-batch.a-file-of-no-type-cannot-be-imported")
+                        : CadTexts.Format("cmd.output-batch.files-cannot-be-imported", extension.ToUpperInvariant())
                 );
                 yield break;
             }
@@ -270,7 +281,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForKeyword("Enter an option", StampOptions)
+                    .ForKeyword(CadTexts.Get("cmd.common.enter-an-option"), StampOptions)
                     .Hiding("User", "Text")
                     .WithSpaceBeforeColon()
                     .AcceptingText();
@@ -286,8 +297,11 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Fields"))
                 {
                     foreach (
-                        CadPrompt prompt in StampField(c, "Stamp drawing name?", stamp.DrawingName, v =>
-                            stamp.DrawingName = v
+                        CadPrompt prompt in StampField(
+                            c,
+                            CadTexts.Get("cmd.output-batch.stamp-drawing-name"),
+                            stamp.DrawingName,
+                            v => stamp.DrawingName = v
                         )
                     )
                     {
@@ -300,8 +314,11 @@ namespace OpenCAD2D
                     }
 
                     foreach (
-                        CadPrompt prompt in StampField(c, "Stamp layout name?", stamp.LayoutName, v =>
-                            stamp.LayoutName = v
+                        CadPrompt prompt in StampField(
+                            c,
+                            CadTexts.Get("cmd.output-batch.stamp-layout-name"),
+                            stamp.LayoutName,
+                            v => stamp.LayoutName = v
                         )
                     )
                     {
@@ -314,8 +331,11 @@ namespace OpenCAD2D
                     }
 
                     foreach (
-                        CadPrompt prompt in StampField(c, "Stamp date and time?", stamp.DateAndTime, v =>
-                            stamp.DateAndTime = v
+                        CadPrompt prompt in StampField(
+                            c,
+                            CadTexts.Get("cmd.output-batch.stamp-date-and-time"),
+                            stamp.DateAndTime,
+                            v => stamp.DateAndTime = v
                         )
                     )
                     {
@@ -328,8 +348,11 @@ namespace OpenCAD2D
                     }
 
                     foreach (
-                        CadPrompt prompt in StampField(c, "Stamp login name?", stamp.LoginName, v =>
-                            stamp.LoginName = v
+                        CadPrompt prompt in StampField(
+                            c,
+                            CadTexts.Get("cmd.output-batch.stamp-login-name"),
+                            stamp.LoginName,
+                            v => stamp.LoginName = v
                         )
                     )
                     {
@@ -342,8 +365,11 @@ namespace OpenCAD2D
                     }
 
                     foreach (
-                        CadPrompt prompt in StampField(c, "Stamp plot device name?", stamp.DeviceName, v =>
-                            stamp.DeviceName = v
+                        CadPrompt prompt in StampField(
+                            c,
+                            CadTexts.Get("cmd.output-batch.stamp-plot-device-name"),
+                            stamp.DeviceName,
+                            v => stamp.DeviceName = v
                         )
                     )
                     {
@@ -356,8 +382,11 @@ namespace OpenCAD2D
                     }
 
                     foreach (
-                        CadPrompt prompt in StampField(c, "Stamp paper size?", stamp.PaperSize, v =>
-                            stamp.PaperSize = v
+                        CadPrompt prompt in StampField(
+                            c,
+                            CadTexts.Get("cmd.output-batch.stamp-paper-size"),
+                            stamp.PaperSize,
+                            v => stamp.PaperSize = v
                         )
                     )
                     {
@@ -370,8 +399,11 @@ namespace OpenCAD2D
                     }
 
                     foreach (
-                        CadPrompt prompt in StampField(c, "Stamp plot scale?", stamp.PlotScale, v =>
-                            stamp.PlotScale = v
+                        CadPrompt prompt in StampField(
+                            c,
+                            CadTexts.Get("cmd.output-batch.stamp-plot-scale"),
+                            stamp.PlotScale,
+                            v => stamp.PlotScale = v
                         )
                     )
                     {
@@ -388,12 +420,12 @@ namespace OpenCAD2D
                     // AutoCAD 2021 (accoreconsole): User Fields always prompts with empty default <> even when set;
                     // pressing Enter takes that empty default (clears the field), while "." or "<>" is stored literally.
                     yield return CadPrompt
-                        .ForString("Enter user field 1", string.Empty)
+                        .ForString(CadTexts.Get("cmd.output-batch.enter-user-field-1"), string.Empty)
                         .ShowingEmptyDefault()
                         .AllowingSpaces();
                     stamp.UserField1 = UserField(c);
                     yield return CadPrompt
-                        .ForString("Enter user field 2", string.Empty)
+                        .ForString(CadTexts.Get("cmd.output-batch.enter-user-field-2"), string.Empty)
                         .ShowingEmptyDefault()
                         .AllowingSpaces();
                     stamp.UserField2 = UserField(c);
@@ -401,8 +433,11 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Log file"))
                 {
                     foreach (
-                        CadPrompt prompt in StampField(c, "Write plot stamp to log file?", stamp.WriteLog, v =>
-                            stamp.WriteLog = v
+                        CadPrompt prompt in StampField(
+                            c,
+                            CadTexts.Get("cmd.output-batch.write-plot-stamp-to-log-file"),
+                            stamp.WriteLog,
+                            v => stamp.WriteLog = v
                         )
                     )
                     {
@@ -416,7 +451,9 @@ namespace OpenCAD2D
 
                     if (stamp.WriteLog)
                     {
-                        yield return CadPrompt.ForString("Enter log file path", stamp.LogFile).AllowingSpaces();
+                        yield return CadPrompt
+                            .ForString(CadTexts.Get("cmd.output-batch.enter-log-file-path"), stamp.LogFile)
+                            .AllowingSpaces();
 
                         if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0)
                         {
@@ -438,7 +475,9 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Text Properties") || c.Input.Is("Text"))
                 {
-                    yield return CadPrompt.ForString("Enter font name", stamp.FontName).AllowingSpaces();
+                    yield return CadPrompt
+                        .ForString(CadTexts.Get("cmd.output-batch.enter-font-name"), stamp.FontName)
+                        .AllowingSpaces();
 
                     if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0)
                     {
@@ -446,7 +485,12 @@ namespace OpenCAD2D
                     }
 
                     yield return CadPrompt
-                        .ForDistance("Enter text height", null, null, Four(stamp.TextHeight))
+                        .ForDistance(
+                            CadTexts.Get("cmd.output-batch.enter-text-height"),
+                            null,
+                            null,
+                            Four(stamp.TextHeight)
+                        )
                         .PositiveOnly();
 
                     if (c.Input.Kind == CadInputKind.Number)
@@ -455,8 +499,11 @@ namespace OpenCAD2D
                     }
 
                     foreach (
-                        CadPrompt prompt in StampField(c, "Place plot stamp on single line?", stamp.SingleLine, v =>
-                            stamp.SingleLine = v
+                        CadPrompt prompt in StampField(
+                            c,
+                            CadTexts.Get("cmd.output-batch.place-plot-stamp-on-single-line"),
+                            stamp.SingleLine,
+                            v => stamp.SingleLine = v
                         )
                     )
                     {
@@ -472,7 +519,7 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt
                         .ForKeyword(
-                            "Enter measurement units",
+                            CadTexts.Get("cmd.output-batch.enter-measurement-units"),
                             new[] { "Inches", "Millimeters", "Pixels" },
                             stamp.Units.ToString()
                         )
@@ -503,7 +550,7 @@ namespace OpenCAD2D
         {
             yield return CadPrompt
                 .ForKeyword(
-                    "Enter location",
+                    CadTexts.Get("cmd.output-batch.enter-location"),
                     new[] { "TL", "TR", "BL", "BR" },
                     stamp.Location == CadPlotStampCorner.TopLeft ? "TL"
                         : stamp.Location == CadPlotStampCorner.TopRight ? "TR"
@@ -528,7 +575,7 @@ namespace OpenCAD2D
 
             yield return CadPrompt
                 .ForKeyword(
-                    "Enter stamp orientation",
+                    CadTexts.Get("cmd.output-batch.enter-stamp-orientation"),
                     new[] { "Horizontal", "Vertical" },
                     stamp.Vertical ? "Vertical" : "Horizontal"
                 )
@@ -542,7 +589,12 @@ namespace OpenCAD2D
             stamp.Vertical = c.Input.IsNone ? stamp.Vertical : c.Input.Is("Vertical");
 
             foreach (
-                CadPrompt prompt in StampField(c, "Stamp upside-down?", stamp.UpsideDown, v => stamp.UpsideDown = v)
+                CadPrompt prompt in StampField(
+                    c,
+                    CadTexts.Get("cmd.output-batch.stamp-upside-down"),
+                    stamp.UpsideDown,
+                    v => stamp.UpsideDown = v
+                )
             )
             {
                 yield return prompt;
@@ -554,7 +606,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForString(
-                "Specify plot stamp offset",
+                CadTexts.Get("cmd.output-batch.specify-plot-stamp-offset"),
                 Four(stamp.OffsetX) + "," + Four(stamp.OffsetY)
             );
 
@@ -573,7 +625,7 @@ namespace OpenCAD2D
 
             yield return CadPrompt
                 .ForKeyword(
-                    "Specify offset relative to",
+                    CadTexts.Get("cmd.output-batch.specify-offset-relative-to"),
                     new[] { "paper Border", "printable Area" },
                     stamp.OffsetFromPaperBorder ? "paper Border" : "printable Area"
                 )

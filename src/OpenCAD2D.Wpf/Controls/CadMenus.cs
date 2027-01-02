@@ -130,7 +130,7 @@ namespace OpenCAD2D.Wpf
 
                 // The marker beside the words, as AutoCAD's OSNAP menu draws it; the tick in the gutter before both. Words with an
                 // access key are an AccessText, so that the key typed while the menu is open picks the item.
-                object header = item.AccessKey == '\0' ? (object)item.Header : Words(item);
+                object header = item.AccessKey == '\0' ? (object)CadUiLanguage.Show(item.Header) : Words(item);
 
                 if (item.Marker != CadSnapKind.None || item.Glyph != null)
                 {
@@ -147,7 +147,11 @@ namespace OpenCAD2D.Wpf
                     );
                     row.Children.Add(
                         item.AccessKey == '\0'
-                            ? new TextBlock { Text = item.Header, VerticalAlignment = VerticalAlignment.Center }
+                            ? new TextBlock
+                            {
+                                Text = CadUiLanguage.Show(item.Header),
+                                VerticalAlignment = VerticalAlignment.Center,
+                            }
                             : (UIElement)Words(item)
                     );
                     header = row;
@@ -167,7 +171,11 @@ namespace OpenCAD2D.Wpf
                     );
                     row.Children.Add(
                         item.AccessKey == '\0'
-                            ? new TextBlock { Text = item.Header, VerticalAlignment = VerticalAlignment.Center }
+                            ? new TextBlock
+                            {
+                                Text = CadUiLanguage.Show(item.Header),
+                                VerticalAlignment = VerticalAlignment.Center,
+                            }
                             : Words(item)
                     );
                     header = row;
@@ -192,7 +200,11 @@ namespace OpenCAD2D.Wpf
                     );
                     row.Children.Add(
                         item.AccessKey == '\0'
-                            ? new TextBlock { Text = item.Header, VerticalAlignment = VerticalAlignment.Center }
+                            ? new TextBlock
+                            {
+                                Text = CadUiLanguage.Show(item.Header),
+                                VerticalAlignment = VerticalAlignment.Center,
+                            }
                             : (UIElement)Words(item)
                     );
                     header = row;
@@ -205,7 +217,7 @@ namespace OpenCAD2D.Wpf
                     Command = item.Command,
                     IsEnabled = item.IsEnabled,
                     IsChecked = item.IsChecked,
-                    ToolTip = item.ToolTip,
+                    ToolTip = item.ToolTip is string tip ? CadUiLanguage.Show(tip) : item.ToolTip,
                     InputGestureText = item.Shortcut,
                 };
                 if (item.StaysOpenOnClick)
@@ -249,8 +261,16 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private static AccessText Words(CadMenuItemViewModel item)
         {
-            string header = item.Header;
+            string header = CadUiLanguage.Show(item.Header);
             int at = header.IndexOf(item.AccessKey.ToString(), StringComparison.OrdinalIgnoreCase);
+
+            // A translation may lack the letter: it follows the words in brackets, so that the key still picks the item.
+            if (at < 0 && CadUiLanguage.Current != CadLanguage.English)
+            {
+                header += " (" + char.ToUpperInvariant(item.AccessKey) + ")";
+                at = header.Length - 2;
+            }
+
             string text =
                 at < 0
                     ? header.Replace("_", "__")

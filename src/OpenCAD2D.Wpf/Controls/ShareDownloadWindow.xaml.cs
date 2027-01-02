@@ -31,8 +31,13 @@ namespace OpenCAD2D.Wpf
             model.AskFolder = folder => AskFolder(this, folder);
             model.OpenBrowser = OpenInBrowser;
             model.AskConfirm = text =>
-                MessageBox.Show(this, text, "Download from Share", MessageBoxButton.YesNo, MessageBoxImage.Warning)
-                == MessageBoxResult.Yes;
+                MessageBox.Show(
+                    this,
+                    CadUiLanguage.Show(text),
+                    CadUiLanguage.Show(CadTexts.Get("ui.share-download.download-from-share")),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning
+                ) == MessageBoxResult.Yes;
             model.CloseRequested += OnCloseRequested;
             model.PropertyChanged += OnModelChanged;
             Loaded += OnLoaded;
@@ -123,9 +128,9 @@ namespace OpenCAD2D.Wpf
         private static string AskFolder(Window owner, string folder) =>
             CadFolderDialog.Pick(
                 owner,
-                "Choose the folder the tool's own folder is made in",
+                CadTexts.Get("ui.share-download.title.choose-the-folder-the-tools-own"),
                 folder,
-                "Save the tool in this folder"
+                CadTexts.Get("ui.share-download.save-the-tool-in-this-folder")
             );
 
         private void OnHeaderDown(object sender, MouseButtonEventArgs e)

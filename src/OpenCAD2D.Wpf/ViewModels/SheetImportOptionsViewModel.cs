@@ -75,8 +75,7 @@ namespace OpenCAD2D.Wpf
         public bool CanIgnoreTopLevelFolder => _subsets;
 
         /// <summary>The words under the boxes, as the design has them.</summary>
-        public string Note =>
-            "Sheet titles become \"file name - layout name\", as in AutoCAD; the number is left empty, to fill with Rename & Renumber.";
+        public string Note => CadTexts.Get("ui.sheet-import-options.sheet-titles-become-file-name-layout");
 
         /// <summary>OK: the three choices are written into the options the dialog was made over, and the dialog closes.</summary>
         public void Ok()

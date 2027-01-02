@@ -156,7 +156,7 @@ namespace OpenCAD2D.Wpf.Plugins
                         project.Error(
                             project._noDefaultItems,
                             "OC0002",
-                            "EnableDefaultCompileItems false is not read: the sources are every .cs below the folder."
+                            CadTexts.Get("ui.plugin-project.enabledefaultcompileitems-false-is-not-read-the")
                         )
                     );
                 }
@@ -168,7 +168,7 @@ namespace OpenCAD2D.Wpf.Plugins
             {
                 if (File.Exists(Path.Combine(project.Folder, name)))
                 {
-                    warnings.Add(project.FileName + ": " + name + " is not read.");
+                    warnings.Add(CadTexts.Line("ui.plugin-project.is-not-read", project.FileName, name));
                 }
             }
 
@@ -224,6 +224,7 @@ namespace OpenCAD2D.Wpf.Plugins
                 }
 
                 return names
+                    // not translated: source code generated for the plugin
                     .Select(u => "global using global::" + u + ";")
                     .Concat(_usings.Select(u => u.Value))
                     .ToArray();
@@ -259,9 +260,7 @@ namespace OpenCAD2D.Wpf.Plugins
 
             if (root.Name.LocalName != "Project" || root.Attribute("Sdk") == null)
             {
-                errors.Add(
-                    Error(root, "OC0002", "Only an SDK-style project is read: <Project Sdk=\"Microsoft.NET.Sdk\">.")
-                );
+                errors.Add(Error(root, "OC0002", CadTexts.Get("ui.plugin-project.only-an-sdk-style-project-is")));
                 return null;
             }
 
@@ -304,7 +303,7 @@ namespace OpenCAD2D.Wpf.Plugins
                     Error(
                         (XObject)_versionAt ?? root,
                         "OC0002",
-                        "Version '" + Version + "' is not a version number such as 1.2.3 or 1.2.3-beta.1."
+                        CadTexts.Format("ui.plugin-project.version-is-not-a-version-number", Version)
                     )
                 );
                 return;
@@ -318,6 +317,7 @@ namespace OpenCAD2D.Wpf.Plugins
             string assembly = string.Join(".", numbers);
             string informational = Version.Replace("\\", "\\\\").Replace("\"", "\\\"");
             AssemblyInfo =
+                // not translated: source code generated for the plugin
                 "[assembly: System.Reflection.AssemblyFileVersion(\""
                 + assembly
                 + "\")]\n"
@@ -351,12 +351,12 @@ namespace OpenCAD2D.Wpf.Plugins
             if (reads(element) || element.Elements().Any(reads))
             {
                 warnings.Add(
-                    FileName
-                        + ": <"
-                        + Key(element)
-                        + " Condition=\""
-                        + condition.Value
-                        + "\"> was not read (conditions are not evaluated)."
+                    CadTexts.Format(
+                        "ui.plugin-project.condition-was-not-read-conditions-are",
+                        FileName,
+                        Key(element),
+                        condition.Value
+                    )
                 );
             }
 
@@ -444,9 +444,10 @@ namespace OpenCAD2D.Wpf.Plugins
                             Error(
                                 property,
                                 "OC0002",
-                                "Nullable '"
-                                    + property.Value.Trim()
-                                    + "' is none of enable, disable, warnings and annotations."
+                                CadTexts.Format(
+                                    "ui.plugin-project.nullable-is-none-of-enable-disable",
+                                    property.Value.Trim()
+                                )
                             )
                         );
                     }
@@ -493,10 +494,7 @@ namespace OpenCAD2D.Wpf.Plugins
                     )
                     {
                         warnings.Add(
-                            FileName
-                                + ": TargetFramework "
-                                + value
-                                + " is not net8.0 or netstandard2.x; the app compiles for its own .NET 8."
+                            CadTexts.Format("ui.plugin-project.targetframework-is-not-net8-0-or", FileName, value)
                         );
                     }
 
@@ -557,12 +555,7 @@ namespace OpenCAD2D.Wpf.Plugins
             if (value != null && value.Contains("$("))
             {
                 warnings.Add(
-                    FileName
-                        + ": <"
-                        + element
-                        + "> holds $(...), which is not expanded; '"
-                        + value
-                        + "' is taken as written."
+                    CadTexts.Format("ui.plugin-project.holds-which-is-not-expanded-is", FileName, element, value)
                 );
             }
         }
@@ -593,6 +586,7 @@ namespace OpenCAD2D.Wpf.Plugins
             _usings.Add(
                 new KeyValuePair<string, string>(
                     include,
+                    // not translated: source code generated for the plugin
                     "global using "
                         + (
                             alias != null ? alias + " = "
@@ -706,7 +700,9 @@ namespace OpenCAD2D.Wpf.Plugins
             }
             else if (!File.Exists(full))
             {
-                errors.Add(Error(item, "CS0006", "Metadata file '" + hint + "' could not be found"));
+                errors.Add(
+                    Error(item, "CS0006", CadTexts.Format("ui.plugin-project.metadata-file-could-not-be-found", hint))
+                );
             }
             else if (!_libraries.Exists(l => string.Equals(l, full, StringComparison.OrdinalIgnoreCase)))
             {
@@ -808,7 +804,7 @@ namespace OpenCAD2D.Wpf.Plugins
             if (views.Count > 0)
             {
                 views.Sort(StringComparer.Ordinal);
-                warnings.Add(FileName + ": XAML is not compiled (" + views[0] + "): build the views in code.");
+                warnings.Add(CadTexts.Format("ui.plugin-project.xaml-is-not-compiled-build-the", FileName, views[0]));
             }
 
             foreach (string include in _includes)
@@ -831,7 +827,7 @@ namespace OpenCAD2D.Wpf.Plugins
                                 0,
                                 0,
                                 "CS2001",
-                                "Source file '" + include + "' could not be found."
+                                CadTexts.Format("ui.plugin-project.source-file-could-not-be-found", include)
                             )
                         );
                     }

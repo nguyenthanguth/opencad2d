@@ -28,7 +28,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> DimEdit(CadCommandContext c)
         {
             yield return CadPrompt.ForKeyword(
-                "Enter type of dimension editing",
+                CadTexts.Get("cmd.dimension-edit.enter-type-of-dimension-editing"),
                 new[] { "Home", "New", "Rotate", "Oblique" },
                 "Home"
             );
@@ -46,12 +46,16 @@ namespace OpenCAD2D
 
             if (kind == "New")
             {
-                yield return DimMTextPrompt(c, DimStyle(c, null), "Enter dimension text <<>>");
+                yield return DimMTextPrompt(
+                    c,
+                    DimStyle(c, null),
+                    CadTexts.Get("cmd.dimension-edit.enter-dimension-text")
+                );
                 text = c.Input.Kind == CadInputKind.Text ? c.Input.Text : "<>";
             }
             else if (kind == "Rotate")
             {
-                yield return CadPrompt.ForAngle("Specify angle for dimension text");
+                yield return CadPrompt.ForAngle(CadTexts.Get("cmd.dimension-edit.specify-angle-for-dimension-text"));
 
                 if (c.Input.Kind != CadInputKind.Number)
                 {
@@ -62,7 +66,7 @@ namespace OpenCAD2D
 
                 if (!textAngle.HasValue)
                 {
-                    c.Write("Assigning default text angle.");
+                    c.Write(CadTexts.Get("cmd.dimension-edit.assigning-default-text-angle"));
                 }
             }
 
@@ -73,7 +77,9 @@ namespace OpenCAD2D
 
             if (kind == "Oblique")
             {
-                yield return CadPrompt.ForAngle("Enter obliquing angle (press ENTER for none)");
+                yield return CadPrompt.ForAngle(
+                    CadTexts.Get("cmd.dimension-edit.enter-obliquing-angle-press-enter-for")
+                );
 
                 if (c.Input.Kind != CadInputKind.Number)
                 {
@@ -85,9 +91,9 @@ namespace OpenCAD2D
             }
 
             string property =
-                kind == "Home" ? "Text position"
-                : kind == "New" ? "Text override"
-                : kind == "Rotate" ? "Text rotation"
+                kind == "Home" ? "Text position" // not translated: the name of an edit, read by programs
+                : kind == "New" ? "Text override" // not translated: the name of an edit, read by programs
+                : kind == "Rotate" ? "Text rotation" // not translated: the name of an edit, read by programs
                 : "Oblique";
             string value =
                 kind == "New" ? text
@@ -172,8 +178,8 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForEntity("Select dimension")
-                    .MissingWith("No object selected.")
+                    .ForEntity(CadTexts.Get("cmd.dimension-edit.select-dimension"))
+                    .MissingWith(CadTexts.Get("cmd.dimension-edit.no-object-selected"))
                     .Expecting("Last");
 
                 if (c.Input.Kind != CadInputKind.Selection)
@@ -188,16 +194,16 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Selected object is not a dimension.");
+                c.Write(CadTexts.Get("cmd.dimension-edit.selected-object-is-not-a-dimension"));
             }
 
-            if (Changeable(c, new[] { picked.Handle }, "Text position", d => true).Count == 0)
+            if (Changeable(c, new[] { picked.Handle }, "Text position", d => true).Count == 0) // not translated: the name of an edit, read by programs
             {
                 yield break;
             }
 
             yield return CadPrompt.ForPoint(
-                "Specify new location for dimension text",
+                CadTexts.Get("cmd.dimension-edit.specify-new-location-for-dimension-text"),
                 null,
                 new[] { "Left", "Right", "Center", "Home", "Angle" }
             );
@@ -206,13 +212,13 @@ namespace OpenCAD2D
             if (c.Input.IsPoint)
             {
                 GeoPoint2 at = c.Input.Point;
-                ChangeDimensions(c, only, "Text position", Values(at.X, at.Y), d =>
+                ChangeDimensions(c, only, "Text position", Values(at.X, at.Y), d => // not translated: the name of an edit, read by programs
                     MoveWords(d, OffExtensionLines(d, at))
                 );
             }
             else if (c.Input.Is("Home"))
             {
-                ChangeDimensions(c, only, "Text position", c.Input.Text, d =>
+                ChangeDimensions(c, only, "Text position", c.Input.Text, d => // not translated: the name of an edit, read by programs
                 {
                     d.UsingDefaultTextPosition = true;
                     d.TextRotation = 0.0;
@@ -231,18 +237,25 @@ namespace OpenCAD2D
             {
                 if (picked is DxfOrdinateDimension)
                 {
-                    c.Write("Cannot justify text.");
+                    c.Write(CadTexts.Get("cmd.dimension-edit.cannot-justify-text"));
                     yield break;
                 }
 
                 string side = c.Input.Text;
-                ChangeDimensions(c, only, "Text position", side, d => JustifyWords(d, side));
+                ChangeDimensions(c, only, "Text position", side, d => JustifyWords(d, side)); // not translated: the name of an edit, read by programs
             }
             else if (c.Input.Is("Angle"))
             {
                 var askedAngle = new Ref<double?>();
 
-                foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle for dimension text", null, askedAngle))
+                foreach (
+                    CadPrompt prompt in AskDimAngle(
+                        c,
+                        CadTexts.Get("cmd.dimension-edit.specify-angle-for-dimension-text"),
+                        null,
+                        askedAngle
+                    )
+                )
                 {
                     yield return prompt;
                 }
@@ -256,12 +269,12 @@ namespace OpenCAD2D
 
                 if (!angle.HasValue)
                 {
-                    c.Write("Assigning default text angle.");
+                    c.Write(CadTexts.Get("cmd.dimension-edit.assigning-default-text-angle"));
                 }
 
                 double near = c.Session.Tolerance.EqualPoint;
                 double level = c.Session.Tolerance.EqualVector;
-                ChangeDimensions(c, only, "Text rotation", Values(angle ?? 0.0), d =>
+                ChangeDimensions(c, only, "Text rotation", Values(angle ?? 0.0), d => // not translated: the name of an edit, read by programs
                 {
                     d.TextRotation = StoredTextRotation(d, angle);
 
@@ -307,7 +320,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select base dimension");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.dimension-edit.select-base-dimension"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -318,14 +331,14 @@ namespace OpenCAD2D
 
                 if (baseDimension == null)
                 {
-                    c.Write("Selected object is not a dimension.");
+                    c.Write(CadTexts.Get("cmd.dimension-edit.selected-object-is-not-a-dimension"));
                     continue;
                 }
 
                 break;
             }
 
-            yield return CadPrompt.ForSelection("Select dimensions to space");
+            yield return CadPrompt.ForSelection(CadTexts.Get("cmd.dimension-edit.select-dimensions-to-space"));
 
             if (c.Input.Kind != CadInputKind.Selection)
             {
@@ -369,7 +382,7 @@ namespace OpenCAD2D
 
             if (effectiveBase == null || supportedHandles.Count == 0)
             {
-                c.Write("Invalid Input.");
+                c.Write(CadTexts.Get("cmd.dimension-edit.invalid-input"));
                 yield break;
             }
 
@@ -377,7 +390,12 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForDistance("Enter value", null, new[] { "Auto" }, "Auto");
+                yield return CadPrompt.ForDistance(
+                    CadTexts.Get("cmd.dimension-edit.enter-value"),
+                    null,
+                    new[] { "Auto" },
+                    "Auto"
+                );
 
                 if (c.Input.Is("Auto"))
                 {
@@ -390,7 +408,7 @@ namespace OpenCAD2D
                 {
                     if (c.Input.Number < 0.0)
                     {
-                        c.Write("Invalid spacing value, spacing value cannot be negative.");
+                        c.Write(CadTexts.Get("cmd.dimension-edit.invalid-spacing-value-spacing-value-cannot"));
                         continue;
                     }
 
@@ -403,7 +421,7 @@ namespace OpenCAD2D
 
             if (unsupported)
             {
-                c.Write("Ignoring unsupported dimension type.");
+                c.Write(CadTexts.Get("cmd.dimension-edit.ignoring-unsupported-dimension-type"));
             }
 
             var moves = new SortedDictionary<string, double>(StringComparer.OrdinalIgnoreCase);
@@ -412,14 +430,16 @@ namespace OpenCAD2D
             if (apart > 0)
             {
                 c.Write(
-                    apart.ToString(CultureInfo.InvariantCulture)
-                        + (apart == 1 ? " dimension is" : " dimensions are")
-                        + " not parallel to the base dimension and stays where it is."
+                    CadTexts.Plural(
+                        "cmd.dimension-edit.dimensions-are-not-parallel-to-the",
+                        apart,
+                        apart.ToString(CultureInfo.InvariantCulture)
+                    )
                 );
             }
 
-            List<DxfDimension> dimensions = Changeable(c, moves.Keys.ToList(), "Dimension line position", d => true);
-            ChangeDimensions(c, dimensions, "Dimension line position", Values(spacing), d =>
+            List<DxfDimension> dimensions = Changeable(c, moves.Keys.ToList(), "Dimension line position", d => true); // not translated: the name of an edit, read by programs
+            ChangeDimensions(c, dimensions, "Dimension line position", Values(spacing), d => // not translated: the name of an edit, read by programs
                 ShiftLine(d, effectiveBase.Handle, moves[d.Handle], c.Document)
             );
         }
@@ -442,7 +462,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select dimension to add/remove break", new[] { "Multiple" });
+                yield return CadPrompt.ForEntity(
+                    CadTexts.Get("cmd.dimension-edit.select-dimension-to-add-remove-break"),
+                    new[] { "Multiple" }
+                );
 
                 if (c.Input.Is("Multiple"))
                 {
@@ -478,16 +501,16 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Selected object is not a dimension or multileader.");
+                c.Write(CadTexts.Get("cmd.dimension-edit.selected-object-is-not-a-dimension-2"));
             }
 
-            if (Changeable(c, new[] { dimension.Handle }, "Dimension break", d => true).Count == 0)
+            if (Changeable(c, new[] { dimension.Handle }, "Dimension break", d => true).Count == 0) // not translated: the name of an edit, read by programs
             {
                 yield break;
             }
 
             yield return CadPrompt.ForEntity(
-                "Select object to break dimension",
+                CadTexts.Get("cmd.dimension-edit.select-object-to-break-dimension"),
                 new[] { "Auto", "Manual", "Remove" },
                 "Auto"
             );
@@ -499,7 +522,7 @@ namespace OpenCAD2D
                 done = ChangeDimensions(
                     c,
                     only,
-                    "Dimension break",
+                    "Dimension break", // not translated: the name of an edit, read by programs
                     "Auto",
                     d =>
                     {
@@ -511,11 +534,11 @@ namespace OpenCAD2D
             }
             else if (c.Input.Is("Remove"))
             {
-                done = ChangeDimensions(c, only, "Dimension break", "Remove", ForgetBreaks);
+                done = ChangeDimensions(c, only, "Dimension break", "Remove", ForgetBreaks); // not translated: the name of an edit, read by programs
             }
             else if (c.Input.Is("Manual"))
             {
-                yield return CadPrompt.ForPoint("Specify first break point");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.dimension-edit.specify-first-break-point"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -523,7 +546,7 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 first = c.Input.Point;
-                yield return CadPrompt.ForPoint("Specify second break point", first);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.dimension-edit.specify-second-break-point"), first);
 
                 if (!c.Input.IsPoint)
                 {
@@ -534,7 +557,7 @@ namespace OpenCAD2D
                 done = ChangeDimensions(
                     c,
                     only,
-                    "Dimension break",
+                    "Dimension break", // not translated: the name of an edit, read by programs
                     Values(first.X, first.Y, second.X, second.Y),
                     d =>
                     {
@@ -551,7 +574,9 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForEntity("Select object to break dimension");
+                    yield return CadPrompt.ForEntity(
+                        CadTexts.Get("cmd.dimension-edit.select-object-to-break-dimension")
+                    );
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -564,7 +589,7 @@ namespace OpenCAD2D
                 done = ChangeDimensions(
                     c,
                     only,
-                    "Dimension break",
+                    "Dimension break", // not translated: the name of an edit, read by programs
                     string.Join(",", picked),
                     d =>
                     {
@@ -619,8 +644,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static string Modified(int count) =>
-            count.ToString(CultureInfo.InvariantCulture) + (count == 1 ? " object modified" : " objects modified");
+        private static string Modified(int count) => CadTexts.Plural("cmd.dimension-edit.objects-modified", count);
 
         /// <summary>
         /// An angle typed or picked for the words, in the UCS, as the turn of the text in the world in <c>[0, 2*pi)</c>;
@@ -663,8 +687,8 @@ namespace OpenCAD2D
                 {
                     c.Write(
                         reason == null
-                            ? "The dimension " + handle + " may not be changed."
-                            : reason.Replace("This " + CadOwnerEditGate.Describe(dimension) + " ", "This dimension ")
+                            ? CadTexts.Line("cmd.dimension-edit.the-dimension-may-not-be-changed", handle)
+                            : CadOwnerEditGate.AsADimension(reason, dimension)
                     );
                     continue;
                 }

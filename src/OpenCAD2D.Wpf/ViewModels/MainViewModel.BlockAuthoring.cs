@@ -21,13 +21,13 @@ namespace OpenCAD2D.Wpf
         private string _message = string.Empty;
 
         /// <summary>The option of a new state that shows no object.</summary>
-        public const string HideAll = "Hide all objects in new state";
+        public static string HideAll => CadTexts.Get("ui.main.hide-all-objects-in-new-state");
 
         /// <summary>The option of a new state that shows every object.</summary>
-        public const string ShowAll = "Show all objects in new state";
+        public static string ShowAll => CadTexts.Get("ui.main.show-all-objects-in-new-state");
 
         /// <summary>The option of a new state that shows what the current state shows.</summary>
-        public const string LeaveAsIs = "Leave visibility of objects unchanged in new state";
+        public static string LeaveAsIs => CadTexts.Get("ui.main.leave-visibility-of-objects-unchanged-in");
 
         /// <summary>Makes the dialog's logic over a document whose Block Editor is open.</summary>
         /// <param name="document">The document.</param>
@@ -46,7 +46,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the title of the dialog.</summary>
-        public string Title => "Visibility States";
+        public string Title => CadTexts.Get("ui.main.title.visibility-states");
 
         /// <summary>Gets the options a new state starts from, in AutoCAD's words.</summary>
         public IReadOnlyList<string> Options { get; } = new[] { HideAll, ShowAll, LeaveAsIs };
@@ -164,9 +164,9 @@ namespace OpenCAD2D.Wpf
         private void New()
         {
             string how =
-                _how == ShowAll ? "Show all"
-                : _how == LeaveAsIs ? "Current visibility"
-                : "Hide all";
+                _how == ShowAll ? CadTexts.Get("ui.main.show-all")
+                : _how == LeaveAsIs ? CadTexts.Get("ui.main.current-visibility")
+                : CadTexts.Get("ui.main.hide-all");
             string name = _name.Trim();
             Done(_document.AddVisibilityState(name, how), name);
         }
@@ -255,7 +255,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the title of the palettes.</summary>
-        public string Title => "Block Authoring Palettes";
+        public string Title => CadTexts.Get("ui.main.title.block-authoring-palettes");
 
         /// <summary>Gets the parameters tab: one button for each kind.</summary>
         public IReadOnlyList<AuthoringPaletteItemViewModel> Parameters { get; }
@@ -271,44 +271,44 @@ namespace OpenCAD2D.Wpf
     internal static class BlockAuthoringKinds
     {
         /// <summary>The words of a grey Lookup: its table is not in this version.</summary>
-        internal const string NeedsTable = "Needs the lookup table, which is not in this version";
+        internal static string NeedsTable => CadTexts.Get("ui.main.needs-the-lookup-table-which-is");
 
         internal static readonly string[][] Parameters =
         {
-            new[] { "Point", "pOint" },
-            new[] { "Linear", "Linear" },
-            new[] { "Polar", "Polar" },
-            new[] { "XY", "Xy" },
-            new[] { "Rotation", "Rotation" },
-            new[] { "Alignment", "Alignment" },
-            new[] { "Flip", "Flip" },
-            new[] { "Visibility", "Visibility" },
-            new[] { "Lookup", "looKup" },
-            new[] { "Base Point", "Base" },
+            new[] { CadTexts.Get("ui.main.authoring.point"), "pOint" },
+            new[] { CadTexts.Get("ui.main.authoring.linear"), "Linear" },
+            new[] { CadTexts.Get("ui.main.authoring.polar"), "Polar" },
+            new[] { CadTexts.Get("ui.main.authoring.xy"), "Xy" },
+            new[] { CadTexts.Get("ui.main.authoring.rotation"), "Rotation" },
+            new[] { CadTexts.Get("ui.main.authoring.alignment"), "Alignment" },
+            new[] { CadTexts.Get("ui.main.authoring.flip"), "Flip" },
+            new[] { CadTexts.Get("ui.main.authoring.visibility"), "Visibility" },
+            new[] { CadTexts.Get("ui.main.authoring.lookup"), "looKup" },
+            new[] { CadTexts.Get("ui.main.authoring.base-point"), "Base" },
         };
 
         internal static readonly string[][] Constraints =
         {
-            new[] { "Linear", "Linear" },
-            new[] { "Horizontal", "Horizontal" },
-            new[] { "Vertical", "Vertical" },
-            new[] { "Aligned", "Aligned" },
-            new[] { "Angular", "ANgular" },
-            new[] { "Radial", "Radius" },
-            new[] { "Diameter", "Diameter" },
-            new[] { "Convert", "Convert" },
+            new[] { CadTexts.Get("ui.main.authoring.linear"), "Linear" },
+            new[] { CadTexts.Get("ui.main.authoring.horizontal"), "Horizontal" },
+            new[] { CadTexts.Get("ui.main.authoring.vertical"), "Vertical" },
+            new[] { CadTexts.Get("ui.main.authoring.aligned"), "Aligned" },
+            new[] { CadTexts.Get("ui.main.authoring.angular"), "ANgular" },
+            new[] { CadTexts.Get("ui.main.authoring.radial"), "Radius" },
+            new[] { CadTexts.Get("ui.main.authoring.diameter"), "Diameter" },
+            new[] { CadTexts.Get("ui.main.authoring.convert"), "Convert" },
         };
 
         internal static readonly string[][] Actions =
         {
-            new[] { "Move", "Move" },
-            new[] { "Scale", "Scale" },
-            new[] { "Stretch", "sTretch" },
-            new[] { "Polar Stretch", "Polar" },
-            new[] { "Rotate", "Rotate" },
-            new[] { "Flip", "Flip" },
-            new[] { "Array", "Array" },
-            new[] { "Lookup", "Lookup" },
+            new[] { CadTexts.Get("ui.main.authoring.move"), "Move" },
+            new[] { CadTexts.Get("ui.main.authoring.scale"), "Scale" },
+            new[] { CadTexts.Get("ui.main.authoring.stretch"), "sTretch" },
+            new[] { CadTexts.Get("ui.main.authoring.polar-stretch"), "Polar" },
+            new[] { CadTexts.Get("ui.main.authoring.rotate"), "Rotate" },
+            new[] { CadTexts.Get("ui.main.authoring.flip"), "Flip" },
+            new[] { CadTexts.Get("ui.main.authoring.array"), "Array" },
+            new[] { CadTexts.Get("ui.main.authoring.lookup"), "Lookup" },
         };
     }
 
@@ -335,7 +335,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the title of the dialog.</summary>
-        public string Title => "Attribute Order";
+        public string Title => CadTexts.Get("ui.main.title.attribute-order");
 
         /// <summary>Gets the rows, in the order INSERT asks the values in.</summary>
         public IReadOnlyList<CadAttributeOrderRow> Rows => _rows;

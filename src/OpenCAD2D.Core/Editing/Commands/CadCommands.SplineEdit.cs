@@ -35,7 +35,7 @@ namespace OpenCAD2D
                 foreach (
                     CadPrompt asked in c.SelectOneFirst(
                         CadPrompt
-                            .ForEntity("Select spline")
+                            .ForEntity(CadTexts.Get("cmd.spline-edit.select-spline"))
                             .Expecting("Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Previous/AUto"),
                         e => e is DxfSpline,
                         true
@@ -54,7 +54,7 @@ namespace OpenCAD2D
 
                 if (!(c.Document.FindEntity(picked) is DxfSpline))
                 {
-                    c.Write("Object selected is not a spline.");
+                    c.Write(CadTexts.Get("cmd.spline-edit.object-selected-is-not-a-spline"));
                     continue;
                 }
 
@@ -80,8 +80,9 @@ namespace OpenCAD2D
                     options.Add("Join");
                 }
 
+                // not translated: a keyword
                 options.AddRange(new[] { "Fit data", "Edit vertex", "convert to Polyline", "Reverse", "Undo", "eXit" });
-                yield return CadPrompt.ForKeyword("Enter an option", options, "eXit");
+                yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.common.enter-an-option"), options, "eXit");
 
                 if (c.Input.IsNone || c.Input.Is("eXit"))
                 {
@@ -105,7 +106,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Join"))
                 {
-                    yield return CadPrompt.ForSelection("Select any open curves to join to source");
+                    yield return CadPrompt.ForSelection(CadTexts.Get("cmd.spline-edit.select-any-open-curves-to-join"));
 
                     if (c.Input.Kind == CadInputKind.Selection)
                     {
@@ -123,14 +124,21 @@ namespace OpenCAD2D
                 {
                     if (PeditEach(c, new[] { handle }, "Reverse", marks, (s, curve) => curve.ReverseCurve()))
                     {
-                        c.Write("Spline has been reversed.");
+                        c.Write(CadTexts.Get("cmd.spline-edit.spline-has-been-reversed"));
                     }
                 }
                 else if (c.Input.Is("convert to Polyline"))
                 {
                     var precision = new Ref<int> { Value = 10 };
 
-                    foreach (CadPrompt prompt in PeditPrecision(c, new[] { spline }, "Specify a precision", precision))
+                    foreach (
+                        CadPrompt prompt in PeditPrecision(
+                            c,
+                            new[] { spline },
+                            CadTexts.Get("cmd.spline-edit.specify-a-precision"),
+                            precision
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -140,7 +148,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    c.Write("Invalid option keyword.");
+                    c.Write(CadTexts.Get("cmd.common.invalid-option"));
                 }
             }
         }
@@ -376,18 +384,15 @@ namespace OpenCAD2D
                 }
             }
 
+            string told = CadTexts.Plural("cmd.spline-edit.joined-to-source", joined);
             c.Write(
-                joined.ToString(CultureInfo.InvariantCulture)
-                    + (joined == 1 ? " object" : " objects")
-                    + " joined to source"
-                    + (
-                        discarded > 0
-                            ? ", "
-                                + discarded.ToString(CultureInfo.InvariantCulture)
-                                + (discarded == 1 ? " object" : " objects")
-                                + " discarded from the operation"
-                            : string.Empty
+                discarded > 0
+                    ? CadTexts.Join(
+                        told,
+                        ", ",
+                        CadTexts.Plural("cmd.spline-edit.discarded-from-the-operation", discarded)
                     )
+                    : told
             );
         }
 
@@ -417,7 +422,7 @@ namespace OpenCAD2D
 
                 yield return CadPrompt
                     .ForKeyword(
-                        "Enter a fit data option",
+                        CadTexts.Get("cmd.spline-edit.enter-a-fit-data-option"),
                         new[]
                         {
                             "Add",
@@ -459,11 +464,13 @@ namespace OpenCAD2D
 
                         if (spline.NumFitPoints <= minimum)
                         {
-                            c.Write("Cannot delete beyond this.");
+                            c.Write(CadTexts.Get("cmd.spline-edit.cannot-delete-beyond-this"));
                             break;
                         }
 
-                        yield return CadPrompt.ForPoint("Specify existing fit point on spline <exit>");
+                        yield return CadPrompt.ForPoint(
+                            CadTexts.Prompt("cmd.spline-edit.specify-existing-fit-point-on-spline", null, "<exit>")
+                        );
 
                         if (!c.Input.IsPoint)
                         {
@@ -475,18 +482,19 @@ namespace OpenCAD2D
 
                         if (index < 0)
                         {
-                            c.Write("Not a fit point.");
+                            c.Write(CadTexts.Get("cmd.spline-edit.not-a-fit-point"));
                         }
                         else if (SplineCanRemoveFitPoint(spline, index, c.Session.Tolerance))
                         {
                             Tolerance tol = c.Session.Tolerance;
+                            // not translated: the name of an edit, read by programs
                             PeditEach(c, new[] { handle }, "Delete fit point", marks, (s, curve) =>
                                 SplineRemoveFitPoint((DxfSpline)curve, index, tol)
                             );
                         }
                         else
                         {
-                            c.Write("Cannot delete beyond this.");
+                            c.Write(CadTexts.Get("cmd.spline-edit.cannot-delete-beyond-this"));
                         }
                     }
                 }
@@ -494,7 +502,9 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForPoint("Specify a point on the spline <exit>");
+                        yield return CadPrompt.ForPoint(
+                            CadTexts.Prompt("cmd.spline-edit.specify-a-point-on-the-spline", null, "<exit>")
+                        );
 
                         if (!c.Input.IsPoint)
                         {
@@ -545,7 +555,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt.ForDistance(
-                            "Enter fit tolerance",
+                            CadTexts.Get("cmd.spline-edit.enter-fit-tolerance"),
                             null,
                             null,
                             SplineNumber(c, currentTol)
@@ -555,7 +565,7 @@ namespace OpenCAD2D
                         {
                             if (c.Input.Number < 0.0)
                             {
-                                c.Write("Value must be positive.");
+                                c.Write(CadTexts.Get("cmd.common.value-positive"));
                                 continue;
                             }
 
@@ -563,6 +573,7 @@ namespace OpenCAD2D
 
                             if (spline.HasFitData)
                             {
+                                // not translated: the name of an edit, read by programs
                                 PeditEach(c, new[] { handle }, "Fit tolerance", marks, (s, curve) =>
                                 {
                                     var fit = (DxfSpline)curve;
@@ -697,7 +708,9 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForPoint("Specify existing fit point on spline <exit>");
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Prompt("cmd.spline-edit.specify-existing-fit-point-on-spline", null, "<exit>")
+                );
 
                 if (!c.Input.IsPoint)
                 {
@@ -709,7 +722,7 @@ namespace OpenCAD2D
 
                 if (index < 0)
                 {
-                    c.Write("Not a fit point.");
+                    c.Write(CadTexts.Get("cmd.spline-edit.not-a-fit-point"));
                     continue;
                 }
 
@@ -719,7 +732,12 @@ namespace OpenCAD2D
 
                 if (index == 0 && !spline.Closed)
                 {
-                    yield return CadPrompt.ForPoint("Specify new point", null, new[] { "After", "Before" }, "exit");
+                    yield return CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.spline-edit.specify-new-point"),
+                        null,
+                        new[] { "After", "Before" },
+                        "exit"
+                    );
 
                     if (c.Input.IsPoint)
                     {
@@ -754,7 +772,9 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        yield return CadPrompt.ForPoint("Specify new fit point to add <exit>");
+                        yield return CadPrompt.ForPoint(
+                            CadTexts.Prompt("cmd.spline-edit.specify-new-fit-point-to-add", null, "<exit>")
+                        );
 
                         if (!c.Input.IsPoint)
                         {
@@ -782,6 +802,7 @@ namespace OpenCAD2D
                     }
 
                     if (
+                        // not translated: the name of an edit, read by programs
                         PeditEach(c, new[] { handle }, "Add fit point", marks, (s, curve) =>
                             ((DxfSpline)curve).InsertFitPointAt(where, target)
                         ) && after
@@ -870,7 +891,11 @@ namespace OpenCAD2D
                 : spline.GetControlPointAt(spline.NumControlPoints - 1);
             GeoVector3 start = default;
             GeoVector3 end = default;
-            yield return CadPrompt.ForPoint("Specify start tangent", null, new[] { "System default" });
+            yield return CadPrompt.ForPoint(
+                CadTexts.Get("cmd.spline-edit.specify-start-tangent"),
+                null,
+                new[] { "System default" }
+            );
 
             if (c.Input.IsPoint)
             {
@@ -881,7 +906,11 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify end tangent", null, new[] { "System default" });
+            yield return CadPrompt.ForPoint(
+                CadTexts.Get("cmd.spline-edit.specify-end-tangent"),
+                null,
+                new[] { "System default" }
+            );
 
             if (c.Input.IsPoint)
             {
@@ -936,7 +965,7 @@ namespace OpenCAD2D
                 }
 
                 yield return CadPrompt.ForKeyword(
-                    "Enter a vertex editing option",
+                    CadTexts.Get("cmd.spline-edit.enter-a-vertex-editing-option"),
                     new[] { "Add", "Delete", "Elevate order", "Move", "Weight", "eXit" },
                     "eXit"
                 );
@@ -950,7 +979,9 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForPoint("Specify a point on the spline <exit>");
+                        yield return CadPrompt.ForPoint(
+                            CadTexts.Prompt("cmd.spline-edit.specify-a-point-on-the-spline", null, "<exit>")
+                        );
 
                         if (!c.Input.IsPoint)
                         {
@@ -962,6 +993,7 @@ namespace OpenCAD2D
 
                         if (CadGrips.TryPeriod(targetSpline, out _, out _, out _))
                         {
+                            // not translated: the name of an edit, read by programs
                             PeditEach(c, new[] { handle }, "Add control vertex", marks, (s, curve) =>
                                 SplineAddToPeriod((DxfSpline)curve, at)
                             );
@@ -979,6 +1011,7 @@ namespace OpenCAD2D
                             continue;
                         }
 
+                        // not translated: the name of an edit, read by programs
                         PeditEach(c, new[] { handle }, "Add control vertex", marks, (s, curve) =>
                             SplineAddVertex((DxfSpline)curve, new GeoPoint3(at.X, at.Y, nearCheck.Z), paramCheck)
                         );
@@ -994,11 +1027,13 @@ namespace OpenCAD2D
                         // A periodic spline keeps the degree and one points of its period.
                         if (periodic ? around.Count <= spline.Degree + 1 : spline.NumControlPoints <= 2)
                         {
-                            c.Write("Cannot delete beyond this.");
+                            c.Write(CadTexts.Get("cmd.spline-edit.cannot-delete-beyond-this"));
                             break;
                         }
 
-                        yield return CadPrompt.ForPoint("Specify control vertex to delete");
+                        yield return CadPrompt.ForPoint(
+                            CadTexts.Get("cmd.spline-edit.specify-control-vertex-to-delete")
+                        );
 
                         if (!c.Input.IsPoint)
                         {
@@ -1010,10 +1045,11 @@ namespace OpenCAD2D
 
                         if (index < 0)
                         {
-                            c.Write("Not a control vertex.");
+                            c.Write(CadTexts.Get("cmd.spline-edit.not-a-control-vertex"));
                         }
                         else if (periodic)
                         {
+                            // not translated: the name of an edit, read by programs
                             PeditEach(c, new[] { handle }, "Delete control vertex", marks, (s, curve) =>
                             {
                                 var refined = (DxfSpline)curve;
@@ -1028,6 +1064,7 @@ namespace OpenCAD2D
                         }
                         else if (spline.NumControlPoints > spline.Degree + 1)
                         {
+                            // not translated: the name of an edit, read by programs
                             PeditEach(c, new[] { handle }, "Delete control vertex", marks, (s, curve) =>
                             {
                                 var refined = (DxfSpline)curve;
@@ -1038,6 +1075,7 @@ namespace OpenCAD2D
                         else if (spline.Degree > 1)
                         {
                             // AutoCAD 2021 lowers degree by 1 when deleting a control vertex with NumControlPoints == Degree + 1.
+                            // not translated: the name of an edit, read by programs
                             PeditEach(c, new[] { handle }, "Delete control vertex", marks, (s, curve) =>
                             {
                                 var refined = (DxfSpline)curve;
@@ -1072,7 +1110,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt.ForInteger(
-                            "Enter new order",
+                            CadTexts.Get("cmd.spline-edit.enter-new-order"),
                             null,
                             order.ToString(CultureInfo.InvariantCulture)
                         );
@@ -1082,17 +1120,18 @@ namespace OpenCAD2D
                         if (wanted < order || wanted > MostSplineOrder)
                         {
                             c.Write(
-                                "Requires an integer between "
-                                    + order.ToString(CultureInfo.InvariantCulture)
-                                    + " and "
-                                    + MostSplineOrder.ToString(CultureInfo.InvariantCulture)
-                                    + "."
+                                CadTexts.Format(
+                                    "cmd.common.requires-integer-between",
+                                    order.ToString(CultureInfo.InvariantCulture),
+                                    MostSplineOrder.ToString(CultureInfo.InvariantCulture)
+                                )
                             );
                             continue;
                         }
 
                         if (wanted > order)
                         {
+                            // not translated: the name of an edit, read by programs
                             PeditEach(c, new[] { handle }, "Elevate order", marks, (s, curve) =>
                             {
                                 var refined = (DxfSpline)curve;
@@ -1270,13 +1309,13 @@ namespace OpenCAD2D
 
                     if (!told && !spline.IsRational)
                     {
-                        c.Write("Spline is not rational. Will make it so.");
+                        c.Write(CadTexts.Get("cmd.spline-edit.spline-is-not-rational-will-make"));
                         told = true;
                     }
 
                     yield return CadPrompt
                         .ForDistance(
-                            "Enter new weight (current = " + SplineNumber(c, held) + ")",
+                            CadTexts.Format("cmd.spline-edit.enter-new-weight-current", SplineNumber(c, held)),
                             null,
                             new[] { "Next", "Previous", "Select point", "eXit" },
                             "N"
@@ -1287,7 +1326,7 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt
                         .ForPoint(
-                            "Specify new location",
+                            CadTexts.Get("cmd.spline-edit.specify-new-location"),
                             mark,
                             new[] { "Next", "Previous", "Select point", "eXit" },
                             "N"
@@ -1333,11 +1372,12 @@ namespace OpenCAD2D
                         {
                             if (!SplineCanRemoveFitPoint(spline, moving, c.Session.Tolerance))
                             {
-                                c.Write("Cannot reduce to a point.");
+                                c.Write(CadTexts.Get("cmd.spline-edit.cannot-reduce-to-a-point"));
                                 continue;
                             }
 
                             Tolerance tol = c.Session.Tolerance;
+                            // not translated: the name of an edit, read by programs
                             PeditEach(c, new[] { handle }, "Move vertex", marks, (s, curve) =>
                                 SplineRemoveFitPoint((DxfSpline)curve, moving, tol)
                             );
@@ -1346,6 +1386,7 @@ namespace OpenCAD2D
                     }
 
                     Tolerance moveTolerance = c.Session.Tolerance;
+                    // not translated: the name of an edit, read by programs
                     PeditEach(c, new[] { handle }, "Move vertex", marks, (s, curve) =>
                     {
                         var moved = (DxfSpline)curve;
@@ -1416,7 +1457,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        c.Write("Value must be positive and nonzero.");
+                        c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                     }
                 }
                 else if (c.Input.IsNone || c.Input.Is("Next"))
@@ -1431,7 +1472,9 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForPoint("Specify existing fit point on spline <exit>");
+                        yield return CadPrompt.ForPoint(
+                            CadTexts.Prompt("cmd.spline-edit.specify-existing-fit-point-on-spline", null, "<exit>")
+                        );
 
                         if (!c.Input.IsPoint)
                         {
@@ -1448,7 +1491,11 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write(fit ? "Not a fit point." : "Not a control vertex.");
+                        c.Write(
+                            fit
+                                ? CadTexts.Get("cmd.spline-edit.not-a-fit-point")
+                                : CadTexts.Get("cmd.spline-edit.not-a-control-vertex")
+                        );
                     }
                 }
                 else

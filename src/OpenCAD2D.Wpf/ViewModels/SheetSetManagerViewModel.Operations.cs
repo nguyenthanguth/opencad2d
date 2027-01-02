@@ -289,7 +289,7 @@ namespace OpenCAD2D.Wpf
 
             if (full != null)
             {
-                _main.Say("The subset " + full.Text + " holds sheets or subsets: move or remove them first.");
+                _main.Say(CadTexts.Format("ui.sheet-set-manager.the-subset-holds-sheets-or-subsets", full.Text));
                 return false;
             }
 
@@ -299,8 +299,8 @@ namespace OpenCAD2D.Wpf
             {
                 string question =
                     sheets.Count == 1
-                        ? "Remove the sheet " + sheets[0].Text + " from the sheet set? Its drawing is not deleted."
-                        : "Remove " + sheets.Count + " sheets from the sheet set? Their drawings are not deleted.";
+                        ? CadTexts.Format("ui.sheet-set-manager.remove-the-sheet", sheets[0].Text)
+                        : CadTexts.Plural("ui.sheet-set-manager.remove-sheets", sheets.Count);
 
                 if (!ConfirmRemove(question))
                 {
@@ -331,7 +331,7 @@ namespace OpenCAD2D.Wpf
 
             if (done && missing > 0)
             {
-                _main.Say(missing + (missing == 1 ? " sheet is" : " sheets are") + " missing and was left as it is.");
+                _main.Say(CadTexts.Plural("ui.sheet-set-manager.sheets-are-missing-and-was-left", missing));
             }
 
             return done;
@@ -358,7 +358,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (sheet.IsMissing)
                 {
-                    _main.Say("The sheet " + sheet.Text + " is not found: there is no drawing to open.");
+                    _main.Say(CadTexts.Line("ui.sheet-set-manager.the-sheet-is-not-found-there", sheet.Text));
                     continue;
                 }
 
@@ -402,7 +402,7 @@ namespace OpenCAD2D.Wpf
             where T : CadSheetComponent =>
             set.Find(node.Id) as T
             ?? throw new InvalidOperationException(
-                "The part " + node.Text + " is no longer in the sheet set: refresh the palette."
+                CadTexts.Format("ui.sheet-set-manager.the-part-is-no-longer-in", node.Text)
             );
 
         /// <summary>
@@ -429,7 +429,7 @@ namespace OpenCAD2D.Wpf
 
             if (IsLocked)
             {
-                _main.Say("The sheet set is read-only and cannot be changed. " + _lockReason);
+                _main.Say(CadTexts.Format("ui.sheet-set-manager.the-sheet-set-is-read-only", _lockReason));
                 return false;
             }
 
@@ -453,7 +453,7 @@ namespace OpenCAD2D.Wpf
 
                 if (!_main.CloseForSheetSet(open))
                 {
-                    _main.Say("The drawing " + drawing + " could not be saved, so the sheet set was not changed.");
+                    _main.Say(CadTexts.Line("ui.sheet-set-manager.the-drawing-could-not-be-saved", drawing));
 
                     foreach ((string path, string previousLayout, bool readOnly) in closed)
                     {

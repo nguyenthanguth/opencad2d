@@ -23,7 +23,7 @@ namespace OpenCAD2D
 
             if (blocks.Count == 0)
             {
-                c.Write("This drawing contains no attributed blocks.");
+                c.Write(CadTexts.Get("cmd.attribute-manager.this-drawing-contains-no-attributed-blocks"));
                 yield break;
             }
 
@@ -89,7 +89,7 @@ namespace OpenCAD2D
 
                 if (!asked)
                 {
-                    c.Write("BATTMAN is a dialog, and there is no window to show it in: use ATTSYNC and -ATTEDIT.");
+                    c.Write(CadTexts.Get("cmd.attribute-manager.battman-is-a-dialog-and-there"));
                     yield break;
                 }
 
@@ -103,7 +103,7 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForEntity("Select a block");
+                    yield return CadPrompt.ForEntity(CadTexts.Get("cmd.attribute-manager.select-a-block"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -127,7 +127,7 @@ namespace OpenCAD2D
                         }
                     }
 
-                    c.Write("That object is not a block with attributes.");
+                    c.Write(CadTexts.Get("cmd.attribute-manager.that-object-is-not-a-block"));
                 }
             }
         }
@@ -243,7 +243,7 @@ namespace OpenCAD2D
 
             if (changed.Any(p => !IsTag(p.Value.Tag)))
             {
-                request.Refused = "Invalid tag: a tag is one word, with no space.";
+                request.Refused = CadTexts.Get("error.attribute-manager.invalid-tag-a-tag-is-one");
                 c.Write(request.Refused);
                 c.CloseUndoStep();
                 return;
@@ -253,8 +253,8 @@ namespace OpenCAD2D
             {
                 c.Write(
                     changed.Any(p => !(p.Value.Height > 0.0))
-                        ? "Text height must be set to a positive value."
-                        : "Value must be positive and nonzero."
+                        ? CadTexts.Get("cmd.attribute-manager.text-height-must-be-set-to")
+                        : CadTexts.Get("cmd.common.value-positive-nonzero")
                 );
                 c.CloseUndoStep();
                 return;
@@ -268,7 +268,7 @@ namespace OpenCAD2D
                 CadEditResult result = c.Apply(
                     new[]
                     {
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Attribute definitions", null, name)
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Attribute definitions", null, name) // not translated: the name of an edit, read by programs
                         {
                             RedefinesBlock = true,
                         },

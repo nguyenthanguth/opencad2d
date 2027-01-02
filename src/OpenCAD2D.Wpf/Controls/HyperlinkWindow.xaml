@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Hyperlink"
+    Title="{local:T ui.hyperlink.title.hyperlink}"
     Width="620"
     Height="420"
     WindowStyle="None"
@@ -51,10 +51,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.hyperlink.tip.close}"
                     />
                     <TextBlock
-                        Text="{Binding WindowTitle}"
+                        Text="{local:Shown WindowTitle}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -68,7 +68,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.hyperlink.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -77,7 +77,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.hyperlink.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
@@ -87,7 +87,7 @@
                     <Button
                         DockPanel.Dock="Left"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Remove Link"
+                        Content="{local:T ui.hyperlink.remove-link}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,12,0"
@@ -95,7 +95,7 @@
                         Visibility="{Binding CanRemove, Converter={StaticResource Shown}}"
                     />
                     <TextBlock
-                        Text="{Binding Notice}"
+                        Text="{local:Shown Notice}"
                         Foreground="{StaticResource GhWarn}"
                         VerticalAlignment="Center"
                         TextWrapping="Wrap"
@@ -113,43 +113,46 @@
                 Padding="16,14,12,14"
             >
                 <StackPanel>
-                    <TextBlock Style="{StaticResource RowLabel}" Text="Link to:" />
+                    <TextBlock Style="{StaticResource RowLabel}" Text="{local:T ui.hyperlink.link-to}" />
                     <RadioButton
                         Style="{StaticResource GhChip}"
-                        Content="Existing File or Web Page"
+                        Content="{local:T ui.hyperlink.existing-file-or-web-page}"
                         IsChecked="{Binding IsFileKind, Mode=TwoWay}"
                         Margin="0,0,0,6"
                     />
                     <RadioButton
                         Style="{StaticResource GhChip}"
-                        Content="View of This Drawing"
+                        Content="{local:T ui.hyperlink.view-of-this-drawing}"
                         IsChecked="{Binding IsViewKind, Mode=TwoWay}"
                         Margin="0,0,0,6"
                     />
                     <RadioButton
                         Style="{StaticResource GhChip}"
-                        Content="E-mail Address"
+                        Content="{local:T ui.hyperlink.e-mail-address}"
                         IsChecked="{Binding IsEmailKind, Mode=TwoWay}"
                     />
                 </StackPanel>
             </Border>
 
             <StackPanel Margin="16,14">
-                <TextBlock Style="{StaticResource RowLabel}" Text="Text to display:" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="{local:T ui.hyperlink.text-to-display}" />
                 <TextBox
                     Style="{StaticResource StyleBox}"
                     Text="{Binding TextToDisplay, UpdateSourceTrigger=PropertyChanged}"
-                    AutomationProperties.Name="Text to display"
+                    AutomationProperties.Name="{local:T ui.hyperlink.reader.text-to-display}"
                 />
 
                 <!-- Existing File or Web Page: the address with Browse…, and the named location in it. -->
                 <StackPanel Margin="0,14,0,0" Visibility="{Binding IsFileKind, Converter={StaticResource Shown}}">
-                    <TextBlock Style="{StaticResource RowLabel}" Text="Type the file or web page name:" />
+                    <TextBlock
+                        Style="{StaticResource RowLabel}"
+                        Text="{local:T ui.hyperlink.type-the-file-or-web-page}"
+                    />
                     <DockPanel>
                         <Button
                             DockPanel.Dock="Right"
                             Style="{StaticResource GhDialogButton}"
-                            Content="Browse…"
+                            Content="{local:T ui.hyperlink.browse}"
                             Padding="12,4"
                             Margin="8,0,0,0"
                             Click="OnBrowse"
@@ -157,24 +160,27 @@
                         <TextBox
                             Style="{StaticResource StyleBox}"
                             Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.Name="File or web page"
+                            AutomationProperties.Name="{local:T ui.hyperlink.reader.file-or-web-page}"
                         />
                     </DockPanel>
                     <TextBlock
                         Style="{StaticResource RowLabel}"
-                        Text="Named location in it (optional):"
+                        Text="{local:T ui.hyperlink.named-location-in-it-optional}"
                         Margin="0,12,0,4"
                     />
                     <TextBox
                         Style="{StaticResource StyleBox}"
                         Text="{Binding Location, UpdateSourceTrigger=PropertyChanged}"
-                        AutomationProperties.Name="Named location"
+                        AutomationProperties.Name="{local:T ui.hyperlink.reader.named-location}"
                     />
                 </StackPanel>
 
                 <!-- View of This Drawing: the named views of the drawing. -->
                 <StackPanel Margin="0,14,0,0" Visibility="{Binding IsViewKind, Converter={StaticResource Shown}}">
-                    <TextBlock Style="{StaticResource RowLabel}" Text="Select a view of this drawing:" />
+                    <TextBlock
+                        Style="{StaticResource RowLabel}"
+                        Text="{local:T ui.hyperlink.select-a-view-of-this-drawing}"
+                    />
                     <ListBox
                         Style="{StaticResource GhListBox}"
                         Height="170"
@@ -185,23 +191,27 @@
                         Foreground="{StaticResource GhText}"
                         ItemsSource="{Binding Views}"
                         SelectedItem="{Binding ViewName, Mode=TwoWay}"
-                        AutomationProperties.Name="Views of this drawing"
+                        AutomationProperties.Name="{local:T ui.hyperlink.reader.views-of-this-drawing}"
                     />
                 </StackPanel>
 
                 <!-- E-mail Address: the address and the subject. -->
                 <StackPanel Margin="0,14,0,0" Visibility="{Binding IsEmailKind, Converter={StaticResource Shown}}">
-                    <TextBlock Style="{StaticResource RowLabel}" Text="E-mail address:" />
+                    <TextBlock Style="{StaticResource RowLabel}" Text="{local:T ui.hyperlink.e-mail-address-2}" />
                     <TextBox
                         Style="{StaticResource StyleBox}"
                         Text="{Binding EmailAddress, UpdateSourceTrigger=PropertyChanged}"
-                        AutomationProperties.Name="E-mail address"
+                        AutomationProperties.Name="{local:T ui.hyperlink.reader.e-mail-address}"
                     />
-                    <TextBlock Style="{StaticResource RowLabel}" Text="Subject:" Margin="0,12,0,4" />
+                    <TextBlock
+                        Style="{StaticResource RowLabel}"
+                        Text="{local:T ui.hyperlink.subject}"
+                        Margin="0,12,0,4"
+                    />
                     <TextBox
                         Style="{StaticResource StyleBox}"
                         Text="{Binding Subject, UpdateSourceTrigger=PropertyChanged}"
-                        AutomationProperties.Name="Subject"
+                        AutomationProperties.Name="{local:T ui.hyperlink.reader.subject}"
                     />
                 </StackPanel>
             </StackPanel>

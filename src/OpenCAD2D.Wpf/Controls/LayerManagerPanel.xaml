@@ -33,6 +33,8 @@
                 <Setter Property="FontSize" Value="11" />
                 <Setter Property="FontWeight" Value="Medium" />
                 <Setter Property="Cursor" Value="Hand" />
+                <!-- A narrow column cuts a long word: the whole of it is read in the tooltip. -->
+                <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
             </Style>
             <!-- The head of a VP column: on the blue of an override, as the design marks the columns of the viewport. -->
             <Style x:Key="VpHeadCell" TargetType="TextBlock" BasedOn="{StaticResource HeadCell}">
@@ -180,14 +182,14 @@
                         />
                         <TextBox
                             Style="{StaticResource GhTextBox}"
-                            Tag="Search layers"
+                            Tag="{local:T ui.layer-manager-panel.search-layers}"
                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.Name="Search layers"
+                            AutomationProperties.Name="{local:T ui.layer-manager-panel.reader.search-layers}"
                         />
                     </DockPanel>
                 </Border>
                 <TextBlock
-                    Text="{Binding CurrentLayerLabel}"
+                    Text="{local:Shown CurrentLayerLabel}"
                     Foreground="{StaticResource GhText}"
                     FontWeight="SemiBold"
                     VerticalAlignment="Center"
@@ -208,7 +210,7 @@
             Visibility="{Binding IsEditable, Converter={StaticResource Hidden}}"
         >
             <TextBlock
-                Text="{Binding RunningCommandBanner}"
+                Text="{local:Shown RunningCommandBanner}"
                 Foreground="{StaticResource RunningStripText}"
                 FontSize="11.5"
                 TextWrapping="Wrap"
@@ -221,42 +223,42 @@
                 <Button
                     Focusable="False"
                     Style="{StaticResource GhDialogButton}"
-                    Content="New layer"
+                    Content="{local:T ui.layer-manager-panel.new-layer}"
                     Command="{Binding NewLayerCommand}"
                     Margin="0,0,6,2"
-                    ToolTip="New layer (Alt+N)"
+                    ToolTip="{local:T ui.layer-manager-panel.tip.new-layer-alt-n}"
                 />
                 <Button
                     Focusable="False"
                     Style="{StaticResource GhDialogButton}"
-                    Content="New layer VP frozen in all viewports"
+                    Content="{local:T ui.layer-manager-panel.new-layer-vp-frozen-in-all}"
                     Command="{Binding NewLayerVpFrozenCommand}"
                     Margin="0,0,6,2"
-                    ToolTip="Adds a layer frozen in every viewport of every layout"
+                    ToolTip="{local:T ui.layer-manager-panel.tip.adds-a-layer-frozen-in-every}"
                 />
                 <Button
                     Focusable="False"
                     Style="{StaticResource GhDialogButton}"
-                    Content="Delete"
+                    Content="{local:T ui.layer-manager-panel.delete}"
                     Command="{Binding DeleteCommand}"
                     Margin="0,0,6,2"
-                    ToolTip="Deletes the chosen layer (Alt+D); one in use, the current one, 0 and Defpoints are kept"
+                    ToolTip="{local:T ui.layer-manager-panel.tip.deletes-the-chosen-layer-alt-d}"
                 />
                 <Button
                     Focusable="False"
                     Style="{StaticResource GhDialogButton}"
-                    Content="Set current"
+                    Content="{local:T ui.layer-manager-panel.set-current}"
                     Command="{Binding SetCurrentCommand}"
                     Margin="0,0,6,2"
-                    ToolTip="Makes the chosen layer current (Alt+C)"
+                    ToolTip="{local:T ui.layer-manager-panel.tip.makes-the-chosen-layer-current-alt}"
                 />
                 <Button
                     Focusable="False"
                     Style="{StaticResource GhDialogButton}"
-                    Content="Layer states"
+                    Content="{local:T ui.layer-manager-panel.layer-states}"
                     Command="{Binding LayerStatesCommand}"
                     Margin="0,0,0,2"
-                    ToolTip="Layer States Manager (LAYERSTATE)"
+                    ToolTip="{local:T ui.layer-manager-panel.tip.layer-states-manager-layerstate}"
                 />
             </WrapPanel>
         </Border>
@@ -264,7 +266,7 @@
         <!-- Footer: summary line only (no OK/Cancel/Close buttons, D-A2). -->
         <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="12,6">
             <TextBlock
-                Text="{Binding Summary}"
+                Text="{local:Shown Summary}"
                 Foreground="{StaticResource GhTextMuted}"
                 VerticalAlignment="Center"
                 TextTrimming="CharacterEllipsis"
@@ -289,7 +291,7 @@
                     <TextBlock
                         Foreground="{StaticResource GhTextMuted}"
                         TextWrapping="Wrap"
-                        Text="A viewport override: the value differs from the layer's own in this viewport only. VP Plot Style is grey in a colour-dependent drawing (ByColor plot styles)."
+                        Text="{local:T ui.layer-manager-panel.a-viewport-override-the-value-differs}"
                     />
                 </StackPanel>
                 <TextBlock
@@ -297,7 +299,7 @@
                     Margin="0,4,0,0"
                     TextWrapping="Wrap"
                     Visibility="{Binding HasViewportColumns, Converter={StaticResource Shown}}"
-                    Text="The VP columns show only while a layout is current; on the Model tab they are hidden. They act on the current viewport, or on the viewport selected in paper space (New VP Freeze needs neither)."
+                    Text="{local:T ui.layer-manager-panel.the-vp-columns-show-only-while}"
                 />
             </StackPanel>
 
@@ -319,8 +321,8 @@
                     VerticalAlignment="Top"
                     Padding="0,6"
                     Command="{Binding ToggleFilterTreeCommand}"
-                    ToolTip="Show filter tree"
-                    AutomationProperties.Name="Show filter tree"
+                    ToolTip="{local:T ui.layer-manager-panel.tip.show-filter-tree}"
+                    AutomationProperties.Name="{local:T ui.layer-manager-panel.reader.show-filter-tree}"
                 />
             </Border>
 
@@ -344,33 +346,33 @@
                                 Padding="4,2"
                                 Content="«"
                                 Command="{Binding ToggleFilterTreeCommand}"
-                                ToolTip="Hide filter tree"
-                                AutomationProperties.Name="Hide filter tree"
+                                ToolTip="{local:T ui.layer-manager-panel.tip.hide-filter-tree}"
+                                AutomationProperties.Name="{local:T ui.layer-manager-panel.reader.hide-filter-tree}"
                             />
                             <Button
                                 Focusable="False"
                                 DockPanel.Dock="Right"
                                 Style="{StaticResource GhFlatButton}"
                                 Padding="5,2"
-                                Content="Group"
+                                Content="{local:T ui.layer-manager-panel.group}"
                                 Command="{Binding NewGroupFilterCommand}"
-                                ToolTip="New Group Filter: an empty group, layers are dragged onto it"
+                                ToolTip="{local:T ui.layer-manager-panel.tip.new-group-filter-an-empty-group}"
                             />
                             <Button
                                 Focusable="False"
                                 DockPanel.Dock="Right"
                                 Style="{StaticResource GhFlatButton}"
                                 Padding="5,2"
-                                Content="Property"
+                                Content="{local:T ui.layer-manager-panel.property}"
                                 Command="{Binding NewPropertyFilterCommand}"
-                                ToolTip="New Property Filter: opens Layer Filter Properties"
+                                ToolTip="{local:T ui.layer-manager-panel.tip.new-property-filter-opens-layer-filter}"
                             />
                             <TextBlock
                                 Style="{StaticResource HeadCell}"
                                 Margin="0"
                                 Cursor="Arrow"
                                 VerticalAlignment="Center"
-                                Text="Filters"
+                                Text="{local:T ui.layer-manager-panel.filters}"
                             />
                         </DockPanel>
                     </Border>
@@ -379,22 +381,28 @@
                             Focusable="False"
                             Style="{StaticResource Check}"
                             Margin="0,0,0,4"
-                            Content="Invert filter"
+                            Content="{local:T ui.layer-manager-panel.invert-filter}"
                             IsChecked="{Binding InvertFilter, Mode=TwoWay}"
-                            ToolTip="List the layers the filter does not let through"
+                            ToolTip="{local:T ui.layer-manager-panel.tip.list-the-layers-the-filter-does}"
                         />
                         <CheckBox
                             Focusable="False"
                             Style="{StaticResource Check}"
                             Margin="0,0,0,6"
-                            Content="Apply to layers toolbar"
+                            AutomationProperties.Name="{local:T ui.layer-manager-panel.apply-to-layers-toolbar}"
                             IsChecked="{Binding ApplyFilterToToolbar, Mode=TwoWay}"
-                            ToolTip="The layer box of the ribbon lists only the layers the filter lets through"
-                        />
+                            ToolTip="{local:T ui.layer-manager-panel.tip.the-layer-box-of-the-ribbon}"
+                        >
+                            <TextBlock
+                                MaxWidth="150"
+                                TextWrapping="Wrap"
+                                Text="{local:T ui.layer-manager-panel.apply-to-layers-toolbar}"
+                            />
+                        </CheckBox>
                         <TextBlock
                             Foreground="{StaticResource GhTextMuted}"
                             TextWrapping="Wrap"
-                            Text="{Binding FilterStatus}"
+                            Text="{local:Shown FilterStatus}"
                         />
                     </StackPanel>
                     <TreeView
@@ -407,55 +415,58 @@
                         ItemContainerStyle="{StaticResource FilterTreeItem}"
                         SelectedItemChanged="OnFilterSelected"
                         PreviewKeyDown="OnFilterKey"
-                        AutomationProperties.Name="Layer filters"
+                        AutomationProperties.Name="{local:T ui.layer-manager-panel.reader.layer-filters}"
                     >
                         <TreeView.ContextMenu>
                             <ContextMenu Style="{StaticResource GhContextMenu}">
                                 <MenuItem
                                     Style="{StaticResource GhMenuItem}"
-                                    Header="New Property Filter..."
+                                    Header="{local:T ui.layer-manager-panel.new-property-filter}"
                                     Command="{Binding NewPropertyFilterCommand}"
                                 />
                                 <MenuItem
                                     Style="{StaticResource GhMenuItem}"
-                                    Header="New Group Filter"
+                                    Header="{local:T ui.layer-manager-panel.new-group-filter}"
                                     Command="{Binding NewGroupFilterCommand}"
                                 />
                                 <Separator Style="{StaticResource GhMenuSeparator}" />
                                 <MenuItem
                                     Style="{StaticResource GhMenuItem}"
-                                    Header="Properties..."
+                                    Header="{local:T ui.layer-manager-panel.properties}"
                                     Command="{Binding EditFilterCommand}"
                                 />
                                 <MenuItem
                                     Style="{StaticResource GhMenuItem}"
-                                    Header="Convert to Group Filter"
+                                    Header="{local:T ui.layer-manager-panel.convert-to-group-filter}"
                                     Command="{Binding ConvertToGroupCommand}"
                                 />
-                                <MenuItem Style="{StaticResource GhSubmenuItem}" Header="Select Layers">
+                                <MenuItem
+                                    Style="{StaticResource GhSubmenuItem}"
+                                    Header="{local:T ui.layer-manager-panel.select-layers}"
+                                >
                                     <MenuItem
                                         Style="{StaticResource GhMenuItem}"
-                                        Header="Add"
+                                        Header="{local:T ui.layer-manager-panel.add}"
                                         Command="{Binding AddSelectedToGroupCommand}"
-                                        ToolTip="Adds the layers of the objects selected in the drawing"
+                                        ToolTip="{local:T ui.layer-manager-panel.tip.adds-the-layers-of-the-objects}"
                                     />
                                     <MenuItem
                                         Style="{StaticResource GhMenuItem}"
-                                        Header="Replace"
+                                        Header="{local:T ui.layer-manager-panel.replace}"
                                         Command="{Binding ReplaceGroupWithSelectedCommand}"
-                                        ToolTip="Replaces the layers of the group with those of the objects selected in the drawing"
+                                        ToolTip="{local:T ui.layer-manager-panel.tip.replaces-the-layers-of-the-group}"
                                     />
                                 </MenuItem>
                                 <Separator Style="{StaticResource GhMenuSeparator}" />
                                 <MenuItem
                                     Style="{StaticResource GhMenuItem}"
-                                    Header="Rename"
+                                    Header="{local:T ui.layer-manager-panel.rename}"
                                     InputGestureText="F2"
                                     Command="{Binding RenameFilterCommand}"
                                 />
                                 <MenuItem
                                     Style="{StaticResource GhMenuItem}"
-                                    Header="Delete"
+                                    Header="{local:T ui.layer-manager-panel.delete}"
                                     InputGestureText="Del"
                                     Command="{Binding DeleteFilterCommand}"
                                 />
@@ -469,11 +480,11 @@
                             >
                                 <Grid>
                                     <TextBlock
-                                        Text="{Binding Name}"
+                                        Text="{local:Shown Name}"
                                         Margin="2,0"
                                         VerticalAlignment="Center"
                                         Visibility="{Binding IsRenaming, Converter={StaticResource Hidden}}"
-                                        ToolTip="{Binding Name}"
+                                        ToolTip="{local:Shown Name}"
                                         MouseLeftButtonDown="OnFilterNameDown"
                                     >
                                         <TextBlock.Style>
@@ -502,7 +513,7 @@
                                         IsVisibleChanged="OnNameBoxShown"
                                         PreviewKeyDown="OnFilterNameBoxKey"
                                         LostKeyboardFocus="OnFilterNameBoxLeft"
-                                        AutomationProperties.Name="New name of the filter"
+                                        AutomationProperties.Name="{local:T ui.layer-manager-panel.reader.new-name-of-the-filter}"
                                     />
                                 </Grid>
                             </HierarchicalDataTemplate>
@@ -516,6 +527,7 @@
                 <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                     <DockPanel
                         MinWidth="{Binding TableMinWidth}"
+                        Grid.IsSharedSizeScope="True"
                         Width="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"
                     >
                         <Border DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
@@ -528,7 +540,7 @@
                                     <ColumnDefinition Width="40" />
                                     <ColumnDefinition Width="120" />
                                     <ColumnDefinition Width="120" />
-                                    <ColumnDefinition Width="104" />
+                                    <ColumnDefinition Width="Auto" MinWidth="104" SharedSizeGroup="Weight" />
                                     <ColumnDefinition Width="92" />
                                     <ColumnDefinition Width="112" />
                                     <ColumnDefinition Width="48" />
@@ -539,85 +551,85 @@
                                     <Grid>
                                         <TextBlock
                                             Style="{StaticResource HeadCell}"
-                                            Text="Name"
+                                            Text="{local:T ui.layer-manager-panel.name}"
                                             Tag="Name"
                                             MouseLeftButtonUp="OnSortHeaderClick"
                                         />
                                         <Thumb
                                             Style="{StaticResource NameGrip}"
                                             DragDelta="OnNameResize"
-                                            ToolTip="Drag to resize the Name column"
+                                            ToolTip="{local:T ui.layer-manager-panel.tip.drag-to-resize-the-name-column}"
                                         />
                                     </Grid>
                                 </Border>
                                 <TextBlock
                                     Grid.Column="2"
                                     Style="{StaticResource HeadCell}"
-                                    Text="On"
+                                    Text="{local:T ui.layer-manager-panel.on}"
                                     Tag="On"
                                     MouseLeftButtonUp="OnSortHeaderClick"
                                 />
                                 <TextBlock
                                     Grid.Column="3"
                                     Style="{StaticResource HeadCell}"
-                                    Text="Frz"
+                                    Text="{local:T ui.layer-manager-panel.frz}"
                                     Tag="Frz"
                                     MouseLeftButtonUp="OnSortHeaderClick"
                                 />
                                 <TextBlock
                                     Grid.Column="4"
                                     Style="{StaticResource HeadCell}"
-                                    Text="Lock"
+                                    Text="{local:T ui.layer-manager-panel.lock}"
                                     Tag="Lock"
                                     MouseLeftButtonUp="OnSortHeaderClick"
                                 />
                                 <TextBlock
                                     Grid.Column="5"
                                     Style="{StaticResource HeadCell}"
-                                    Text="Colour"
+                                    Text="{local:T ui.layer-manager-panel.colour}"
                                     Tag="Colour"
                                     MouseLeftButtonUp="OnSortHeaderClick"
                                 />
                                 <TextBlock
                                     Grid.Column="6"
                                     Style="{StaticResource HeadCell}"
-                                    Text="Linetype"
+                                    Text="{local:T ui.layer-manager-panel.linetype}"
                                     Tag="Linetype"
                                     MouseLeftButtonUp="OnSortHeaderClick"
                                 />
                                 <TextBlock
                                     Grid.Column="7"
                                     Style="{StaticResource HeadCell}"
-                                    Text="Weight"
+                                    Text="{local:T ui.layer-manager-panel.weight}"
                                     Tag="Weight"
                                     MouseLeftButtonUp="OnSortHeaderClick"
                                 />
                                 <TextBlock
                                     Grid.Column="8"
                                     Style="{StaticResource HeadCell}"
-                                    Text="Transparency"
+                                    Text="{local:T ui.layer-manager-panel.transparency}"
                                     Tag="Transparency"
                                     MouseLeftButtonUp="OnSortHeaderClick"
                                 />
                                 <TextBlock
                                     Grid.Column="9"
                                     Style="{StaticResource HeadCell}"
-                                    Text="Plot Style"
-                                    Tag="Plot Style"
+                                    Text="{local:T ui.layer-manager-panel.plot-style}"
+                                    Tag="{local:En ui.layer-manager-panel.plot-style}"
                                     MouseLeftButtonUp="OnSortHeaderClick"
                                 />
                                 <TextBlock
                                     Grid.Column="10"
                                     Style="{StaticResource HeadCell}"
-                                    Text="Plot"
+                                    Text="{local:T ui.layer-manager-panel.plot}"
                                     Tag="Plot"
                                     MouseLeftButtonUp="OnSortHeaderClick"
-                                    ToolTip="Plot: the layer is printed (the printer icon)"
+                                    ToolTip="{local:T ui.layer-manager-panel.tip.plot-the-layer-is-printed-the}"
                                 />
                                 <TextBlock
                                     Grid.Column="11"
                                     Style="{StaticResource HeadCell}"
-                                    Text="Description"
+                                    Text="{local:T ui.layer-manager-panel.description}"
                                     Tag="Description"
                                     MouseLeftButtonUp="OnSortHeaderClick"
                                 />
@@ -626,13 +638,41 @@
                                     Orientation="Horizontal"
                                     Visibility="{Binding HasViewportColumns, Converter={StaticResource Shown}}"
                                 >
-                                    <TextBlock Width="74" Style="{StaticResource VpHeadCell}" Text="VP Freeze" />
-                                    <TextBlock Width="104" Style="{StaticResource VpHeadCell}" Text="New VP Freeze" />
-                                    <TextBlock Width="110" Style="{StaticResource VpHeadCell}" Text="VP Color" />
-                                    <TextBlock Width="110" Style="{StaticResource VpHeadCell}" Text="VP Linetype" />
-                                    <TextBlock Width="104" Style="{StaticResource VpHeadCell}" Text="VP Lineweight" />
-                                    <TextBlock Width="116" Style="{StaticResource VpHeadCell}" Text="VP Transparency" />
-                                    <TextBlock Width="110" Style="{StaticResource VpHeadCell}" Text="VP Plot Style" />
+                                    <TextBlock
+                                        Width="74"
+                                        Style="{StaticResource VpHeadCell}"
+                                        Text="{local:T ui.layer-manager-panel.vp-freeze}"
+                                    />
+                                    <TextBlock
+                                        Width="104"
+                                        Style="{StaticResource VpHeadCell}"
+                                        Text="{local:T ui.layer-manager-panel.new-vp-freeze}"
+                                    />
+                                    <TextBlock
+                                        Width="110"
+                                        Style="{StaticResource VpHeadCell}"
+                                        Text="{local:T ui.layer-manager-panel.vp-color}"
+                                    />
+                                    <TextBlock
+                                        Width="110"
+                                        Style="{StaticResource VpHeadCell}"
+                                        Text="{local:T ui.layer-manager-panel.vp-linetype}"
+                                    />
+                                    <TextBlock
+                                        Width="104"
+                                        Style="{StaticResource VpHeadCell}"
+                                        Text="{local:T ui.layer-manager-panel.vp-lineweight}"
+                                    />
+                                    <TextBlock
+                                        Width="116"
+                                        Style="{StaticResource VpHeadCell}"
+                                        Text="{local:T ui.layer-manager-panel.vp-transparency}"
+                                    />
+                                    <TextBlock
+                                        Width="110"
+                                        Style="{StaticResource VpHeadCell}"
+                                        Text="{local:T ui.layer-manager-panel.vp-plot-style}"
+                                    />
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -652,64 +692,70 @@
                                 <ContextMenu Style="{StaticResource GhContextMenu}">
                                     <MenuItem
                                         Style="{StaticResource GhMenuItem}"
-                                        Header="Set current"
+                                        Header="{local:T ui.layer-manager-panel.set-current}"
                                         Command="{Binding SetCurrentCommand}"
                                     />
                                     <MenuItem
                                         Style="{StaticResource GhMenuItem}"
-                                        Header="New Layer"
+                                        Header="{local:T ui.layer-manager-panel.new-layer-2}"
                                         Command="{Binding NewLayerCommand}"
                                     />
                                     <MenuItem
                                         Style="{StaticResource GhMenuItem}"
-                                        Header="New Layer VP Frozen in All Viewports"
+                                        Header="{local:T ui.layer-manager-panel.new-layer-vp-frozen-in-all-2}"
                                         Command="{Binding NewLayerVpFrozenCommand}"
                                     />
                                     <Separator Style="{StaticResource GhMenuSeparator}" />
                                     <MenuItem
                                         Style="{StaticResource GhMenuItem}"
-                                        Header="VP Freeze Layer in All Viewports"
+                                        Header="{local:T ui.layer-manager-panel.vp-freeze-layer-in-all-viewports}"
                                         Command="{Binding VpFreezeAllCommand}"
                                     />
                                     <MenuItem
                                         Style="{StaticResource GhMenuItem}"
-                                        Header="VP Thaw Layer in All Viewports"
+                                        Header="{local:T ui.layer-manager-panel.vp-thaw-layer-in-all-viewports}"
                                         Command="{Binding VpThawAllCommand}"
                                     />
                                     <Separator Style="{StaticResource GhMenuSeparator}" />
                                     <MenuItem
                                         Style="{StaticResource GhMenuItem}"
-                                        Header="Isolate Selected Layers"
+                                        Header="{local:T ui.layer-manager-panel.isolate-selected-layers}"
                                         Command="{Binding IsolateCommand}"
                                     />
                                     <MenuItem
                                         Style="{StaticResource GhSubmenuItem}"
-                                        Header="Remove Viewport Overrides for"
+                                        Header="{local:T ui.layer-manager-panel.remove-viewport-overrides-for}"
                                     >
-                                        <MenuItem Style="{StaticResource GhSubmenuItem}" Header="Selected Layers">
+                                        <MenuItem
+                                            Style="{StaticResource GhSubmenuItem}"
+                                            Header="{local:T ui.layer-manager-panel.selected-layers}"
+                                        >
                                             <MenuItem
                                                 Style="{StaticResource GhMenuItem}"
-                                                Header="Current Viewport Only"
+                                                Header="{local:T ui.layer-manager-panel.current-viewport-only}"
                                                 Command="{Binding RemoveOverridesCommand}"
                                                 CommandParameter="Selected,Current"
                                             />
                                             <MenuItem
                                                 Style="{StaticResource GhMenuItem}"
-                                                Header="All Viewports"
+                                                Header="{local:T ui.layer-manager-panel.all-viewports}"
                                                 Command="{Binding RemoveOverridesCommand}"
                                                 CommandParameter="Selected,All"
                                             />
                                         </MenuItem>
-                                        <MenuItem Style="{StaticResource GhSubmenuItem}" Header="All Layers">
+                                        <MenuItem
+                                            Style="{StaticResource GhSubmenuItem}"
+                                            Header="{local:T ui.layer-manager-panel.all-layers}"
+                                        >
                                             <MenuItem
                                                 Style="{StaticResource GhMenuItem}"
-                                                Header="Current Viewport Only"
+                                                Header="{local:T ui.layer-manager-panel.current-viewport-only}"
                                                 Command="{Binding RemoveOverridesCommand}"
                                                 CommandParameter="All,Current"
                                             />
                                             <MenuItem
                                                 Style="{StaticResource GhMenuItem}"
-                                                Header="All Viewports"
+                                                Header="{local:T ui.layer-manager-panel.all-viewports}"
                                                 Command="{Binding RemoveOverridesCommand}"
                                                 CommandParameter="All,All"
                                             />
@@ -718,7 +764,7 @@
                                     <Separator Style="{StaticResource GhMenuSeparator}" />
                                     <MenuItem
                                         Style="{StaticResource GhSubmenuItem}"
-                                        Header="Add to Group Filter"
+                                        Header="{local:T ui.layer-manager-panel.add-to-group-filter}"
                                         ItemsSource="{Binding GroupFilters}"
                                         IsEnabled="{Binding IsEditable}"
                                     >
@@ -732,34 +778,34 @@
                                     <Separator Style="{StaticResource GhMenuSeparator}" />
                                     <MenuItem
                                         Style="{StaticResource GhMenuItem}"
-                                        Header="Delete Layer"
+                                        Header="{local:T ui.layer-manager-panel.delete-layer}"
                                         Command="{Binding DeleteCommand}"
                                     />
                                     <MenuItem
                                         Style="{StaticResource GhMenuItem}"
-                                        Header="Rename Layer"
+                                        Header="{local:T ui.layer-manager-panel.rename-layer}"
                                         InputGestureText="F2"
                                         Command="{Binding RenameCommand}"
                                     />
                                     <Separator Style="{StaticResource GhMenuSeparator}" />
                                     <MenuItem
                                         Style="{StaticResource GhMenuItem}"
-                                        Header="Select All"
+                                        Header="{local:T ui.layer-manager-panel.select-all}"
                                         Command="{Binding SelectAllCommand}"
                                     />
                                     <MenuItem
                                         Style="{StaticResource GhMenuItem}"
-                                        Header="Clear All"
+                                        Header="{local:T ui.layer-manager-panel.clear-all}"
                                         Command="{Binding ClearAllCommand}"
                                     />
                                     <MenuItem
                                         Style="{StaticResource GhMenuItem}"
-                                        Header="Select All but Current"
+                                        Header="{local:T ui.layer-manager-panel.select-all-but-current}"
                                         Command="{Binding SelectAllButCurrentCommand}"
                                     />
                                     <MenuItem
                                         Style="{StaticResource GhMenuItem}"
-                                        Header="Invert Selection"
+                                        Header="{local:T ui.layer-manager-panel.invert-selection}"
                                         Command="{Binding InvertSelectionCommand}"
                                     />
                                 </ContextMenu>
@@ -803,7 +849,7 @@
                                             <ColumnDefinition Width="40" />
                                             <ColumnDefinition Width="120" />
                                             <ColumnDefinition Width="120" />
-                                            <ColumnDefinition Width="104" />
+                                            <ColumnDefinition Width="Auto" MinWidth="104" SharedSizeGroup="Weight" />
                                             <ColumnDefinition Width="92" />
                                             <ColumnDefinition Width="112" />
                                             <ColumnDefinition Width="48" />
@@ -812,7 +858,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock
                                             Style="{StaticResource Cell}"
-                                            Text="{Binding CurrentMark}"
+                                            Text="{local:Shown CurrentMark}"
                                             Foreground="{StaticResource GhOk}"
                                         />
                                         <Border
@@ -839,7 +885,7 @@
                                                     IsVisibleChanged="OnNameBoxShown"
                                                     PreviewKeyDown="OnNameBoxKey"
                                                     LostKeyboardFocus="OnNameBoxLeft"
-                                                    AutomationProperties.Name="New name of the layer"
+                                                    AutomationProperties.Name="{local:T ui.layer-manager-panel.reader.new-name-of-the-layer}"
                                                 />
                                             </Grid>
                                         </Border>
@@ -848,21 +894,21 @@
                                             Grid.Column="2"
                                             Style="{StaticResource Check}"
                                             IsChecked="{Binding IsOn}"
-                                            ToolTip="On"
+                                            ToolTip="{local:T ui.layer-manager-panel.tip.on}"
                                         />
                                         <CheckBox
                                             Focusable="False"
                                             Grid.Column="3"
                                             Style="{StaticResource Check}"
                                             IsChecked="{Binding IsFrozen}"
-                                            ToolTip="Frozen"
+                                            ToolTip="{local:T ui.layer-manager-panel.tip.frozen}"
                                         />
                                         <CheckBox
                                             Focusable="False"
                                             Grid.Column="4"
                                             Style="{StaticResource Check}"
                                             IsChecked="{Binding IsLocked}"
-                                            ToolTip="Locked"
+                                            ToolTip="{local:T ui.layer-manager-panel.tip.locked}"
                                         />
                                         <Button
                                             Focusable="False"
@@ -872,7 +918,7 @@
                                             HorizontalContentAlignment="Left"
                                             Padding="4,3"
                                             Command="{Binding ChooseColorCommand}"
-                                            ToolTip="Colour: click to choose one of the index or a true colour"
+                                            ToolTip="{local:T ui.layer-manager-panel.tip.colour-click-to-choose-one-of}"
                                         >
                                             <StackPanel Orientation="Horizontal">
                                                 <Border
@@ -885,7 +931,7 @@
                                                     VerticalAlignment="Center"
                                                 />
                                                 <TextBlock
-                                                    Text="{Binding ColorName}"
+                                                    Text="{local:Shown ColorName}"
                                                     VerticalAlignment="Center"
                                                     TextTrimming="CharacterEllipsis"
                                                 />
@@ -899,10 +945,10 @@
                                             HorizontalContentAlignment="Left"
                                             Padding="4,3"
                                             Command="{Binding ChooseLinetypeCommand}"
-                                            ToolTip="Linetype: click to choose one loaded, or load one"
+                                            ToolTip="{local:T ui.layer-manager-panel.tip.linetype-click-to-choose-one-loaded}"
                                         >
                                             <TextBlock
-                                                Text="{Binding Linetype}"
+                                                Text="{local:Shown Linetype}"
                                                 FontFamily="{StaticResource GhMonoFont}"
                                                 TextTrimming="CharacterEllipsis"
                                             />
@@ -914,7 +960,7 @@
                                             FontFamily="{StaticResource GhMonoFont}"
                                             ItemsSource="{Binding WeightOptions}"
                                             SelectedItem="{Binding Weight, Mode=TwoWay}"
-                                            ToolTip="Lineweight"
+                                            ToolTip="{local:T ui.layer-manager-panel.tip.lineweight}"
                                         />
                                         <ComboBox
                                             Grid.Column="8"
@@ -926,16 +972,16 @@
                                             Text="{Binding Transparency, UpdateSourceTrigger=LostFocus}"
                                             DropDownClosed="OnCellDropDownClosed"
                                             PreviewKeyDown="OnCellKey"
-                                            ToolTip="Transparency of the layer in per cent, 0 to 90"
-                                            AutomationProperties.Name="Transparency"
+                                            ToolTip="{local:T ui.layer-manager-panel.tip.transparency-of-the-layer-in-per}"
+                                            AutomationProperties.Name="{local:T ui.layer-manager-panel.reader.transparency}"
                                         />
                                         <Grid Grid.Column="9">
                                             <TextBlock
                                                 Style="{StaticResource Cell}"
-                                                Text="{Binding PlotStyle, Mode=OneWay}"
+                                                Text="{local:Shown PlotStyle}"
                                                 FontFamily="{StaticResource GhMonoFont}"
                                                 Foreground="{StaticResource GhTextMuted}"
-                                                ToolTip="A drawing plotted by colour (CTB) has no plot style of a layer"
+                                                ToolTip="{local:T ui.layer-manager-panel.tip.a-drawing-plotted-by-colour-ctb}"
                                                 Visibility="{Binding CanEditPlotStyle, Converter={StaticResource Hidden}}"
                                             />
                                             <ComboBox
@@ -944,7 +990,7 @@
                                                 FontFamily="{StaticResource GhMonoFont}"
                                                 ItemsSource="{Binding PlotStyleChoices}"
                                                 SelectedItem="{Binding PlotStyle, Mode=TwoWay}"
-                                                ToolTip="Plot style of the layer"
+                                                ToolTip="{local:T ui.layer-manager-panel.tip.plot-style-of-the-layer}"
                                                 Visibility="{Binding CanEditPlotStyle, Converter={StaticResource Shown}}"
                                             />
                                         </Grid>
@@ -953,8 +999,8 @@
                                             Grid.Column="10"
                                             Style="{StaticResource Check}"
                                             IsChecked="{Binding IsPlotted}"
-                                            ToolTip="Plot: the layer is printed"
-                                            AutomationProperties.Name="Plot"
+                                            ToolTip="{local:T ui.layer-manager-panel.tip.plot-the-layer-is-printed}"
+                                            AutomationProperties.Name="{local:T ui.layer-manager-panel.reader.plot}"
                                         >
                                             <local:IconView
                                                 Size="14"
@@ -970,8 +1016,8 @@
                                             Style="{StaticResource GhTextBox}"
                                             Text="{Binding Description, UpdateSourceTrigger=LostFocus}"
                                             PreviewKeyDown="OnCellKey"
-                                            ToolTip="Description of the layer"
-                                            AutomationProperties.Name="Description"
+                                            ToolTip="{local:T ui.layer-manager-panel.tip.description-of-the-layer}"
+                                            AutomationProperties.Name="{local:T ui.layer-manager-panel.reader.description}"
                                         />
                                         <StackPanel
                                             Grid.Column="12"
@@ -989,7 +1035,7 @@
                                                     Style="{StaticResource Check}"
                                                     Margin="6,0"
                                                     IsChecked="{Binding IsVpFrozen}"
-                                                    ToolTip="Frozen in this viewport"
+                                                    ToolTip="{local:T ui.layer-manager-panel.tip.frozen-in-this-viewport}"
                                                 />
                                             </Border>
                                             <Border Width="104" Style="{StaticResource VpCell}">
@@ -998,7 +1044,7 @@
                                                     Style="{StaticResource Check}"
                                                     Margin="6,0"
                                                     IsChecked="{Binding IsNewVpFrozen}"
-                                                    ToolTip="Frozen in new viewports"
+                                                    ToolTip="{local:T ui.layer-manager-panel.tip.frozen-in-new-viewports}"
                                                 />
                                             </Border>
                                             <Border
@@ -1014,7 +1060,7 @@
                                                     Padding="4,3"
                                                     Margin="2,1"
                                                     Command="{Binding ChooseVpColorCommand}"
-                                                    ToolTip="Colour in this viewport: click to override it"
+                                                    ToolTip="{local:T ui.layer-manager-panel.tip.colour-in-this-viewport-click-to}"
                                                 >
                                                     <StackPanel Orientation="Horizontal">
                                                         <Border
@@ -1027,7 +1073,7 @@
                                                             VerticalAlignment="Center"
                                                         />
                                                         <TextBlock
-                                                            Text="{Binding VpColorName}"
+                                                            Text="{local:Shown VpColorName}"
                                                             FontFamily="{StaticResource GhMonoFont}"
                                                             VerticalAlignment="Center"
                                                             TextTrimming="CharacterEllipsis"
@@ -1048,10 +1094,10 @@
                                                     Padding="4,3"
                                                     Margin="2,1"
                                                     Command="{Binding ChooseVpLinetypeCommand}"
-                                                    ToolTip="Linetype in this viewport: click to override it"
+                                                    ToolTip="{local:T ui.layer-manager-panel.tip.linetype-in-this-viewport-click-to}"
                                                 >
                                                     <TextBlock
-                                                        Text="{Binding VpLinetype}"
+                                                        Text="{local:Shown VpLinetype}"
                                                         FontFamily="{StaticResource GhMonoFont}"
                                                         TextTrimming="CharacterEllipsis"
                                                     />
@@ -1069,7 +1115,7 @@
                                                     FontFamily="{StaticResource GhMonoFont}"
                                                     ItemsSource="{Binding WeightOptions}"
                                                     SelectedItem="{Binding VpWeight, Mode=TwoWay}"
-                                                    ToolTip="Lineweight in this viewport"
+                                                    ToolTip="{local:T ui.layer-manager-panel.tip.lineweight-in-this-viewport}"
                                                 />
                                             </Border>
                                             <Border
@@ -1084,7 +1130,7 @@
                                                     FontFamily="{StaticResource GhMonoFont}"
                                                     ItemsSource="{Binding TransparencyOptions}"
                                                     SelectedItem="{Binding VpTransparency, Mode=TwoWay}"
-                                                    ToolTip="Transparency in this viewport, per cent"
+                                                    ToolTip="{local:T ui.layer-manager-panel.tip.transparency-in-this-viewport-per-cent}"
                                                 />
                                             </Border>
                                             <Border
@@ -1097,10 +1143,10 @@
                                                     <TextBlock
                                                         Style="{StaticResource Cell}"
                                                         Margin="6,5"
-                                                        Text="{Binding VpPlotStyle, Mode=OneWay}"
+                                                        Text="{local:Shown VpPlotStyle}"
                                                         FontFamily="{StaticResource GhMonoFont}"
                                                         Foreground="{StaticResource GhTextMuted}"
-                                                        ToolTip="A drawing plotted by colour (CTB) has no plot style of a layer"
+                                                        ToolTip="{local:T ui.layer-manager-panel.tip.a-drawing-plotted-by-colour-ctb}"
                                                         Visibility="{Binding DataContext.HasNamedPlotStyles, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Hidden}}"
                                                     />
                                                     <ComboBox
@@ -1109,7 +1155,7 @@
                                                         FontFamily="{StaticResource GhMonoFont}"
                                                         ItemsSource="{Binding PlotStyleOptions}"
                                                         SelectedItem="{Binding VpPlotStyle, Mode=TwoWay}"
-                                                        ToolTip="Plot style in this viewport"
+                                                        ToolTip="{local:T ui.layer-manager-panel.tip.plot-style-in-this-viewport}"
                                                         Visibility="{Binding DataContext.HasNamedPlotStyles, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Shown}}"
                                                     />
                                                 </Grid>

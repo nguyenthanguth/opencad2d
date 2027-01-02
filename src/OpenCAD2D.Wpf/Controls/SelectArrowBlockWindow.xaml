@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Select Custom Arrow Block"
+    Title="{local:T ui.select-arrow-block.title.select-custom-arrow-block}"
     Width="340"
     Height="168"
     WindowStyle="None"
@@ -47,10 +47,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close, same as Cancel"
+                        ToolTip="{local:T ui.select-arrow-block.tip.close-same-as-cancel}"
                     />
                     <TextBlock
-                        Text="Select Custom Arrow Block"
+                        Text="{local:T ui.select-arrow-block.select-custom-arrow-block}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -63,7 +63,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.select-arrow-block.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -73,7 +73,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.select-arrow-block.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"
@@ -83,7 +83,11 @@
             </Border>
 
             <StackPanel Margin="16,12">
-                <TextBlock Text="Select from Drawing Blocks:" Foreground="#C9D1DB" Margin="0,0,0,6" />
+                <TextBlock
+                    Text="{local:T ui.select-arrow-block.select-from-drawing-blocks}"
+                    Foreground="#C9D1DB"
+                    Margin="0,0,0,6"
+                />
                 <!-- The name typed, and the drawing's blocks A to Z under the chevron; the border orange where OK found none. -->
                 <Border Height="24" CornerRadius="2" BorderThickness="1" Background="{StaticResource GhInput}">
                     <Border.Style>
@@ -108,7 +112,7 @@
                             BorderBrush="{StaticResource GhBorder}"
                             Background="Transparent"
                             IsEnabled="{Binding HasUserArrowBlocks}"
-                            AutomationProperties.Name="Show the drawing's blocks"
+                            AutomationProperties.Name="{local:T ui.select-arrow-block.reader.show-the-drawings-blocks}"
                         >
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
@@ -144,10 +148,10 @@
                                 Padding="4,0"
                                 Text="{Binding UserArrowBlock, UpdateSourceTrigger=PropertyChanged}"
                                 IsEnabled="{Binding HasUserArrowBlocks}"
-                                AutomationProperties.Name="Select from Drawing Blocks"
+                                AutomationProperties.Name="{local:T ui.select-arrow-block.reader.select-from-drawing-blocks}"
                             />
                             <TextBlock
-                                Text="(no blocks)"
+                                Text="{local:T ui.select-arrow-block.no-blocks}"
                                 Foreground="{StaticResource GhTextMuted}"
                                 Margin="6,0,0,0"
                                 VerticalAlignment="Center"
@@ -179,11 +183,11 @@
                             ItemsSource="{Binding UserArrowBlocks}"
                             SelectedItem="{Binding UserArrowBlock, Mode=OneWay}"
                             MouseLeftButtonUp="OnBlockPicked"
-                            AutomationProperties.Name="Drawing blocks"
+                            AutomationProperties.Name="{local:T ui.select-arrow-block.reader.drawing-blocks}"
                         />
                     </Border>
                 </Popup>
-                <TextBlock Margin="0,6,0,0" MinHeight="32" TextWrapping="Wrap" Text="{Binding UserArrowMessage}">
+                <TextBlock Margin="0,6,0,0" MinHeight="32" TextWrapping="Wrap" Text="{local:Shown UserArrowMessage}">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />

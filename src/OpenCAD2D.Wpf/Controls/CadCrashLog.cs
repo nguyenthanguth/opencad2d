@@ -107,6 +107,7 @@ namespace OpenCAD2D.Wpf
             );
             Assembly entry = Assembly.GetEntryAssembly() ?? typeof(CadCrashLog).Assembly;
             text.AppendLine(
+                // not translated: written into the crash log
                 "App: "
                     + entry.GetName().Name
                     + " "
@@ -114,10 +115,15 @@ namespace OpenCAD2D.Wpf
                     + ", "
                     + RuntimeInformation.FrameworkDescription
             );
+            // not translated: written into the crash log
             text.AppendLine("OS: " + RuntimeInformation.OSDescription);
+            // not translated: written into the crash log
             text.AppendLine("Caught by: " + source);
+            // not translated: written into the crash log
             text.AppendLine("Last command: " + (string.IsNullOrEmpty(lastCommand) ? "(none)" : lastCommand));
+            // not translated: written into the crash log
             text.AppendLine("Fatal: " + (IsFatal(exception) ? "yes" : "no"));
+            // not translated: written into the crash log
             text.AppendLine(exception == null ? "(no exception)" : exception.ToString());
             text.AppendLine();
             return text.ToString();
@@ -219,6 +225,7 @@ namespace OpenCAD2D.Wpf
                         // The command is only for the log.
                     }
 
+                    // not translated: written into the crash log
                     Write(path ?? DefaultPath, exception, "GeometryHelperLog.Err: " + message, last);
                 }
             };
@@ -231,24 +238,17 @@ namespace OpenCAD2D.Wpf
         {
             string where =
                 path == null
-                    ? "The details could not be written to the crash log."
-                    : "Details were written to " + path + ".";
+                    ? CadTexts.Get("ui.crash-log.the-details-could-not-be-written")
+                    : CadTexts.Format("ui.crash-log.details-were-written-to", path);
             return IsFatal(exception)
-                ? "A fatal error occurred: "
-                    + exception.Message
-                    + ". "
-                    + where
-                    + " The app cannot go on and will close; "
-                    + (
-                        copies > 0
-                            ? "the changes of " + copies + " drawing(s) were saved in autosave copies beside them."
-                            : "the drawings are not saved."
-                    )
-                : "An error occurred: "
-                    + exception.Message.TrimEnd('.')
-                    + ". "
-                    + where
-                    + " The drawing is kept; save your work.";
+                ? copies > 0
+                    ? CadTexts.Format("ui.crash-log.a-fatal-error-saved", exception.Message, where, copies)
+                    : CadTexts.Format("ui.crash-log.a-fatal-error-not-saved", exception.Message, where)
+                : CadTexts.Format(
+                    "ui.crash-log.an-error-occurred-the-drawing-is",
+                    exception.Message.TrimEnd('.'),
+                    where
+                );
         }
 
         /// <summary>The fatal exception the window's handler wrote last, so that the domain handler does not write it again.</summary>
@@ -316,7 +316,7 @@ namespace OpenCAD2D.Wpf
 
                 try
                 {
-                    show(Message(exception, written, copies), appName);
+                    show(CadUiLanguage.Show(Message(exception, written, copies)), appName);
                 }
                 catch (Exception ex)
                 {
@@ -355,6 +355,7 @@ namespace OpenCAD2D.Wpf
                 path,
                 exceptionObject as Exception
                     ?? new InvalidOperationException(Convert.ToString(exceptionObject, CultureInfo.InvariantCulture)),
+                // not translated: written into the crash log
                 "AppDomain.UnhandledException (terminating: " + isTerminating + ")",
                 lastCommand
             );

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -59,6 +60,7 @@ namespace OpenCAD2D
         {
             Kind = kind;
             Message = message ?? throw new ArgumentNullException(nameof(message));
+            _words = CadTexts.SourceOf(message);
             _keywords = keywords ?? Array.Empty<string>();
             Default = defaultValue;
             BasePoint = basePoint;
@@ -72,6 +74,12 @@ namespace OpenCAD2D
 
         /// <summary>Gets the message before the keywords: "Specify base point".</summary>
         public string Message { get; }
+
+        // What the words of the message, of the later message and of the text put together last came from. The prompt holds
+        // them: its text is put together whenever it is asked for, however long after it was made.
+        private readonly object _words;
+        private object _laterWords;
+        private object _lastWords;
 
         private readonly IReadOnlyList<string> _keywords;
 
@@ -202,17 +210,17 @@ namespace OpenCAD2D
 
             if ((flags & 6) == 6)
             {
-                return zero || negative ? "Value must be positive and nonzero." : null;
+                return zero || negative ? CadTexts.Get("cmd.common.value-positive-nonzero") : null;
             }
 
             if (zero)
             {
-                return "Value must be nonzero.";
+                return CadTexts.Get("cmd.common.value-nonzero");
             }
 
             if (negative)
             {
-                return "Value must be positive.";
+                return CadTexts.Get("cmd.common.value-positive");
             }
 
             return null;
@@ -794,6 +802,13 @@ namespace OpenCAD2D
             return this;
         }
 
+        // A message and the "or" after it, made once for each message: the text is asked for at every line written.
+        private static readonly ConditionalWeakTable<string, string> OrSaid =
+            new ConditionalWeakTable<string, string>();
+
+        private static readonly ConditionalWeakTable<string, string>.CreateValueCallback Or = message =>
+            CadTexts.Lasting(CadTexts.Join(CadTexts.Join(message, " "), CadTexts.Get("cmd.common.or")));
+
         /// <summary>
         /// Gets the whole text the command line shows: <c>Specify base point or [Displacement] &lt;Displacement&gt;:</c>; after
         /// "&gt;&gt;" for a command run inside another, as 'ZOOM's <c>&gt;&gt;Specify first corner:</c>.
@@ -802,28 +817,42 @@ namespace OpenCAD2D
         {
             get
             {
-                var text = new StringBuilder(_transparent ? ">>" : string.Empty).Append(Message);
+                CadTexts.Recall(_words);
+                CadTexts.Recall(_laterWords);
+
+                // Put together by CadTexts.Join, so that a message of the language files keeps saying where it came from.
+                string lead = _transparent ? ">>" : string.Empty;
 
                 // The message of AutoLISP's get functions is shown as the routine wrote it, with no keywords, default or colon added.
                 if (_raw)
                 {
-                    return text.ToString();
+                    return CadTexts.Join(lead, Message);
                 }
 
                 if (Following)
                 {
-                    return new StringBuilder(_transparent ? ">>" : string.Empty)
-                        .Append(_laterMessage)
-                        .Append(':')
-                        .ToString();
+                    return CadTexts.Join(lead, _laterMessage, ":");
                 }
+
+                // What follows the message: the keywords, the default and the colon, which no language changes.
+                var text = new StringBuilder();
+
+                // The message, and after it the "or" before the keywords, the one word here a language changes.
+                string said = Message;
 
                 if (Keywords.Count > 0)
                 {
                     bool noOr = Kind == CadPromptKind.Keyword || _noOr;
+                    bool saysOr = !noOr && (_breaksBeforeKeywords || !_keywordsTight);
+
+                    if (saysOr)
+                    {
+                        said = OrSaid.GetValue(Message ?? string.Empty, Or);
+                    }
+
                     string prefix = _breaksBeforeKeywords
-                        ? (noOr ? "\n[" : (_breakKeepsSpace ? " or\n [" : " or\n["))
-                        : (_keywordsTight ? "[" : (noOr ? " [" : " or ["));
+                        ? (saysOr && _breakKeepsSpace ? "\n [" : "\n[")
+                        : (_keywordsTight && !saysOr ? "[" : " [");
                     text.Append(prefix)
                         .Append(string.Join("/", Keywords))
                         .Append(_note)
@@ -839,14 +868,45 @@ namespace OpenCAD2D
                 {
                     if (_defaultAfterColon)
                     {
-                        return text.Append(": <").Append(Default).Append('>').ToString();
+                        return CadTexts.Join(lead, said, text.Append(": <").Append(Default).Append('>').ToString());
                     }
 
                     text.Append(_defaultTight ? "<" : " <").Append(Default).Append('>');
                 }
 
-                return _noColon ? text.ToString() : text.Append(_spaceBeforeColon ? " :" : ":").ToString();
+                if (!_noColon)
+                {
+                    text.Append(_spaceBeforeColon ? " :" : ":");
+                }
+
+                return Put(lead, said, text.ToString());
             }
+        }
+
+        // The last text put together, given again while its parts stay: it is asked for at every line written, and each
+        // new string of the language files is one more to remember the source of.
+        private string _lastSaid,
+            _lastTail,
+            _lastText,
+            _lastLead;
+
+        private string Put(string lead, string said, string tail)
+        {
+            if (
+                !ReferenceEquals(said, _lastSaid)
+                || !ReferenceEquals(lead, _lastLead)
+                || !string.Equals(tail, _lastTail, StringComparison.Ordinal)
+            )
+            {
+                _lastText = CadTexts.Join(lead, said, tail);
+                _lastWords = CadTexts.SourceOf(_lastText);
+                _lastSaid = said;
+                _lastLead = lead;
+                _lastTail = tail;
+            }
+
+            CadTexts.Recall(_lastWords);
+            return _lastText;
         }
 
         // Whether the message is the whole text, as a get function of AutoLISP shows it, and whether a space is part of the answer.
@@ -940,8 +1000,8 @@ namespace OpenCAD2D
         /// <summary>The line the history gets for an answer typed or a key pressed at this prompt: the text, a space, and the answer; a raw message has no space added.</summary>
         internal string Echo(string typed) =>
             Unwritten ? typed
-            : _raw ? Text + typed
-            : Text + " " + typed;
+            : _raw ? CadTexts.Join(Text, typed)
+            : CadTexts.Join(Text, " ", typed);
 
         /// <summary>
         /// Whether the prompt is not written: a prompt a routine's <c>command</c> waits at with CMDECHO 0 shows no words, so the
@@ -1154,7 +1214,13 @@ namespace OpenCAD2D
         /// <param name="message">The message; "Select objects" where null.</param>
         /// <returns>The prompt.</returns>
         public static CadPrompt ForSelection(string message = null) =>
-            new CadPrompt(CadPromptKind.Selection, message ?? "Select objects", null, null, null);
+            new CadPrompt(
+                CadPromptKind.Selection,
+                message ?? CadTexts.Get("cmd.common.select-objects"),
+                null,
+                null,
+                null
+            );
 
         /// <summary>Asks "Select objects or [Name/Description]:", as GROUP asks: objects until Enter, or a keyword; a default is only shown, as TRIM's "Select objects or [mOde] &lt;select all&gt;:" shows it, since Enter ends a selection.</summary>
         internal static CadPrompt ForSelection(
@@ -1178,6 +1244,7 @@ namespace OpenCAD2D
         internal CadPrompt ThenAsking(string message)
         {
             _laterMessage = message;
+            _laterWords = CadTexts.SourceOf(message);
             return this;
         }
 
@@ -1343,7 +1410,7 @@ namespace OpenCAD2D
         internal static CadPrompt ForRealtime(CadRealtimeMode mode) =>
             new CadPrompt(
                 CadPromptKind.Keyword,
-                "Press ESC or ENTER to exit, or right-click to display shortcut menu.",
+                CadTexts.Get("cmd.prompt.press-esc-or-enter-to-exit"),
                 null,
                 null,
                 null
@@ -2044,7 +2111,7 @@ namespace OpenCAD2D
                 case CadInputKind.Text:
                     return Text;
                 case CadInputKind.Selection:
-                    return Handles.Count.ToString(CultureInfo.InvariantCulture) + " object(s)";
+                    return Handles.Count.ToString(CultureInfo.InvariantCulture) + " object(s)"; // not translated: an answer written out for programs
                 default:
                     return "<Enter>";
             }

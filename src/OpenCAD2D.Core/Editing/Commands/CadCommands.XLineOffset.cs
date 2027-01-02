@@ -153,9 +153,9 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForEntity("Select a line object")
+                    .ForEntity(CadTexts.Get("cmd.xline-offset.select-a-line-object"))
                     .Expecting("Group")
-                    .MissingWith("No usable object selected");
+                    .MissingWith(CadTexts.Get("cmd.xline-offset.no-usable-object-selected"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -175,7 +175,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("No usable object selected");
+                c.Write(CadTexts.Get("cmd.xline-offset.no-usable-object-selected"));
             }
         }
 
@@ -198,7 +198,7 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForPoint(
-                        "Specify offset distance",
+                        CadTexts.Get("cmd.common.specify-offset-distance"),
                         null,
                         new[] { "Through" },
                         distance < 0.0 ? "Through" : Length(c, distance),
@@ -222,7 +222,7 @@ namespace OpenCAD2D
                 if (c.Input.IsPoint)
                 {
                     GeoPoint2 first = c.Input.Point;
-                    yield return CadPrompt.ForPoint("Specify second point", first);
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-second-point"), first);
 
                     if (!c.Input.IsPoint)
                     {
@@ -238,13 +238,13 @@ namespace OpenCAD2D
                     || double.IsInfinity(typed)
                 )
                 {
-                    c.Write("Requires numeric distance, two points, or option keyword.");
+                    c.Write(CadTexts.Get("cmd.common.requires-distance-points-or-option"));
                     continue;
                 }
 
                 if (!(typed > c.Session.Tolerance.EqualPoint) || double.IsNaN(typed) || double.IsInfinity(typed))
                 {
-                    c.Write("Value must be positive and nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                     continue;
                 }
 
@@ -278,7 +278,11 @@ namespace OpenCAD2D
                         : null;
 
                 yield return CadPrompt
-                    .ForPoint(through ? "Specify through point" : "Specify side to offset")
+                    .ForPoint(
+                        through
+                            ? CadTexts.Get("cmd.common.specify-through-point")
+                            : CadTexts.Get("cmd.xline-offset.specify-side-to-offset")
+                    )
                     .Previewing(CadPreview.MakingOne(c, Made));
 
                 if (!c.Input.IsPoint)

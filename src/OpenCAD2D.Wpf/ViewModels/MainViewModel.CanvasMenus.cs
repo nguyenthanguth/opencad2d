@@ -86,24 +86,30 @@ namespace OpenCAD2D.Wpf
 
             if (document.BlockEditor != null && !document.BlockEditor.IsCurrentDrawing)
             {
-                items.Add(MenuCommand("Block Table...", "BTABLE"));
-                items.Add(MenuCommand("Attribute Order...", "BATTORDER"));
-                items.Add(MenuCommand("Insertion Cycling Order...", "BCYCLEORDER"));
+                items.Add(MenuCommand(CadTexts.Get("ui.main.block-table"), "BTABLE"));
+                items.Add(MenuCommand(CadTexts.Get("ui.main.attribute-order"), "BATTORDER"));
+                items.Add(MenuCommand(CadTexts.Get("ui.main.insertion-cycling-order"), "BCYCLEORDER"));
                 items.Add(CadMenuItemViewModel.Separator());
             }
 
-            items.Add(new CadMenuItemViewModel("Undo", () => Undo(), accessKey: 'U'));
-            items.Add(new CadMenuItemViewModel("Redo", () => Redo(), accessKey: 'd'));
-            items.Add(MenuCommand("Pan", "PAN", 'a'));
+            items.Add(new CadMenuItemViewModel(CadTexts.Get("ui.main.undo"), () => Undo(), accessKey: 'U'));
+            items.Add(new CadMenuItemViewModel(CadTexts.Get("ui.main.redo"), () => Redo(), accessKey: 'd'));
+            items.Add(MenuCommand(CadTexts.Get("ui.main.pan"), "PAN", 'a'));
             items.Add(RealtimeZoomItem());
             items.Add(NotBuilt("SteeringWheels"));
             items.Add(CadMenuItemViewModel.Separator());
 
             // AutoCAD's item runs SPACETRANS, a length from one space to the other, not CHSPACE, which moves objects.
-            items.Add(MenuCommand(paper ? "Convert MS to PS" : "Convert PS to MS", "SPACETRANS", 'v'));
-            items.Add(MenuCommand("Quick Select...", "QSELECT", 'Q'));
+            items.Add(
+                MenuCommand(
+                    paper ? CadTexts.Get("ui.main.convert-ms-to-ps") : CadTexts.Get("ui.main.convert-ps-to-ms"),
+                    "SPACETRANS",
+                    'v'
+                )
+            );
+            items.Add(MenuCommand(CadTexts.Get("ui.main.quick-select"), "QSELECT", 'Q'));
             items.Add(MenuCommand("QuickCalc", "QUICKCALC"));
-            items.Add(MenuCommand("Find...", "FIND", 'F'));
+            items.Add(MenuCommand(CadTexts.Get("ui.main.find"), "FIND", 'F'));
             List<CadMenuItemViewModel> tools = ToolMenu(Array.Empty<string>());
 
             if (tools.Count > 0)
@@ -113,7 +119,7 @@ namespace OpenCAD2D.Wpf
                 items.Add(CadMenuItemViewModel.Separator());
             }
 
-            items.Add(MenuCommand("Options...", "OPTIONS", 'O'));
+            items.Add(MenuCommand(CadTexts.Get("ui.main.options"), "OPTIONS", 'O'));
             return items;
         }
 
@@ -133,7 +139,7 @@ namespace OpenCAD2D.Wpf
         private CadMenuItemViewModel RealtimeZoomItem() =>
             HasCommand("ZOOM")
                 ? new CadMenuItemViewModel(
-                    "Zoom",
+                    CadTexts.Get("ui.main.zoom"),
                     () =>
                     {
                         StartCommand("ZOOM");
@@ -141,7 +147,7 @@ namespace OpenCAD2D.Wpf
                     },
                     accessKey: 'Z'
                 )
-                : NotBuilt("Zoom", 'Z');
+                : NotBuilt(CadTexts.Get("ui.main.zoom"), 'Z');
 
         /// <summary>
         /// The items the extensions add for the objects selected (<see cref="CadWorkspaceExtension.CanvasMenuItems"/>), made as the
@@ -265,35 +271,35 @@ namespace OpenCAD2D.Wpf
             items.Add(CadMenuItemViewModel.Separator());
             items.Add(IsolateMenu());
             items.Add(CadMenuItemViewModel.Separator());
-            items.Add(MenuCommand("Erase", "ERASE"));
-            items.Add(MenuCommand("Move", "MOVE", 'M'));
-            items.Add(MenuCommand("Copy Selection", "COPY", 'y'));
-            items.Add(MenuCommand("Scale", "SCALE", 'l'));
-            items.Add(MenuCommand("Rotate", "ROTATE", 'o'));
+            items.Add(MenuCommand(CadTexts.Get("ui.main.erase"), "ERASE"));
+            items.Add(MenuCommand(CadTexts.Get("ui.main.move"), "MOVE", 'M'));
+            items.Add(MenuCommand(CadTexts.Get("ui.main.copy-selection"), "COPY", 'y'));
+            items.Add(MenuCommand(CadTexts.Get("ui.main.scale"), "SCALE", 'l'));
+            items.Add(MenuCommand(CadTexts.Get("ui.main.rotate"), "ROTATE", 'o'));
             items.Add(
                 new CadMenuItemViewModel(
-                    "Draw Order",
+                    CadTexts.Get("ui.main.draw-order"),
                     true,
                     new[]
                     {
-                        OptionItem("Bring to Front", "DRAWORDER F", 'F'),
-                        OptionItem("Send to Back", "DRAWORDER B", 'B'),
+                        OptionItem(CadTexts.Get("ui.main.bring-to-front"), "DRAWORDER F", 'F'),
+                        OptionItem(CadTexts.Get("ui.main.send-to-back"), "DRAWORDER B", 'B'),
                         CadMenuItemViewModel.Separator(),
-                        OptionItem("Bring Above Objects", "DRAWORDER A", 'A'),
-                        OptionItem("Send Under Objects", "DRAWORDER U", 'U'),
+                        OptionItem(CadTexts.Get("ui.main.bring-above-objects"), "DRAWORDER A", 'A'),
+                        OptionItem(CadTexts.Get("ui.main.send-under-objects"), "DRAWORDER U", 'U'),
                     },
                     'w'
                 )
             );
             items.Add(
                 Submenu(
-                    "Group",
+                    CadTexts.Get("ui.main.group"),
                     new[]
                     {
-                        MenuCommand("Group", "GROUP"),
-                        MenuCommand("Ungroup", "UNGROUP"),
-                        OptionItem("Add to Group", "GROUPEDIT Add"),
-                        OptionItem("Remove from Group", "GROUPEDIT Remove"),
+                        MenuCommand(CadTexts.Get("ui.main.group"), "GROUP"),
+                        MenuCommand(CadTexts.Get("ui.main.ungroup"), "UNGROUP"),
+                        OptionItem(CadTexts.Get("ui.main.add-to-group"), "GROUPEDIT Add"),
+                        OptionItem(CadTexts.Get("ui.main.remove-from-group"), "GROUPEDIT Remove"),
                     }
                 )
             );
@@ -307,16 +313,22 @@ namespace OpenCAD2D.Wpf
             }
 
             items.Add(CadMenuItemViewModel.Separator());
-            items.Add(MenuCommand("Add Selected", "ADDSELECTED", 'd'));
+            items.Add(MenuCommand(CadTexts.Get("ui.main.add-selected"), "ADDSELECTED", 'd'));
             items.Add(CadMenuItemViewModel.Separator());
-            items.Add(MenuCommand("Select Similar", "SELECTSIMILAR", 't'));
-            items.Add(new CadMenuItemViewModel("Deselect All", ClearSelection, accessKey: 'A'));
+            items.Add(MenuCommand(CadTexts.Get("ui.main.select-similar"), "SELECTSIMILAR", 't'));
+            items.Add(new CadMenuItemViewModel(CadTexts.Get("ui.main.deselect-all"), ClearSelection, accessKey: 'A'));
             items.Add(CadMenuItemViewModel.Separator());
-            items.Add(MenuCommand("Quick Select...", "QSELECT", 'Q'));
+            items.Add(MenuCommand(CadTexts.Get("ui.main.quick-select"), "QSELECT", 'Q'));
             items.Add(MenuCommand("QuickCalc", "QUICKCALC"));
-            items.Add(MenuCommand("Find...", "FIND", 'F'));
-            items.Add(new CadMenuItemViewModel("Properties", () => IsPropertiesPanelShown = true, accessKey: 's'));
-            items.Add(MenuCommand("Quick Properties", "QUICKPROPERTIES"));
+            items.Add(MenuCommand(CadTexts.Get("ui.main.find"), "FIND", 'F'));
+            items.Add(
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.properties"),
+                    () => IsPropertiesPanelShown = true,
+                    accessKey: 's'
+                )
+            );
+            items.Add(MenuCommand(CadTexts.Get("ui.main.quick-properties"), "QUICKPROPERTIES"));
             return items;
         }
 
@@ -325,8 +337,8 @@ namespace OpenCAD2D.Wpf
         {
             var items = new List<CadMenuItemViewModel>
             {
-                new CadMenuItemViewModel("Enter", Enter, accessKey: 'E'),
-                new CadMenuItemViewModel("Cancel", Escape, accessKey: 'C'),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.enter"), Enter, accessKey: 'E'),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.cancel"), Escape, accessKey: 'C'),
             };
             IReadOnlyList<string> recent = session.RecentInput;
             CadPrompt prompt = session.Prompt;
@@ -350,7 +362,7 @@ namespace OpenCAD2D.Wpf
                     entries.Add(new CadMenuItemViewModel(text, () => ChooseRecentInput(prompt, text)));
                 }
 
-                items.Add(new CadMenuItemViewModel("Recent Input", true, entries));
+                items.Add(new CadMenuItemViewModel(CadTexts.Get("ui.main.recent-input"), true, entries));
             }
 
             items.Add(CadMenuItemViewModel.Separator());
@@ -369,7 +381,7 @@ namespace OpenCAD2D.Wpf
 
             items.Add(
                 new CadMenuItemViewModel(
-                    "Osnap Overrides",
+                    CadTexts.Get("ui.main.osnap-overrides"),
                     CadPicking.WantsModifiers(session),
                     SnapOverrideItems(),
                     'v'
@@ -379,10 +391,17 @@ namespace OpenCAD2D.Wpf
 
             // 'PAN and 'ZOOM inside the command, as AutoCAD's; grey in ZOOM, as its menu file greys them there.
             bool zooming = session.Current != null && session.Current.Name == "ZOOM";
-            items.Add(new CadMenuItemViewModel("Pan", () => ChooseOption("'PAN"), !zooming, accessKey: 'P'));
             items.Add(
                 new CadMenuItemViewModel(
-                    "Zoom",
+                    CadTexts.Get("ui.main.pan"),
+                    () => ChooseOption("'PAN"),
+                    !zooming,
+                    accessKey: 'P'
+                )
+            );
+            items.Add(
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.zoom"),
                     () =>
                     {
                         ChooseOption("'ZOOM");
@@ -409,14 +428,36 @@ namespace OpenCAD2D.Wpf
             bool zooming = session.Prompt.Realtime == CadRealtimeMode.Zoom;
             return new List<CadMenuItemViewModel>
             {
-                new CadMenuItemViewModel("Exit", Enter, accessKey: 'x'),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.exit"), Enter, accessKey: 'x'),
                 CadMenuItemViewModel.Separator(),
-                new CadMenuItemViewModel("Pan", () => ChooseRealtime("Pan"), isChecked: !zooming, accessKey: 'P'),
-                new CadMenuItemViewModel("Zoom", () => ChooseRealtime("Zoom"), isChecked: zooming, accessKey: 'Z'),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.pan"),
+                    () => ChooseRealtime("Pan"),
+                    isChecked: !zooming,
+                    accessKey: 'P'
+                ),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.zoom"),
+                    () => ChooseRealtime("Zoom"),
+                    isChecked: zooming,
+                    accessKey: 'Z'
+                ),
                 CadMenuItemViewModel.Separator(),
-                new CadMenuItemViewModel("Zoom Window", () => ChooseRealtime("'ZOOM", "Window"), accessKey: 'W'),
-                new CadMenuItemViewModel("Zoom Original", () => ChooseRealtime("Original"), accessKey: 'O'),
-                new CadMenuItemViewModel("Zoom Extents", () => ChooseRealtime("'ZOOM", "Extents"), accessKey: 'E'),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.zoom-window"),
+                    () => ChooseRealtime("'ZOOM", "Window"),
+                    accessKey: 'W'
+                ),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.zoom-original"),
+                    () => ChooseRealtime("Original"),
+                    accessKey: 'O'
+                ),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.zoom-extents"),
+                    () => ChooseRealtime("'ZOOM", "Extents"),
+                    accessKey: 'E'
+                ),
             };
         }
 
@@ -437,20 +478,34 @@ namespace OpenCAD2D.Wpf
             bool reference = session.Prompt != null && session.Prompt.Keywords.Contains("Reference");
             var items = new List<CadMenuItemViewModel>
             {
-                new CadMenuItemViewModel("Enter", Enter, accessKey: 'E'),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.enter"), Enter, accessKey: 'E'),
                 CadMenuItemViewModel.Separator(),
-                new CadMenuItemViewModel("Stretch", () => ChooseOption("STretch"), accessKey: 'S'),
-                new CadMenuItemViewModel("Move", () => ChooseOption("MOve"), accessKey: 'M'),
-                new CadMenuItemViewModel("Rotate", () => ChooseOption("ROtate"), accessKey: 'R'),
-                new CadMenuItemViewModel("Scale", () => ChooseOption("SCale"), accessKey: 'l'),
-                new CadMenuItemViewModel("Mirror", () => ChooseOption("MIrror"), accessKey: 'i'),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.stretch"),
+                    () => ChooseOption("STretch"),
+                    accessKey: 'S'
+                ),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.move"), () => ChooseOption("MOve"), accessKey: 'M'),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.rotate"), () => ChooseOption("ROtate"), accessKey: 'R'),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.scale"), () => ChooseOption("SCale"), accessKey: 'l'),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.mirror"), () => ChooseOption("MIrror"), accessKey: 'i'),
                 CadMenuItemViewModel.Separator(),
-                new CadMenuItemViewModel("Base Point", () => ChooseOption("Base point"), accessKey: 'B'),
-                new CadMenuItemViewModel("Copy", () => ChooseOption("Copy"), accessKey: 'C'),
-                new CadMenuItemViewModel("Reference", () => ChooseOption("Reference"), reference, accessKey: 'f'),
-                new CadMenuItemViewModel("Undo", () => ChooseOption("Undo"), accessKey: 'U'),
+                // not translated: the keyword
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.base-point"),
+                    () => ChooseOption("Base point"), // not translated: the keyword
+                    accessKey: 'B'
+                ),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.copy"), () => ChooseOption("Copy"), accessKey: 'C'),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.reference"),
+                    () => ChooseOption("Reference"),
+                    reference,
+                    accessKey: 'f'
+                ),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.undo"), () => ChooseOption("Undo"), accessKey: 'U'),
                 CadMenuItemViewModel.Separator(),
-                new CadMenuItemViewModel("Exit", () => ChooseOption("eXit"), accessKey: 'x'),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.exit"), () => ChooseOption("eXit"), accessKey: 'x'),
             };
 
             // What a tool's GripData adds for its grips made hot stands above the modes of the grip edit.
@@ -480,7 +535,7 @@ namespace OpenCAD2D.Wpf
                 // The label shows the name as the menus show it, without the _ and . prefixes; the command is started as kept.
                 items.Add(
                     new CadMenuItemViewModel(
-                        "Repeat " + last.TrimStart('_', '.'),
+                        CadTexts.Format("ui.main.repeat", last.TrimStart('_', '.')),
                         () => StartCommand(last),
                         accessKey: 'R'
                     )
@@ -494,14 +549,14 @@ namespace OpenCAD2D.Wpf
         /// <summary>The Clipboard menu of the Default and Edit menus.</summary>
         private CadMenuItemViewModel ClipboardMenu() =>
             Submenu(
-                "Clipboard",
+                CadTexts.Get("ui.main.clipboard"),
                 new[]
                 {
-                    MenuCommand("Cut", "CUTCLIP", 't'),
-                    MenuCommand("Copy", "COPYCLIP", 'C'),
-                    MenuCommand("Copy with Base Point", "COPYBASE", 'B'),
-                    MenuCommand("Paste", "PASTECLIP", 'P'),
-                    MenuCommand("Paste as Block", "PASTEBLOCK", 'k'),
+                    MenuCommand(CadTexts.Get("ui.main.cut"), "CUTCLIP", 't'),
+                    MenuCommand(CadTexts.Get("ui.main.copy"), "COPYCLIP", 'C'),
+                    MenuCommand(CadTexts.Get("ui.main.copy-with-base-point"), "COPYBASE", 'B'),
+                    MenuCommand(CadTexts.Get("ui.main.paste"), "PASTECLIP", 'P'),
+                    MenuCommand(CadTexts.Get("ui.main.paste-as-block"), "PASTEBLOCK", 'k'),
                     PasteOriginalMenuItem(),
                 }
             );
@@ -514,27 +569,31 @@ namespace OpenCAD2D.Wpf
         {
             if (!HasCommand("PASTEORIG"))
             {
-                return NotBuilt("Paste to Original Coordinates", 'd');
+                return NotBuilt(CadTexts.Get("ui.main.paste-to-original-coordinates"), 'd');
             }
 
             return IsPasteToOriginalCoordinatesAllowed()
                 ? new CadMenuItemViewModel(
-                    "Paste to Original Coordinates",
+                    CadTexts.Get("ui.main.paste-to-original-coordinates"),
                     () => StartCommand("PASTEORIG"),
                     accessKey: 'd'
                 )
-                : Grey("Paste to Original Coordinates", "PASTEORIG pastes objects copied from another drawing.", 'd');
+                : Grey(
+                    CadTexts.Get("ui.main.paste-to-original-coordinates"),
+                    CadTexts.Get("ui.main.tip.pasteorig-pastes-objects-copied-from-another"),
+                    'd'
+                );
         }
 
         /// <summary>The Isolate menu of the Default and Edit menus.</summary>
         private CadMenuItemViewModel IsolateMenu() =>
             Submenu(
-                "Isolate",
+                CadTexts.Get("ui.main.isolate"),
                 new[]
                 {
-                    MenuCommand("Isolate Objects", "ISOLATEOBJECTS", 'I'),
-                    MenuCommand("Hide Objects", "HIDEOBJECTS", 'H'),
-                    MenuCommand("End Object Isolation", "UNISOLATEOBJECTS", 'E'),
+                    MenuCommand(CadTexts.Get("ui.main.isolate-objects"), "ISOLATEOBJECTS", 'I'),
+                    MenuCommand(CadTexts.Get("ui.main.hide-objects"), "HIDEOBJECTS", 'H'),
+                    MenuCommand(CadTexts.Get("ui.main.end-object-isolation"), "UNISOLATEOBJECTS", 'E'),
                 },
                 'I'
             );

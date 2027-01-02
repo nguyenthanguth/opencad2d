@@ -119,11 +119,11 @@ namespace OpenCAD2D
             }
 
             sheet.Description =
-                kind == "acad" ? "Every object plots as it is."
-                : named && kind == "monochrome" ? "Normal plots in the object's colour; Style 1 plots in black."
-                : kind == "monochrome" ? "Every colour plots in black."
-                : kind == "grayscale" ? "Every colour plots as the grey of its brightness."
-                : "Every colour plots screened to " + kind.Substring(10, 2) + " per cent.";
+                kind == "acad" ? "Every object plots as it is." // not translated: written into the plot style table
+                : named && kind == "monochrome" ? "Normal plots in the object's colour; Style 1 plots in black." // not translated: written into the plot style table
+                : kind == "monochrome" ? "Every colour plots in black." // not translated: written into the plot style table
+                : kind == "grayscale" ? "Every colour plots as the grey of its brightness." // not translated: written into the plot style table
+                : "Every colour plots screened to " + kind.Substring(10, 2) + " per cent."; // not translated: written into the plot style table
             return sheet;
         }
 
@@ -285,7 +285,9 @@ namespace OpenCAD2D
 
             if (leaf.Length == 0 || leaf.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             {
-                return silent == null ? null : Said(name, silent, "The plot is made without it.");
+                return silent == null
+                    ? null
+                    : Said(name, silent, CadTexts.Get("cmd.plot-style-folder.the-plot-is-made-without-it"));
             }
 
             silent = silent ?? (string.IsNullOrWhiteSpace(folder) ? null : CadShareProbe.Shared.Silence(folder));
@@ -303,15 +305,15 @@ namespace OpenCAD2D
             return Said(
                 name,
                 silent,
-                Load(holding, name) == null ? "The plot is made without it."
-                    : !Holds(holding, leaf) ? "The built-in table of that name is used."
-                    : holding != folder ? "The table of that name beside the drawing is used."
-                    : "Another table of that name is used."
+                Load(holding, name) == null ? CadTexts.Get("cmd.plot-style-folder.the-plot-is-made-without-it")
+                    : !Holds(holding, leaf) ? CadTexts.Get("cmd.plot-style-folder.the-built-in-table-of-that")
+                    : holding != folder ? CadTexts.Get("cmd.plot-style-folder.the-table-of-that-name-beside")
+                    : CadTexts.Get("cmd.plot-style-folder.another-table-of-that-name-is")
             );
         }
 
         private static string Said(string name, string silent, string instead) =>
-            "The plot style table " + name + " is not read: " + silent + " " + instead;
+            CadTexts.Format("cmd.plot-style-folder.the-plot-style-table-is-not", name, silent, instead);
 
         /// <summary>
         /// The table a drawing means by a name: that of the plot style folder, or one beside the drawing's file where the folder
@@ -468,12 +470,12 @@ namespace OpenCAD2D
 
             if (trimmed.Length == 0)
             {
-                return "A plot style table needs a name.";
+                return CadTexts.Get("cmd.plot-style-folder.a-plot-style-table-needs-a");
             }
 
             if (trimmed.Length > 120)
             {
-                return "A plot style table's name is 120 letters at most.";
+                return CadTexts.Get("cmd.plot-style-folder.a-plot-style-tables-name-is");
             }
 
             if (
@@ -481,7 +483,7 @@ namespace OpenCAD2D
                 || trimmed.EndsWith(".", StringComparison.Ordinal)
             )
             {
-                return "A plot style table's name may not hold any of \\ / : * ? \" < > |, or end in a point.";
+                return CadTexts.Get("cmd.plot-style-folder.a-plot-style-tables-name-may");
             }
 
             return null;

@@ -11,6 +11,8 @@ namespace OpenCAD2D
     internal static partial class CadCommands
     {
         internal const double DefaultSplineFitTolerance = 1E-10;
+
+        // not translated: a keyword
         internal static readonly string[] SplineKnotNames = { "Chord", "Square root", "Uniform" };
 
         /// <summary>
@@ -41,11 +43,14 @@ namespace OpenCAD2D
                 int degree = (int)c.Remembered("spline.degree", 3.0);
                 c.Write(
                     vertices
-                        ? "Current settings: Method=CV   Degree=" + degree.ToString(CultureInfo.InvariantCulture)
-                        : "Current settings: Method=Fit   Knots=" + SplineKnotNames[knots]
+                        ? CadTexts.Format(
+                            "cmd.spline.current-settings-method-cv-degree",
+                            degree.ToString(CultureInfo.InvariantCulture)
+                        )
+                        : CadTexts.Format("cmd.spline.current-settings-method-fit-knots", SplineKnotNames[knots])
                 );
                 yield return CadPrompt.ForPoint(
-                    "Specify first point",
+                    CadTexts.Get("cmd.common.specify-first-point"),
                     null,
                     vertices ? new[] { "Method", "Degree", "Object" } : new[] { "Method", "Knots", "Object" }
                 );
@@ -53,7 +58,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Method"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter spline creation method",
+                        CadTexts.Get("cmd.spline.enter-spline-creation-method"),
                         new[] { "Fit", "CV" },
                         vertices ? "CV" : "Fit"
                     );
@@ -66,7 +71,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Knots"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter knot parameterization",
+                        CadTexts.Get("cmd.spline.enter-knot-parameterization"),
                         SplineKnotNames,
                         SplineKnotNames[knots]
                     );
@@ -81,8 +86,12 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt
-                            .ForInteger("Enter degree of spline", null, degree.ToString(CultureInfo.InvariantCulture))
-                            .Refusing("Requires an integer between -32768 and 32767, or option keyword.");
+                            .ForInteger(
+                                CadTexts.Get("cmd.spline.enter-degree-of-spline"),
+                                null,
+                                degree.ToString(CultureInfo.InvariantCulture)
+                            )
+                            .Refusing(CadTexts.Get("error.spline.requires-an-integer-between-32768-and"));
 
                         if (c.Input.Kind != CadInputKind.Number)
                         {
@@ -150,12 +159,16 @@ namespace OpenCAD2D
                         : new[] { "Close", "Undo" }
                     )
                     : (
-                        count == 1 ? new[] { "start Tangency", "toLerance" }
+                        count == 1
+                            // not translated: keywords
+                            ? new[] { "start Tangency", "toLerance" }
+                        // not translated: a keyword
                         : count == 2 ? new[] { "end Tangency", "toLerance", "Undo" }
+                        // not translated: a keyword
                         : new[] { "end Tangency", "toLerance", "Undo", "Close" }
                     );
                 CadPrompt nextPrompt = CadPrompt
-                    .ForPoint("Enter next point", P2(points[count - 1]), words)
+                    .ForPoint(CadTexts.Get("cmd.spline.enter-next-point"), P2(points[count - 1]), words)
                     .FromZ(points[count - 1].Z)
                     .Previewing(
                         CadPreview.MakingOne(c, input =>
@@ -165,7 +178,7 @@ namespace OpenCAD2D
 
                 if (cv && count == 1)
                 {
-                    nextPrompt.Refusing("Point or option keyword required.");
+                    nextPrompt.Refusing(CadTexts.Get("cmd.common.point-or-option"));
                 }
 
                 yield return nextPrompt;
@@ -194,8 +207,13 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt
-                            .ForDistance("Specify fit tolerance", P2(points[count - 1]), null, Length(c, tolerance))
-                            .Refusing("Requires numeric distance or second point.");
+                            .ForDistance(
+                                CadTexts.Get("cmd.spline.specify-fit-tolerance"),
+                                P2(points[count - 1]),
+                                null,
+                                Length(c, tolerance)
+                            )
+                            .Refusing(CadTexts.Get("cmd.common.requires-distance-or-second-point"));
 
                         if (c.Input.Kind != CadInputKind.Number)
                         {
@@ -204,7 +222,7 @@ namespace OpenCAD2D
 
                         if (c.Input.Number < 0.0)
                         {
-                            c.Write("Value must be positive.");
+                            c.Write(CadTexts.Get("cmd.common.value-positive"));
                             continue;
                         }
 
@@ -218,7 +236,9 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("start Tangency"))
                 {
-                    yield return CadPrompt.ForPoint("Specify start tangent", P2(points[0])).FromZ(points[0].Z);
+                    yield return CadPrompt
+                        .ForPoint(CadTexts.Get("cmd.spline.specify-start-tangent"), P2(points[0]))
+                        .FromZ(points[0].Z);
 
                     if (c.Input.IsPoint)
                     {
@@ -242,9 +262,9 @@ namespace OpenCAD2D
                     }
 
                     yield return CadPrompt
-                        .ForPoint("Specify tangent", seam)
+                        .ForPoint(CadTexts.Get("cmd.spline.specify-tangent"), seam)
                         .FromZ(points[0].Z)
-                        .Refusing("Invalid point.")
+                        .Refusing(CadTexts.Get("cmd.common.invalid-point"))
                         .Previewing(CadPreview.MakingOne(c, input => Made(points, true, CloseTangentOf(input.Point))));
 
                     if (c.Input.IsPoint)
@@ -255,7 +275,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("end Tangency"))
                 {
                     yield return CadPrompt
-                        .ForPoint("Specify end tangent", P2(points[count - 1]))
+                        .ForPoint(CadTexts.Get("cmd.spline.specify-end-tangent"), P2(points[count - 1]))
                         .FromZ(points[count - 1].Z);
 
                     if (
@@ -276,7 +296,7 @@ namespace OpenCAD2D
                 }
                 catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
                 {
-                    c.Write("*Invalid* The spline cannot be made through those points.");
+                    c.Write(CadTexts.Get("cmd.spline.invalid-the-spline-cannot-be-made"));
                     yield break;
                 }
 
@@ -489,13 +509,15 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> SplineObjects(CadCommandContext c, bool cv)
         {
-            yield return CadPrompt.ForSelection(cv ? "Select polyline" : "Select spline-fit polyline");
+            yield return CadPrompt.ForSelection(
+                cv ? CadTexts.Get("cmd.spline.select-polyline") : CadTexts.Get("cmd.spline.select-spline-fit-polyline")
+            );
             IReadOnlyList<string> picked =
                 c.Input.Kind == CadInputKind.Selection ? c.Input.Handles : Array.Empty<string>();
 
             if (picked.Count == 0)
             {
-                c.Write("None found.");
+                c.Write(CadTexts.Get("cmd.spline.none-found"));
                 yield break;
             }
 
@@ -550,11 +572,11 @@ namespace OpenCAD2D
 
             if (refused > 0)
             {
-                c.Write("Only spline fitted polylines can be converted to splines.");
+                c.Write(CadTexts.Get("cmd.spline.only-spline-fitted-polylines-can-be"));
                 c.Write(
                     refused == 1
-                        ? "Unable to convert the selected object."
-                        : "Unable to convert " + refused.ToString(CultureInfo.InvariantCulture) + " selected objects."
+                        ? CadTexts.Get("cmd.spline.unable-to-convert-the-selected-object")
+                        : CadTexts.Plural("cmd.spline.unable-to-convert-selected-objects", refused)
                 );
             }
         }

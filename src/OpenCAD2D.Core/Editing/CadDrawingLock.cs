@@ -17,14 +17,16 @@ namespace OpenCAD2D
     internal sealed class CadDrawingLock : IDisposable
     {
         /// <summary>What AutoCAD 2021 says of a save of a drawing that may not be written.</summary>
-        internal const string WriteProtected = "Drawing file is write protected.";
+        internal static readonly string WriteProtected = CadTexts.Get(
+            "cmd.drawing-lock.drawing-file-is-write-protected"
+        );
 
         /// <summary>What a person is shown in a box at a save that is refused: AutoCAD's sentence, then what keeps the changes.</summary>
         internal static string WriteProtectedNotice =>
-            WriteProtected
-            + Environment.NewLine
-            + Environment.NewLine
-            + "Use Save As to keep your changes in another file.";
+            CadTexts.Format(
+                "cmd.drawing-lock.use-save-as-to-keep-your",
+                WriteProtected + Environment.NewLine + Environment.NewLine
+            );
 
         // A note is a few lines: one of another size is no note.
         private const int NoteLimit = 4096;
@@ -113,7 +115,7 @@ namespace OpenCAD2D
         {
             probe = null;
             string file = CadSettingsFile.LongIfNeeded(path);
-            string unnamed = path + " is currently in use or is read-only.";
+            string unnamed = CadTexts.Format("cmd.drawing-lock.is-currently-in-use-or-is", path);
 
             for (bool again = false; ; again = true)
             {
@@ -141,7 +143,9 @@ namespace OpenCAD2D
                     if (again)
                     {
                         string holder = Holder(path);
-                        return holder == null ? unnamed : path + " is currently in use by " + holder + ".";
+                        return holder == null
+                            ? unnamed
+                            : CadTexts.Format("cmd.drawing-lock.is-currently-in-use-by", path, holder);
                     }
 
                     Thread.Sleep(100);

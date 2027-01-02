@@ -269,11 +269,11 @@ namespace OpenCAD2D.Wpf
                         if (ShowSelectionFilters(dialog))
                         {
                             dialog.Commit();
-                            e.Answer = "Apply";
+                            e.Answer = CadTexts.Get("ui.main.apply");
                         }
                         else if (dialog.IsAddingSelected)
                         {
-                            e.Answer = "Add Selected Object";
+                            e.Answer = CadTexts.Get("ui.main.add-selected-object");
                         }
 
                         e.Handled = true;
@@ -340,7 +340,7 @@ namespace OpenCAD2D.Wpf
 
             if (Session.IsRunning)
             {
-                Say("Acquiring points from the drawing area is not possible during a command");
+                Say(CadTexts.Get("ui.main.acquiring-points-from-the-drawing-area"));
                 return;
             }
 

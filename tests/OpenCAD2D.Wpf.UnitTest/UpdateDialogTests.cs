@@ -568,7 +568,10 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(1, asked);
             Assert.Equal(dialog.SetupPath, started.FileName);
-            Assert.Equal("/SILENT /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1", started.Arguments);
+            Assert.Equal(
+                "/SILENT /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1 /LANG=english",
+                started.Arguments
+            );
             Assert.Equal(1, quits);
             Assert.True(dialog.IsClosed);
 
@@ -1508,9 +1511,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             Serve();
             GlobalSettingsViewModel dialog = model.CreateGlobalSettings("OpenCAD2D");
             OptionsTab tab = dialog.SelectedTab;
-            GlobalSettingSection updates = tab.Left.Single(g => g.Title == "Updates");
+            GlobalSettingSection updates = tab.Right.Single(g => g.Title == "Updates");
 
-            Assert.Equal("Other programs", tab.Left[tab.Left.ToList().IndexOf(updates) - 1].Title);
+            Assert.Equal("Command line and keys", tab.Right[tab.Right.ToList().IndexOf(updates) - 1].Title);
             Assert.Equal(
                 new[] { "Check for updates when OpenCAD2D starts", "Check Now" },
                 updates.Rows.Select(r => r.Label)

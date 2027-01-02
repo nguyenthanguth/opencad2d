@@ -44,7 +44,7 @@ namespace OpenCAD2D
 
         private static string WipeoutFrameRefused(CadCommandContext c, int _) =>
             c.Database.NamedObjectsDictionary == null
-                ? "WIPEOUTFRAME is kept in the drawing's objects, which a drawing of R12 has none of."
+                ? CadTexts.Get("error.wipeout.wipeoutframe-is-kept-in-the-drawings")
                 : null;
 
         /// <summary>The record that puts WIPEOUTFRAME's display-but-not-plot mode back (false) or forward (true) when its step is undone or redone.</summary>
@@ -163,7 +163,12 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> Wipeout(CadCommandContext c)
         {
-            yield return CadPrompt.ForPoint("Specify first point", null, new[] { "Frames", "Polyline" }, "Polyline");
+            yield return CadPrompt.ForPoint(
+                CadTexts.Get("cmd.common.specify-first-point"),
+                null,
+                new[] { "Frames", "Polyline" },
+                "Polyline"
+            );
 
             if (c.Input.Is("Frames"))
             {
@@ -199,7 +204,11 @@ namespace OpenCAD2D
                     points.Count == 1 ? null
                     : points.Count == 2 ? new[] { "Undo" }
                     : new[] { "Close", "Undo" };
-                yield return CadPrompt.ForPoint("Specify next point", points[points.Count - 1], options);
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.common.specify-next-point"),
+                    points[points.Count - 1],
+                    options
+                );
 
                 if (c.Input.IsPoint)
                 {
@@ -228,7 +237,7 @@ namespace OpenCAD2D
         {
             int old = WipeoutFrameOf(c.Session);
             yield return CadPrompt.ForKeyword(
-                "Enter mode",
+                CadTexts.Get("cmd.wipeout.enter-mode"),
                 new[] { "ON", "OFF", "Display but not plot" },
                 old == 0 ? "OFF"
                     : old == 2 ? "Display but not plot"
@@ -266,7 +275,7 @@ namespace OpenCAD2D
 
             if (applied.Succeeded)
             {
-                c.Write("Regenerating model.");
+                c.Write(CadTexts.Get("cmd.common.regenerating"));
             }
         }
 
@@ -284,7 +293,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select a closed polyline");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.wipeout.select-a-closed-polyline"));
 
                 if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
                 {
@@ -295,7 +304,7 @@ namespace OpenCAD2D
 
                 if (polyline is DxfPolyline3d || polyline is DxfPolyFaceMesh || polyline is DxfPolygonMesh)
                 {
-                    c.Write("Invalid polyline type selected.");
+                    c.Write(CadTexts.Get("cmd.wipeout.invalid-polyline-type-selected"));
                     yield break;
                 }
 
@@ -339,11 +348,11 @@ namespace OpenCAD2D
 
             if (!lines)
             {
-                c.Write("The polyline must be closed and made up of only line segments.");
+                c.Write(CadTexts.Get("cmd.wipeout.the-polyline-must-be-closed-and"));
                 yield break;
             }
 
-            yield return CadPrompt.ForKeyword("Erase polyline?", new[] { "Yes", "No" }, "No");
+            yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.wipeout.erase-polyline"), new[] { "Yes", "No" }, "No");
             bool erase = c.Input.Is("Yes");
 
             // AutoCAD makes the wipeout and leaves a polyline on a locked layer or outside REFEDIT where it is.
@@ -354,7 +363,7 @@ namespace OpenCAD2D
                 && (CadLayerEditor.IsLocked(c.Database, polyline.Layer) || (held != null && held(polyline.Handle)))
             )
             {
-                c.Write("Unable to erase polyline.");
+                c.Write(CadTexts.Get("cmd.wipeout.unable-to-erase-polyline"));
                 erase = false;
             }
 
@@ -436,7 +445,7 @@ namespace OpenCAD2D
             {
                 if (string.IsNullOrEmpty(result.Message))
                 {
-                    c.Write("Unable to erase polyline.");
+                    c.Write(CadTexts.Get("cmd.wipeout.unable-to-erase-polyline"));
                 }
 
                 c.Apply(null, s => s.Append(c.Space, wipeout));

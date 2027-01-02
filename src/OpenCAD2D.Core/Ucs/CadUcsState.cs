@@ -52,7 +52,7 @@ namespace OpenCAD2D
 
         /// <summary>The state in a few words, as the record of its step shows it: the current system of model space, and how many earlier ones are kept.</summary>
         public string Describe() =>
-            Model
+            Model // not translated: the record of an undo step
             + " ("
             + ModelPrevious.Length.ToString(CultureInfo.InvariantCulture)
             + " earlier, "

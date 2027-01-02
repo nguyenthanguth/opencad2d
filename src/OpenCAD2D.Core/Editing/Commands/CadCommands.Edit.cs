@@ -109,7 +109,7 @@ namespace OpenCAD2D
 
                 if (left.Count > 0)
                 {
-                    c.Write("Not copied: " + string.Join(", ", left) + ".");
+                    c.Write(CadTexts.Format("cmd.edit.not-copied", string.Join(", ", left)));
                 }
 
                 made.AddRange(copies);
@@ -157,7 +157,7 @@ namespace OpenCAD2D
             // change it, mOde does.
             bool setSingle = c.Remembered(CopyModeKey, 0.0) != 0.0;
             bool single = setSingle;
-            c.Write("Current settings:  Copy mode = " + (single ? "Single" : "Multiple"));
+            c.Write(CadTexts.Format("cmd.edit.current-settings-copy-mode", single ? "Single" : "Multiple"));
             c.Remember(CopyArrayKey, 0.0);
 
             // Run by a routine's command, AutoCAD makes the one copy and ends (runs/hhh: the next command of the routine is not
@@ -202,12 +202,17 @@ namespace OpenCAD2D
                     !modeOption ? (single ? new[] { "Displacement", "Multiple" } : new[] { "Displacement" })
                     : setSingle ? new[] { "Displacement", "mOde", "Multiple" }
                     : new[] { "Displacement", "mOde" };
-                yield return CadPrompt.ForPoint("Specify base point", null, options, "Displacement");
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.common.specify-base-point"),
+                    null,
+                    options,
+                    "Displacement"
+                );
 
                 if (c.Input.Is("mOde"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter a copy mode option",
+                        CadTexts.Get("cmd.edit.enter-a-copy-mode-option"),
                         new[] { "Single", "Multiple" },
                         single ? "Single" : "Multiple"
                     );
@@ -254,7 +259,12 @@ namespace OpenCAD2D
                 if (firstPrompt)
                 {
                     yield return CadPrompt
-                        .ForPoint("Specify second point", from2, new[] { "Array" }, "use first point as displacement")
+                        .ForPoint(
+                            CadTexts.Get("cmd.common.specify-second-point"),
+                            from2,
+                            new[] { "Array" },
+                            "use first point as displacement"
+                        )
                         .FromZ(from.Z);
 
                     if (c.Input.IsNone)
@@ -268,7 +278,12 @@ namespace OpenCAD2D
                 else
                 {
                     yield return CadPrompt
-                        .ForPoint("Specify second point", from2, new[] { "Array", "Exit", "Undo" }, "Exit")
+                        .ForPoint(
+                            CadTexts.Get("cmd.common.specify-second-point"),
+                            from2,
+                            new[] { "Array", "Exit", "Undo" },
+                            "Exit"
+                        )
                         .FromZ(from.Z);
 
                     if (c.Input.Is("Exit"))
@@ -315,7 +330,7 @@ namespace OpenCAD2D
 
                         if (placed.Count == 0)
                         {
-                            c.Write("Command has been completely undone.");
+                            c.Write(CadTexts.Get("cmd.common.completely-undone"));
                             firstPrompt = true;
                         }
                     }
@@ -366,15 +381,15 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> Rotate(CadCommandContext c)
         {
+            string angleBase = CadUnits.Angle(
+                c.Database.Angbase,
+                c.Database.Aunits == 4 ? 1 : c.Database.Aunits,
+                c.Database.Auprec
+            );
             c.Write(
-                "Current positive angle in UCS:  ANGDIR="
-                    + (c.Database.Angdir ? "clockwise" : "counterclockwise")
-                    + "  ANGBASE="
-                    + CadUnits.Angle(
-                        c.Database.Angbase,
-                        c.Database.Aunits == 4 ? 1 : c.Database.Aunits,
-                        c.Database.Auprec
-                    )
+                c.Database.Angdir
+                    ? CadTexts.Format("cmd.edit.positive-angle-clockwise", angleBase)
+                    : CadTexts.Format("cmd.edit.positive-angle-counterclockwise", angleBase)
             );
 
             foreach (CadPrompt prompt in c.SelectObjects())
@@ -387,7 +402,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify base point").RefusingEmpty();
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-base-point")).RefusingEmpty();
 
             if (!c.Input.IsPoint)
             {
@@ -408,7 +423,12 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForAngle("Specify rotation angle", center, new[] { "Copy", "Reference" }, Counted(c, last))
+                    .ForAngle(
+                        CadTexts.Get("cmd.common.specify-rotation-angle"),
+                        center,
+                        new[] { "Copy", "Reference" },
+                        Counted(c, last)
+                    )
                     .Turning()
                     .Previewing(
                         CadPreview.MovingOne(c, c.Selected, input => CadPreview.Flat(Turned(input.Number)), true, !copy)
@@ -417,7 +437,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Copy"))
                 {
                     copy = true;
-                    c.Write("Rotating a copy of the selected objects.");
+                    c.Write(CadTexts.Get("cmd.edit.rotating-a-copy-of-the-selected"));
                     continue;
                 }
 
@@ -431,7 +451,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Measured(
                             c,
-                            "Specify the reference angle",
+                            CadTexts.Get("cmd.edit.specify-the-reference-angle"),
                             Counted(c, lastReference),
                             true,
                             reference,
@@ -452,7 +472,12 @@ namespace OpenCAD2D
 
                     double lastNew = c.Remembered("rotate.new", 0.0);
                     yield return CadPrompt
-                        .ForAngle("Specify the new angle", center, new[] { "Points" }, Counted(c, lastNew))
+                        .ForAngle(
+                            CadTexts.Get("cmd.edit.specify-the-new-angle"),
+                            center,
+                            new[] { "Points" },
+                            Counted(c, lastNew)
+                        )
                         .Previewing(
                             CadPreview.MovingOne(
                                 c,
@@ -518,7 +543,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify base point").RefusingEmpty();
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-base-point")).RefusingEmpty();
 
             if (!c.Input.IsPoint)
             {
@@ -538,13 +563,13 @@ namespace OpenCAD2D
             {
                 // AutoCAD 2021 shows no default here, and Enter takes the factor used last (1 at first).
                 yield return CadPrompt
-                    .ForDistance("Specify scale factor", center, new[] { "Copy", "Reference" })
+                    .ForDistance(CadTexts.Get("cmd.common.specify-scale-factor"), center, new[] { "Copy", "Reference" })
                     .Previewing(CadPreview.MovingOne(c, c.Selected, input => Scaled(input.Number), true, !copy));
 
                 if (c.Input.Is("Copy"))
                 {
                     copy = true;
-                    c.Write("Scaling a copy of the selected objects.");
+                    c.Write(CadTexts.Get("cmd.edit.scaling-a-copy-of-the-selected"));
                     continue;
                 }
 
@@ -558,7 +583,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Measured(
                             c,
-                            "Specify reference length",
+                            CadTexts.Get("cmd.edit.specify-reference-length"),
                             Length(c, lastReference),
                             false,
                             reference,
@@ -579,7 +604,12 @@ namespace OpenCAD2D
 
                     double lastNew = c.Remembered("scale.new", 1.0);
                     yield return CadPrompt
-                        .ForDistance("Specify new length", center, new[] { "Points" }, Length(c, lastNew))
+                        .ForDistance(
+                            CadTexts.Get("cmd.edit.specify-new-length"),
+                            center,
+                            new[] { "Points" },
+                            Length(c, lastNew)
+                        )
                         .PositiveOnly()
                         .Previewing(
                             CadPreview.MovingOne(c, c.Selected, input => Scaled(input.Number / length), true, !copy)
@@ -618,7 +648,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("Value must be positive and nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                     continue;
                 }
                 else
@@ -631,7 +661,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Value must be positive and nonzero.");
+                c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
             }
 
             c.Remember("scale", factor);
@@ -658,8 +688,8 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt
-                .ForPoint("Specify first point of mirror line")
-                .Refusing("Invalid 2D point.")
+                .ForPoint(CadTexts.Get("cmd.edit.specify-first-point-of-mirror-line"))
+                .Refusing(CadTexts.Get("cmd.common.invalid-2d-point"))
                 .RefusingEmpty();
 
             if (!c.Input.IsPoint)
@@ -675,8 +705,8 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForPoint("Specify second point of mirror line", first)
-                    .Refusing("Invalid 2D point.")
+                    .ForPoint(CadTexts.Get("cmd.edit.specify-second-point-of-mirror-line"), first)
+                    .Refusing(CadTexts.Get("cmd.common.invalid-2d-point"))
                     .RefusingEmpty()
                     .Previewing(MirrorPreview(c, first));
 
@@ -701,10 +731,14 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Invalid point: the mirror line is too short.");
+                c.Write(CadTexts.Get("cmd.edit.invalid-point-the-mirror-line-is"));
             }
 
-            yield return CadPrompt.ForKeyword("Erase source objects?", new[] { "Yes", "No" }, "No");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.edit.erase-source-objects"),
+                new[] { "Yes", "No" },
+                "No"
+            );
 
             // MIRRTEXT 0, AutoCAD's default, keeps texts readable; 1 mirrors them with the rest, in their plane. A dimension
             // stays readable under either, as AutoCAD keeps it; a multileader keeps its plane under either; an INSERT is written
@@ -749,7 +783,7 @@ namespace OpenCAD2D
 
             if (lost != null)
             {
-                c.Write(lost + ": the block reference is left as it is.");
+                c.Write(CadTexts.Format("cmd.edit.the-block-reference-is-left-as", lost));
             }
 
             return lost != null;
@@ -787,16 +821,16 @@ namespace OpenCAD2D
                 return null;
             }
 
-            return count.ToString(CultureInfo.InvariantCulture)
-                + (count == 1 ? " object" : " objects")
-                + " of the block \""
-                + insert.Name
-                + "\" cannot be exploded ("
-                + string.Join(
+            return CadTexts.Plural(
+                "cmd.edit.objects-of-the-block-cannot-be",
+                count,
+                count.ToString(CultureInfo.InvariantCulture),
+                insert.Name,
+                string.Join(
                     ", ",
                     lost.Select(kind => kind.Key + " " + kind.Value.ToString(CultureInfo.InvariantCulture))
                 )
-                + ")";
+            );
         }
 
         /// <summary>
@@ -1181,7 +1215,7 @@ namespace OpenCAD2D
             }
 
             var untied = new List<string>();
-            using CadProgressMeter meter = c.LongWork("Exploding");
+            using CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.edit.exploding"));
             meter.SetLimit(parts.Count);
             CadEditResult applied = c.Apply(planned, s =>
             {
@@ -1305,13 +1339,13 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < widePolylines; i++)
                 {
-                    c.Write("Exploding this polyline has lost width information.");
-                    c.Write("The UNDO command will restore it.");
+                    c.Write(CadTexts.Get("cmd.edit.exploding-this-polyline-has-lost-width"));
+                    c.Write(CadTexts.Get("cmd.edit.the-undo-command-will-restore-it"));
                 }
 
                 for (int i = 0; i < disassociatedHatches; i++)
                 {
-                    c.Write("Hatch boundary associativity removed.");
+                    c.Write(CadTexts.Get("cmd.edit.hatch-boundary-associativity-removed"));
                 }
             }
             else
@@ -1335,40 +1369,49 @@ namespace OpenCAD2D
             if (minserted > 0)
             {
                 c.Write(
-                    minserted.ToString(CultureInfo.InvariantCulture)
-                        + (minserted == 1 ? " was" : " were")
-                        + " minserted."
+                    CadTexts.Plural(
+                        "cmd.edit.were-minserted",
+                        minserted,
+                        minserted.ToString(CultureInfo.InvariantCulture)
+                    )
                 );
             }
 
             if (xrefs > 0)
             {
                 c.Write(
-                    xrefs.ToString(CultureInfo.InvariantCulture)
-                        + (xrefs == 1 ? " was an external reference." : " were external references.")
+                    CadTexts.Plural(
+                        "cmd.edit.were-external-references",
+                        xrefs,
+                        xrefs.ToString(CultureInfo.InvariantCulture)
+                    )
                 );
             }
 
             if (nonUniform > 0)
             {
                 c.Write(
-                    nonUniform.ToString(CultureInfo.InvariantCulture)
-                        + (nonUniform == 1 ? " was" : " were")
-                        + " not uniformly and positively scaled."
+                    CadTexts.Plural(
+                        "cmd.edit.were-not-uniformly-and-positively-scaled",
+                        nonUniform,
+                        nonUniform.ToString(CultureInfo.InvariantCulture)
+                    )
                 );
             }
 
             if (couldNotExplode > 0)
             {
-                c.Write(couldNotExplode.ToString(CultureInfo.InvariantCulture) + " could not be exploded.");
+                c.Write(CadTexts.Plural("cmd.edit.could-not-be-exploded", couldNotExplode));
             }
 
             if (refused > 0)
             {
                 c.Write(
-                    refused.ToString(CultureInfo.InvariantCulture)
-                        + (refused == 1 ? " was" : " were")
-                        + " not able to be exploded."
+                    CadTexts.Plural(
+                        "cmd.edit.were-not-able-to-be-exploded",
+                        refused,
+                        refused.ToString(CultureInfo.InvariantCulture)
+                    )
                 );
             }
         }
@@ -1401,7 +1444,9 @@ namespace OpenCAD2D
                 // unless QAFLAGS has bit 1.
                 bool one = c.Session.RunsForLisp && ((int)c.Remembered("qaflags", 0.0) & 1) == 0;
                 CadPrompt ask = CadPrompt
-                    .ForSelection(one ? "Select object" : "Select objects")
+                    .ForSelection(
+                        one ? CadTexts.Get("cmd.common.select-object") : CadTexts.Get("cmd.common.select-objects")
+                    )
                     .FilteringFound(found =>
                     {
                         if (one && found.Count > 1)
@@ -1417,7 +1462,7 @@ namespace OpenCAD2D
                         var kept = new List<string>(found.Count);
 
                         // Each object is exploded already here, to see that it can be: Esc stops that too.
-                        using CadProgressMeter meter = c.LongWork("Exploding");
+                        using CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.edit.exploding"));
                         meter.SetLimit(found.Count);
 
                         foreach (string handle in found)
@@ -1515,35 +1560,44 @@ namespace OpenCAD2D
                         if (foundMinserted > 0)
                         {
                             c.Write(
-                                foundMinserted.ToString(CultureInfo.InvariantCulture)
-                                    + (foundMinserted == 1 ? " was" : " were")
-                                    + " minserted."
+                                CadTexts.Plural(
+                                    "cmd.edit.were-minserted",
+                                    foundMinserted,
+                                    foundMinserted.ToString(CultureInfo.InvariantCulture)
+                                )
                             );
                         }
 
                         if (foundXrefs > 0)
                         {
                             c.Write(
-                                foundXrefs.ToString(CultureInfo.InvariantCulture)
-                                    + (foundXrefs == 1 ? " was an external reference." : " were external references.")
+                                CadTexts.Plural(
+                                    "cmd.edit.were-external-references",
+                                    foundXrefs,
+                                    foundXrefs.ToString(CultureInfo.InvariantCulture)
+                                )
                             );
                         }
 
                         if (foundNonUniform > 0)
                         {
                             c.Write(
-                                foundNonUniform.ToString(CultureInfo.InvariantCulture)
-                                    + (foundNonUniform == 1 ? " was" : " were")
-                                    + " not uniformly and positively scaled."
+                                CadTexts.Plural(
+                                    "cmd.edit.were-not-uniformly-and-positively-scaled",
+                                    foundNonUniform,
+                                    foundNonUniform.ToString(CultureInfo.InvariantCulture)
+                                )
                             );
                         }
 
                         if (rejected > 0)
                         {
                             c.Write(
-                                rejected.ToString(CultureInfo.InvariantCulture)
-                                    + (rejected == 1 ? " was" : " were")
-                                    + " not able to be exploded."
+                                CadTexts.Plural(
+                                    "cmd.edit.were-not-able-to-be-exploded",
+                                    rejected,
+                                    rejected.ToString(CultureInfo.InvariantCulture)
+                                )
                             );
                         }
                     });
@@ -1555,7 +1609,7 @@ namespace OpenCAD2D
 
                 if (chosen.Count == 0)
                 {
-                    c.Write("None found.");
+                    c.Write(CadTexts.Get("cmd.edit.none-found"));
                     yield break;
                 }
             }
@@ -1569,7 +1623,7 @@ namespace OpenCAD2D
             int nonUniform = 0;
             int widePolylines = 0;
             int disassociatedHatches = 0;
-            using CadProgressMeter work = c.LongWork("Exploding");
+            using CadProgressMeter work = c.LongWork(CadTexts.Get("cmd.edit.exploding"));
             work.SetLimit(chosen.Count);
 
             foreach (string handle in chosen)
@@ -1600,9 +1654,12 @@ namespace OpenCAD2D
                 if (c.Document.Owners.GetEditRule(entity) != CadEditRule.Free)
                 {
                     c.Write(
-                        "This "
-                            + (entity is DxfDimension ? "dimension" : CadOwnerEditGate.Describe(entity))
-                            + " belongs to the model and cannot be exploded here."
+                        CadTexts.Format(
+                            "cmd.edit.this-belongs-to-the-model",
+                            entity is DxfDimension
+                                ? CadTexts.Get("cmd.common.kind-dimension")
+                                : CadOwnerEditGate.Describe(entity)
+                        )
                     );
                     continue;
                 }
@@ -1630,7 +1687,7 @@ namespace OpenCAD2D
 
                 if (cannotName != null)
                 {
-                    c.Write("Cannot explode " + cannotName);
+                    c.Write(CadTexts.Format("cmd.edit.cannot-explode", cannotName));
                     continue;
                 }
 
@@ -1640,7 +1697,7 @@ namespace OpenCAD2D
 
                     if (others == null)
                     {
-                        c.Write("Cannot explode that block.");
+                        c.Write(CadTexts.Get("cmd.edit.cannot-explode-that-block"));
                     }
                     else
                     {
@@ -1664,7 +1721,7 @@ namespace OpenCAD2D
                 {
                     if (entity is DxfHatch)
                     {
-                        c.Write("Cannot explode HATCH");
+                        c.Write(CadTexts.Get("cmd.edit.cannot-explode-hatch"));
                     }
                     else
                     {
@@ -1705,7 +1762,7 @@ namespace OpenCAD2D
             "LAyer",
             "LType",
             "LWeight",
-            "Inherit from parent block",
+            "Inherit from parent block", // not translated: keywords
             "Explode",
         };
 
@@ -1717,7 +1774,7 @@ namespace OpenCAD2D
         {
             if (!c.HasPreSelection)
             {
-                c.Write("Select objects to XPlode.");
+                c.Write(CadTexts.Get("cmd.edit.select-objects-to-xplode"));
             }
 
             foreach (CadPrompt prompt in c.SelectObjects())
@@ -1736,7 +1793,7 @@ namespace OpenCAD2D
             );
             int invalid = 0;
 
-            using (CadProgressMeter meter = c.LongWork("Exploding"))
+            using (CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.edit.exploding")))
             {
                 meter.SetLimit(c.Selected.Count);
 
@@ -1796,11 +1853,12 @@ namespace OpenCAD2D
 
             c.Write(
                 invalid > 0
-                    ? total.ToString(CultureInfo.InvariantCulture)
-                        + " objects found. "
-                        + invalid.ToString(CultureInfo.InvariantCulture)
-                        + " invalid."
-                    : total.ToString(CultureInfo.InvariantCulture) + " objects found."
+                    ? CadTexts.Plural(
+                        "cmd.edit.objects-found-invalid",
+                        total,
+                        invalid.ToString(CultureInfo.InvariantCulture)
+                    )
+                    : CadTexts.Plural("cmd.edit.objects-found", total)
             );
 
             if (valid.Count == 0)
@@ -1813,7 +1871,11 @@ namespace OpenCAD2D
             if (valid.Count > 1)
             {
                 yield return CadPrompt
-                    .ForKeyword("XPlode Individually/<Globally>", Array.Empty<string>(), null)
+                    .ForKeyword(
+                        CadTexts.Prompt("cmd.edit.xplode", "Individually/<Globally>", null),
+                        Array.Empty<string>(),
+                        null
+                    )
                     .Hiding("Individually", "Globally");
                 individually = c.Input.Is("Individually");
             }
@@ -1844,7 +1906,7 @@ namespace OpenCAD2D
             bool plural
         )
         {
-            yield return CadPrompt.ForKeyword("Enter an option", XPlodeOptions, "Explode");
+            yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.common.enter-an-option"), XPlodeOptions, "Explode");
 
             string option = c.Input.Kind == CadInputKind.Keyword ? c.Input.Text : "Explode";
             DxfColor chosenColor = null;
@@ -1964,7 +2026,7 @@ namespace OpenCAD2D
                 }
             }
 
-            using CadProgressMeter work = c.LongWork("Exploding");
+            using CadProgressMeter work = c.LongWork(CadTexts.Get("cmd.edit.exploding"));
             work.SetLimit(handles.Count);
 
             foreach (string handle in handles)
@@ -1984,7 +2046,7 @@ namespace OpenCAD2D
                     && !blockRef.BlockTableRecord.Explodable
                 )
                 {
-                    c.Write("Cannot explode that block.");
+                    c.Write(CadTexts.Get("cmd.edit.cannot-explode-that-block"));
                     continue;
                 }
 
@@ -2003,7 +2065,7 @@ namespace OpenCAD2D
 
                     if (pieces == null)
                     {
-                        c.Write("Cannot explode that block.");
+                        c.Write(CadTexts.Get("cmd.edit.cannot-explode-that-block"));
                         continue;
                     }
 
@@ -2038,40 +2100,48 @@ namespace OpenCAD2D
 
                 if (applied.Succeeded)
                 {
-                    string prefix = plural ? "Objects exploded" : "Object exploded";
+                    // One object or several: the form of the count, which is not itself written.
+                    int exploded = plural ? 2 : 1;
 
                     if (string.Equals(option, "All", StringComparison.OrdinalIgnoreCase))
                     {
                         c.Write(
-                            prefix
-                                + " with color of "
-                                + XPlodeColorSummary(chosenColor)
-                                + ", linetype of "
-                                + chosenLinetype
-                                + ", and layer "
-                                + chosenLayer
-                                + "."
+                            CadTexts.Plural(
+                                "cmd.edit.exploded-with-color-linetype-and-layer",
+                                exploded,
+                                XPlodeColorSummary(chosenColor),
+                                chosenLinetype,
+                                chosenLayer
+                            )
                         );
                     }
                     else if (string.Equals(option, "Color", StringComparison.OrdinalIgnoreCase))
                     {
-                        c.Write(prefix + " with color of " + XPlodeColorSummary(chosenColor) + ".");
+                        c.Write(
+                            CadTexts.Plural("cmd.edit.exploded-with-color", exploded, XPlodeColorSummary(chosenColor))
+                        );
                     }
                     else if (string.Equals(option, "LAyer", StringComparison.OrdinalIgnoreCase))
                     {
-                        c.Write(prefix + " onto layer " + chosenLayer + ".");
+                        c.Write(CadTexts.Plural("cmd.edit.exploded-onto-layer", exploded, chosenLayer));
                     }
                     else if (string.Equals(option, "LType", StringComparison.OrdinalIgnoreCase))
                     {
-                        c.Write(prefix + " with linetype of " + chosenLinetype + ".");
+                        c.Write(CadTexts.Plural("cmd.edit.exploded-with-linetype", exploded, chosenLinetype));
                     }
                     else if (string.Equals(option, "LWeight", StringComparison.OrdinalIgnoreCase))
                     {
-                        c.Write(prefix + " with lineweight of " + XPlodeWeightSummary(chosenWeight.Value) + ".");
+                        c.Write(
+                            CadTexts.Plural(
+                                "cmd.edit.exploded-with-lineweight",
+                                exploded,
+                                XPlodeWeightSummary(chosenWeight.Value)
+                            )
+                        );
                     }
                     else
                     {
-                        c.Write(prefix + ".");
+                        c.Write(CadTexts.Plural("cmd.edit.exploded", exploded));
                     }
                 }
             }
@@ -2083,12 +2153,14 @@ namespace OpenCAD2D
             // "Objects exploded." before the second loop, which OpenCAD2D omits.
             for (int i = 0; i < nonUniformBlocked; i++)
             {
-                c.Write("The object is not uniformly and positively scaled.");
-                c.Write("None found.");
+                c.Write(CadTexts.Get("cmd.edit.the-object-is-not-uniformly-and"));
+                c.Write(CadTexts.Get("cmd.edit.none-found"));
 
                 while (true)
                 {
-                    yield return CadPrompt.ForEntity("Select object").MissingWith("None found.");
+                    yield return CadPrompt
+                        .ForEntity(CadTexts.Get("cmd.common.select-object"))
+                        .MissingWith(CadTexts.Get("cmd.edit.none-found"));
 
                     if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles == null || c.Input.Handles.Count == 0)
                     {
@@ -2099,10 +2171,10 @@ namespace OpenCAD2D
 
                     if (picked != null && BlockedByExplodeMode(c, picked))
                     {
-                        c.Write("The object is not uniformly and positively scaled.");
+                        c.Write(CadTexts.Get("cmd.edit.the-object-is-not-uniformly-and"));
                     }
 
-                    c.Write("None found.");
+                    c.Write(CadTexts.Get("cmd.edit.none-found"));
                 }
             }
         }
@@ -2114,7 +2186,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForKeywordOrText(
-                    "New Color",
+                    CadTexts.Get("cmd.edit.new-color"),
                     new[] { "Truecolor", "COlorbook" },
                     ColorOffered(current)
                 );
@@ -2123,14 +2195,14 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Enter Color Book name");
+                        yield return CadPrompt.ForString(CadTexts.Get("cmd.edit.enter-color-book-name"));
 
                         if (c.Input.Kind != CadInputKind.Text || string.IsNullOrWhiteSpace(c.Input.Text))
                         {
                             break;
                         }
 
-                        c.Write("Color book not found.");
+                        c.Write(CadTexts.Get("cmd.edit.color-book-not-found"));
                     }
 
                     continue;
@@ -2141,7 +2213,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Truecolor"))
                 {
-                    yield return CadPrompt.ForString("Red,Green,Blue");
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.edit.red-green-blue"));
                     typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : null;
                     expectRgb = true;
                 }
@@ -2168,7 +2240,7 @@ namespace OpenCAD2D
 
                 if (CadPropertyEditor.ParseColor(typed, out DxfColor parsed) != null || (expectRgb != parsed.IsByColor))
                 {
-                    c.Write("A color number or standard color name is required.");
+                    c.Write(CadTexts.Get("cmd.common.color-number-required"));
                     continue;
                 }
 
@@ -2185,7 +2257,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForString("Enter new linetype name for exploded objects", current)
+                    .ForString(CadTexts.Get("cmd.edit.enter-new-linetype-name-for-exploded"), current)
                     .WithSpaceBeforeColon();
                 string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : current;
 
@@ -2207,7 +2279,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Invalid linetype name.");
+                c.Write(CadTexts.Get("cmd.common.invalid-linetype-name"));
             }
         }
 
@@ -2218,9 +2290,11 @@ namespace OpenCAD2D
             while (true)
             {
                 CadPrompt weightPrompt =
-                    current == DxfLineWeight.ByLayer ? CadPrompt.ForString("Enter new lineweight", "ByLayer")
-                    : current == DxfLineWeight.ByBlock ? CadPrompt.ForString("Enter new lineweight", "ByBlock")
-                    : CadPrompt.ForString("Enter new lineweight").ShowingEmptyDefault();
+                    current == DxfLineWeight.ByLayer
+                        ? CadPrompt.ForString(CadTexts.Get("cmd.edit.enter-new-lineweight"), "ByLayer")
+                    : current == DxfLineWeight.ByBlock
+                        ? CadPrompt.ForString(CadTexts.Get("cmd.edit.enter-new-lineweight"), "ByBlock")
+                    : CadPrompt.ForString(CadTexts.Get("cmd.edit.enter-new-lineweight")).ShowingEmptyDefault();
                 yield return weightPrompt;
                 string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().TrimStart('_') : null;
 
@@ -2245,7 +2319,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter new layer name for exploded objects", current);
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.edit.enter-new-layer-name-for-exploded"), current);
                 string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : current;
 
                 if (typed.Length > 0 && db.LayerTable.Has(typed))
@@ -2254,7 +2328,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Invalid layer name.");
+                c.Write(CadTexts.Get("cmd.common.invalid-layer-name"));
             }
         }
 
@@ -2310,11 +2384,11 @@ namespace OpenCAD2D
             {
                 if (c.PreSelected.Count > 1)
                 {
-                    c.Write("Only one entity can be selected as source object.");
+                    c.Write(CadTexts.Get("cmd.edit.only-one-entity-can-be-selected"));
                 }
 
                 c.ClearsSelection = c.PreSelected.Count > 0;
-                yield return CadPrompt.ForEntity("Select source object");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.edit.select-source-object"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -2329,7 +2403,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForSelection("Select destination object(s)", new[] { "Settings" })
+                    .ForSelection(CadTexts.Get("cmd.edit.select-destination-object-s"), new[] { "Settings" })
                     .WhenFound(found => ApplyMatchTargets(c, source, found));
 
                 if (!c.Input.Is("Settings"))
@@ -2341,7 +2415,7 @@ namespace OpenCAD2D
                 // choice; the command goes on with it.
                 if (!c.Session.Request("MATCHPROP", c.Document, source))
                 {
-                    c.Write("The Property Settings dialog is shown by the window.");
+                    c.Write(CadTexts.Get("cmd.edit.the-property-settings-dialog-is-shown"));
                 }
 
                 c.Write(CadPropertyMatcher.ActiveSettingsLine(MatchMode(c.Session)));
@@ -2357,7 +2431,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < locked; i++)
             {
-                c.Write("Destination object on a locked layer. Cannot be updated.");
+                c.Write(CadTexts.Get("cmd.edit.destination-object-on-a-locked-layer"));
             }
 
             if (targets.Count == 0)
@@ -2367,13 +2441,13 @@ namespace OpenCAD2D
 
             var planned = new List<CadEditRecord>(targets.Count);
             // Esc stops it at any object: the one edit takes itself back.
-            using CadProgressMeter meter = c.LongWork("Matching properties");
+            using CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.edit.matching-properties"));
 
             foreach (string handle in targets)
             {
                 meter.ThrowIfCancelled();
                 planned.Add(
-                    new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Match properties", null, source)
+                    new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Match properties", null, source) // not translated: the name of an edit, read by programs
                 );
             }
 
@@ -2426,7 +2500,7 @@ namespace OpenCAD2D
         {
             if (!c.Session.Request("LAYERCLOSE"))
             {
-                c.Write("The Layer Properties Manager is a palette of the window; there is none to close.");
+                c.Write(CadTexts.Get("cmd.edit.the-layer-properties-manager-is-a"));
             }
 
             yield break;
@@ -2468,7 +2542,7 @@ namespace OpenCAD2D
             }
         }
 
-        private const string LayerOptionMessage = "Enter an option";
+        private static readonly string LayerOptionMessage = CadTexts.Get("cmd.common.enter-an-option");
 
         /// <summary>The loop of -LAYER's options, announcing the current layer where <paramref name="announce"/> is true; it asks again when Esc ended it.</summary>
         private static IEnumerable<CadPrompt> LayerAskingOptions(CadCommandContext c, bool announce)
@@ -2507,7 +2581,7 @@ namespace OpenCAD2D
             string[] options = optionList.ToArray();
             if (announce)
             {
-                c.Write("Current layer:  \"" + c.Database.Clayer + "\"");
+                c.Write(CadTexts.Format("cmd.edit.current-layer", c.Database.Clayer));
             }
 
             while (true)
@@ -2552,8 +2626,8 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt
-                            .ForInteger("Enter transparency value (0-90)")
-                            .Refusing("Requires an integer between 0 and 90.");
+                            .ForInteger(CadTexts.Get("cmd.edit.enter-transparency-value-0-90"))
+                            .Refusing(CadTexts.Get("error.edit.requires-an-integer-between-0-and"));
 
                         if (
                             c.Input.Kind != CadInputKind.Number
@@ -2567,7 +2641,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("Requires an integer between 0 and 90.");
+                        c.Write(CadTexts.Get("cmd.edit.requires-an-integer-between-0-and"));
                     }
 
                     if (c.Input.Kind != CadInputKind.Number)
@@ -2580,7 +2654,7 @@ namespace OpenCAD2D
                 else if (option == "Plot")
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter a plotting preference",
+                        CadTexts.Get("cmd.edit.enter-a-plotting-preference"),
                         new[] { "Plot", "No plot" },
                         "Plot"
                     );
@@ -2590,7 +2664,9 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Enter Plot Style Name or [?]", "Normal").AllowingSpaces();
+                        yield return CadPrompt
+                            .ForString(CadTexts.Prompt("cmd.edit.enter-plot-style-name-or", "[?]", null), "Normal")
+                            .AllowingSpaces();
 
                         // Enter at the name goes back to the options, as AutoCAD 2021 does.
                         if (c.Input.Kind != CadInputKind.Text)
@@ -2613,7 +2689,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("Unknown plot style.");
+                        c.Write(CadTexts.Get("cmd.common.unknown-plot-style"));
                     }
 
                     if (plotStyle == null)
@@ -2623,7 +2699,7 @@ namespace OpenCAD2D
                 }
                 else if (option == "Description")
                 {
-                    yield return CadPrompt.ForString("Enter layer description").AllowingSpaces();
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.edit.enter-layer-description")).AllowingSpaces();
 
                     if (c.Input.Kind != CadInputKind.Text && !c.Input.IsNone)
                     {
@@ -2641,48 +2717,54 @@ namespace OpenCAD2D
                 switch (option)
                 {
                     case "New":
-                        ask = "Enter name list for new layer(s)";
+                        ask = CadTexts.Get("cmd.edit.enter-name-list-for-new-layer");
                         break;
                     case "ON":
-                        ask = "Enter name list of layer(s) to turn on";
+                        ask = CadTexts.Get("cmd.edit.enter-name-list-of-layer-s");
                         break;
                     case "OFF":
-                        ask = "Enter name list of layer(s) to turn off";
+                        ask = CadTexts.Get("cmd.edit.enter-name-list-of-layer-s-2");
                         break;
                     case "TRansparency":
-                        ask =
-                            "Enter name list of layer(s) for transparency "
-                            + percent.ToString(CultureInfo.InvariantCulture)
-                            + "%";
+                        ask = CadTexts.Format(
+                            "cmd.edit.enter-name-list-of-layer-s-3",
+                            percent.ToString(CultureInfo.InvariantCulture)
+                        );
                         current = c.Database.Clayer;
                         break;
                     case "Plot":
-                        ask = "Enter layer name(s) for this plot preference";
+                        ask = CadTexts.Get("cmd.edit.enter-layer-name-s-for-this");
                         current = c.Database.Clayer;
                         break;
                     case "Freeze":
-                        ask = "Enter name list of layer(s) to freeze";
+                        ask = CadTexts.Get("cmd.edit.enter-name-list-of-layer-s-4");
                         break;
                     case "Thaw":
-                        ask = "Enter name list of layer(s) to thaw";
+                        ask = CadTexts.Get("cmd.edit.enter-name-list-of-layer-s-5");
                         break;
                     case "LOck":
-                        ask = "Enter name list of layer(s) to lock";
+                        ask = CadTexts.Get("cmd.edit.enter-name-list-of-layer-s-6");
                         break;
                     case "PStyle":
-                        ask = "Enter name list of layer(s) for plot style name " + plotStyle;
+                        ask = CadTexts.Format("cmd.edit.enter-name-list-of-layer-s-7", plotStyle);
                         current = c.Database.Clayer;
                         break;
                     case "Description":
-                        ask = "Enter name list of layer(s) to apply description or <select objects>: ";
+                        ask = CadTexts.Join(
+                            CadTexts.Prompt("cmd.edit.enter-name-list-of-layer-s-8", null, "<select objects>"),
+                            " "
+                        );
                         current = "*";
                         break;
                     default:
-                        ask = "Enter name list of layer(s) to unlock";
+                        ask = CadTexts.Get("cmd.edit.enter-name-list-of-layer-s-9");
                         break;
                 }
 
-                yield return CadPrompt.ForString(selectable ? ask + " or <select objects>" : ask, current);
+                yield return CadPrompt.ForString(
+                    selectable ? CadTexts.Prompt("cmd.edit.or", null, "<select objects>", ask) : ask,
+                    current
+                );
                 string names =
                     c.Input.Kind == CadInputKind.Text ? c.Input.Text
                     : c.Input.IsNone ? (option == "Description" ? current : EscapedLayerName(current))
@@ -2726,7 +2808,7 @@ namespace OpenCAD2D
 
                 if (listed.Count == 0)
                 {
-                    c.Write("No matching layer names found.");
+                    c.Write(CadTexts.Get("cmd.edit.no-matching-layer-names-found"));
                     continue;
                 }
 
@@ -2740,7 +2822,10 @@ namespace OpenCAD2D
                     && !ExpertAtLeast(c, 1)
                 )
                 {
-                    yield return ConfirmYesNo("Really want layer \"" + clayer + "\" (the CURRENT layer) off?", "N");
+                    yield return ConfirmYesNo(
+                        CadTexts.Format("cmd.edit.really-want-layer-the-current-layer", clayer),
+                        "N"
+                    );
 
                     if (!c.Input.Is("Yes"))
                     {
@@ -2755,7 +2840,11 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    yield return CadPrompt.ForKeyword("Replace existing description(s)?", new[] { "Yes", "No" }, "N");
+                    yield return CadPrompt.ForKeyword(
+                        CadTexts.Get("cmd.edit.replace-existing-description-s"),
+                        new[] { "Yes", "No" },
+                        "N"
+                    );
 
                     if (!c.Input.Is("Yes"))
                     {
@@ -2919,18 +3008,17 @@ namespace OpenCAD2D
                 .ForKeyword(question, Array.Empty<string>(), defaultAnswer)
                 .Hiding("Yes", "No")
                 .WithoutColon()
-                .Refusing("Yes or No, please.");
+                .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
 
         /// <summary>"Current settings: Auto = On, Control = All, Combine = No, Layer = No", written by UNDO before it asks (Yes and Yes once UNDO Control Combine and Layer have been set).</summary>
         private static string UndoSettings(CadDocument document) =>
-            "Current settings: Auto = "
-            + (document.UndoAuto ? "On" : "Off")
-            + ", Control = "
-            + document.UndoControl
-            + ", Combine = "
-            + (document.UndoCombine ? "Yes" : "No")
-            + ", Layer = "
-            + (document.UndoLayer ? "Yes" : "No");
+            CadTexts.Format(
+                "cmd.edit.current-settings-undo",
+                document.UndoAuto ? "On" : "Off",
+                document.UndoControl,
+                document.UndoCombine ? "Yes" : "No",
+                document.UndoLayer ? "Yes" : "No"
+            );
 
         /// <summary>
         /// UNDO's Control option: "Enter an UNDO control option [All/None/One/Combine/Layer] &lt;All&gt;:", All keeping every
@@ -2942,7 +3030,7 @@ namespace OpenCAD2D
         {
             CadDocument document = c.Document;
             yield return CadPrompt.ForKeyword(
-                "Enter an UNDO control option",
+                CadTexts.Get("cmd.edit.enter-an-undo-control-option"),
                 new[] { "All", "None", "One", "Combine", "Layer" },
                 "All"
             );
@@ -2952,11 +3040,13 @@ namespace OpenCAD2D
                 bool combine = c.Input.Is("Combine");
                 yield return CadPrompt
                     .ForKeyword(
-                        combine ? "Combine zoom and pan operations?" : "Combine layer dialog operations?",
+                        combine
+                            ? CadTexts.Get("cmd.edit.combine-zoom-and-pan-operations")
+                            : CadTexts.Get("cmd.edit.combine-layer-dialog-operations"),
                         new[] { "Yes", "No" },
                         "Yes"
                     )
-                    .Refusing("Yes or No, please.");
+                    .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
 
                 if (combine)
                 {
@@ -2980,7 +3070,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> Undo(CadCommandContext c)
         {
-            const string refused = "Requires an integer between 1 and 32767, or option keyword.";
+            string refused = CadTexts.Get("cmd.edit.requires-an-integer-between-1-and");
             c.Write(UndoSettings(c.Document));
 
             // With UNDO turned off the Control option is all there is to ask, as AutoCAD 2021 has it.
@@ -3002,12 +3092,12 @@ namespace OpenCAD2D
             {
                 yield return single
                     ? CadPrompt
-                        .ForInteger("Enter an option", new[] { "Control" }, "1")
+                        .ForInteger(CadTexts.Get("cmd.common.enter-an-option"), new[] { "Control" }, "1")
                         .WithoutOr()
-                        .Refusing("Requires an integer value 1, or option keyword.")
+                        .Refusing(CadTexts.Get("error.edit.requires-an-integer-value-1-or"))
                     : CadPrompt
                         .ForInteger(
-                            "Enter the number of operations to undo",
+                            CadTexts.Get("cmd.edit.enter-the-number-of-operations-to"),
                             new[] { "Auto", "Control", "BEgin", "End", "Mark", "Back" },
                             "1"
                         )
@@ -3021,7 +3111,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write(single ? "Requires an integer value 1, or option keyword." : refused);
+                c.Write(single ? CadTexts.Get("cmd.edit.requires-an-integer-value-1-or") : refused);
             }
 
             // Every option of UNDO, as U, REDO and MREDO, lets go of the objects selected before it (AutoCAD 2021). A program's
@@ -3045,7 +3135,7 @@ namespace OpenCAD2D
             if (c.Input.Is("Auto"))
             {
                 yield return CadPrompt.ForKeyword(
-                    "Enter UNDO Auto mode",
+                    CadTexts.Get("cmd.edit.enter-undo-auto-mode"),
                     new[] { "ON", "OFF" },
                     c.Document.UndoAuto ? "On" : "Off"
                 );
@@ -3093,7 +3183,7 @@ namespace OpenCAD2D
 
                 if (!marked && !grouped && !c.Document.IsGroupLeftOpen)
                 {
-                    yield return ConfirmYesNo("This will undo everything. OK?", "Y");
+                    yield return ConfirmYesNo(CadTexts.Get("cmd.edit.this-will-undo-everything-ok"), "Y");
 
                     if (!c.Input.Is("Yes"))
                     {
@@ -3184,16 +3274,16 @@ namespace OpenCAD2D
             }
             else if (marked)
             {
-                c.Write("Mark encountered");
+                c.Write(CadTexts.Get("cmd.edit.mark-encountered"));
             }
             else if (names.Count == 0 && !tookBase && c.Document.UndoListEnded)
             {
                 // The list ended before, as U has said: AutoCAD 2021 asks "This will undo everything. OK?" again, and says so.
-                c.Write("Nothing to undo");
+                c.Write(CadTexts.Get("cmd.edit.nothing-to-undo"));
             }
             else
             {
-                c.Write("Everything has been undone");
+                c.Write(CadTexts.Get("cmd.edit.everything-has-been-undone"));
                 c.Document.UndoListEnded = true;
 
                 // As U: one that takes nothing and says so leaves REDO nothing it may put back.
@@ -3217,8 +3307,8 @@ namespace OpenCAD2D
                 c.Document.UndoTookNothingAt = -1;
             }
 
-            c.Write("Start of Group encountered.");
-            c.Write("Must enter UNDO END to go back further.");
+            c.Write(CadTexts.Get("cmd.edit.start-of-group-encountered"));
+            c.Write(CadTexts.Get("cmd.edit.must-enter-undo-end-to-go"));
         }
 
         private static IEnumerable<CadPrompt> UndoOne(CadCommandContext c)
@@ -3228,7 +3318,7 @@ namespace OpenCAD2D
             // UNDO Control None turns U off; UNDO, which asks the control option then, turns it on again.
             if (c.Document.UndoControl == CadUndoControl.None)
             {
-                c.Write("U command disabled.  Use UNDO command to turn it on");
+                c.Write(CadTexts.Get("cmd.edit.u-command-disabled-use-undo-command"));
                 yield break;
             }
 
@@ -3353,7 +3443,7 @@ namespace OpenCAD2D
 
             if (hitMark)
             {
-                c.Write("Mark encountered");
+                c.Write(CadTexts.Get("cmd.edit.mark-encountered"));
 
                 if (
                     !c.Document.CanUndo
@@ -3362,7 +3452,7 @@ namespace OpenCAD2D
                     && !c.Document.IsUndoGroupOpen
                 )
                 {
-                    c.Write("Everything has been undone");
+                    c.Write(CadTexts.Get("cmd.edit.everything-has-been-undone"));
                     c.Document.UndoListEnded = true;
                 }
 
@@ -3374,7 +3464,7 @@ namespace OpenCAD2D
             // where that step is all the list holds.
             if (names.Count == 0 && ranOut && !tookBase && c.Document.UndoListEnded)
             {
-                c.Write("Nothing to undo");
+                c.Write(CadTexts.Get("cmd.edit.nothing-to-undo"));
                 return;
             }
 
@@ -3384,7 +3474,7 @@ namespace OpenCAD2D
                 || (names.Count > 0 && c.Document.UndoListEnded && !c.Document.CanUndo)
             )
             {
-                c.Write("Everything has been undone");
+                c.Write(CadTexts.Get("cmd.edit.everything-has-been-undone"));
                 c.Document.UndoListEnded = true;
 
                 // A U that takes nothing and says so leaves REDO nothing it may put back; one that says "Nothing to undo" leaves the step before it.
@@ -3405,7 +3495,7 @@ namespace OpenCAD2D
 
             if (!c.Document.HasAnythingToRedo)
             {
-                c.Write("Nothing to redo");
+                c.Write(CadTexts.Get("cmd.edit.nothing-to-redo"));
                 return;
             }
 
@@ -3450,7 +3540,7 @@ namespace OpenCAD2D
             // The last step put again is the end of the list, as AutoCAD 2021 says after a REDO/MREDO that brings the drawing back.
             if (!c.Document.HasAnythingToRedo)
             {
-                c.Write("Everything has been redone");
+                c.Write(CadTexts.Get("cmd.edit.everything-has-been-redone"));
             }
         }
 
@@ -3461,7 +3551,7 @@ namespace OpenCAD2D
             // UNDO Control None turns REDO off as it does U; under One the step just undone is put again, and "Nothing to redo" says a list made before One was set.
             if (c.Document.UndoControl == CadUndoControl.None)
             {
-                c.Write("REDO command disabled. Use UNDO C to turn it on.");
+                c.Write(CadTexts.Get("cmd.edit.redo-command-disabled-use-undo-c"));
                 yield break;
             }
 
@@ -3472,8 +3562,8 @@ namespace OpenCAD2D
                 // Right after a U that took nothing, AutoCAD 2021 words it as for a REDO that does not follow a U.
                 c.Write(
                     c.Document.UndoTookNothingAt == c.Document.UndoPosition
-                        ? "REDO must immediately follow the U or UNDO command."
-                        : "Nothing to redo"
+                        ? CadTexts.Get("cmd.edit.redo-must-immediately-follow-the-u")
+                        : CadTexts.Get("cmd.edit.nothing-to-redo")
                 );
                 yield break;
             }
@@ -3482,7 +3572,7 @@ namespace OpenCAD2D
 
             if (batch <= 0)
             {
-                c.Write("REDO must immediately follow the U or UNDO command.");
+                c.Write(CadTexts.Get("cmd.edit.redo-must-immediately-follow-the-u"));
                 yield break;
             }
 
@@ -3491,18 +3581,20 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> MultiRedo(CadCommandContext c)
         {
-            const string refused = "Requires an integer between 1 and 32767, or option keyword.";
+            string refused = CadTexts.Get("cmd.edit.requires-an-integer-between-1-and");
             c.Document.Selection.Clear();
 
             if (c.Document.UndoControl == CadUndoControl.None)
             {
-                c.Write("REDO and MREDO commands disabled. Use UNDO C to turn it on.");
+                c.Write(CadTexts.Get("cmd.edit.redo-and-mredo-commands-disabled-use"));
                 yield break;
             }
 
             while (true)
             {
-                yield return CadPrompt.ForInteger("Enter number of actions", new[] { "All", "Last" }).Refusing(refused);
+                yield return CadPrompt
+                    .ForInteger(CadTexts.Get("cmd.edit.enter-number-of-actions"), new[] { "All", "Last" })
+                    .Refusing(refused);
 
                 if (c.Input.Kind != CadInputKind.Number || (c.Input.Number >= 1.0 && c.Input.Number <= 32767.0))
                 {
@@ -3531,7 +3623,7 @@ namespace OpenCAD2D
 
                 if (batch <= 0)
                 {
-                    c.Write("The last UNDO operation has been already redone.");
+                    c.Write(CadTexts.Get("cmd.edit.the-last-undo-operation-has-been"));
                     yield break;
                 }
 
@@ -3587,8 +3679,8 @@ namespace OpenCAD2D
         )
         {
             CadPrompt first = angle
-                ? CadPrompt.ForAngle("Specify first point")
-                : CadPrompt.ForDistance("Specify first point").PositiveOnly();
+                ? CadPrompt.ForAngle(CadTexts.Get("cmd.common.specify-first-point"))
+                : CadPrompt.ForDistance(CadTexts.Get("cmd.common.specify-first-point")).PositiveOnly();
 
             if (moved != null)
             {
@@ -3651,14 +3743,19 @@ namespace OpenCAD2D
             IReadOnlyList<string> moved = null
         )
         {
-            yield return CadPrompt.ForPoint("Specify base point", null, new[] { "Displacement" }, "Displacement");
+            yield return CadPrompt.ForPoint(
+                CadTexts.Get("cmd.common.specify-base-point"),
+                null,
+                new[] { "Displacement" },
+                "Displacement"
+            );
 
             if (c.Input.IsPoint)
             {
                 GeoPoint3 from = InputPoint3(c);
                 var from2 = new GeoPoint2(from.X, from.Y);
                 CadPrompt second = CadPrompt.ForPoint(
-                    "Specify second point or",
+                    CadTexts.Get("cmd.edit.specify-second-point-or"),
                     from2,
                     null,
                     "use first point as displacement"
@@ -3717,7 +3814,7 @@ namespace OpenCAD2D
                 c.Remembered("displacement.z", 0.0)
             );
             yield return CadPrompt.ForPoint(
-                "Specify displacement",
+                CadTexts.Get("cmd.edit.specify-displacement"),
                 null,
                 null,
                 Length(c, last.X) + ", " + Length(c, last.Y) + ", " + Length(c, last.Z)

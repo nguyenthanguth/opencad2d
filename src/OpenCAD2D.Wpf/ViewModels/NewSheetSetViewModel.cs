@@ -222,7 +222,7 @@ namespace OpenCAD2D.Wpf
             Route().Select(p => new NewSheetSetPageRow(p, PageName(p), p == _page)).ToList();
 
         /// <summary>Gets the title of the window: "Create Sheet Set - " and the page's name.</summary>
-        public string PageTitle => "Create Sheet Set - " + PageName(_page);
+        public string PageTitle => CadTexts.Format("ui.new-sheet-set.title.create-sheet-set-2", PageName(_page));
 
         /// <summary>Gets whether Back can be pressed: not on the first page.</summary>
         public bool CanBack => _page != NewSheetSetPage.Begin;
@@ -325,15 +325,15 @@ namespace OpenCAD2D.Wpf
             switch (page)
             {
                 case NewSheetSetPage.Begin:
-                    return "Begin";
+                    return CadTexts.Get("ui.new-sheet-set.page-begin");
                 case NewSheetSetPage.Example:
-                    return "Sheet Set Example";
+                    return CadTexts.Get("ui.new-sheet-set.sheet-set-example");
                 case NewSheetSetPage.Details:
-                    return "Sheet Set Details";
+                    return CadTexts.Get("ui.new-sheet-set.sheet-set-details");
                 case NewSheetSetPage.ChooseLayouts:
-                    return "Choose Layouts";
+                    return CadTexts.Get("ui.new-sheet-set.choose-layouts");
                 default:
-                    return "Confirm";
+                    return CadTexts.Get("ui.new-sheet-set.page-confirm");
             }
         }
 

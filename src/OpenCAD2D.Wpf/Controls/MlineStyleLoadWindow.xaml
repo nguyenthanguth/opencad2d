@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.MlineStyleLoadWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Load Multiline Styles"
+    Title="{local:T ui.mline-style-load.title.load-multiline-styles}"
     Width="420"
     Height="330"
     WindowStyle="None"
@@ -45,10 +46,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.mline-style-load.tip.close}"
                     />
                     <TextBlock
-                        Text="Load Multiline Styles"
+                        Text="{local:T ui.mline-style-load.load-multiline-styles}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -60,7 +61,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.mline-style-load.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -68,7 +69,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.mline-style-load.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"
@@ -82,19 +83,19 @@
                     <Button
                         DockPanel.Dock="Left"
                         Style="{StaticResource GhDialogButton}"
-                        Content="File…"
+                        Content="{local:T ui.mline-style-load.file}"
                         Padding="12,4"
                         Margin="0,0,8,0"
                         Click="OnBrowse"
                     />
-                    <TextBlock Text="{Binding File}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{local:Shown File}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </DockPanel>
                 <TextBlock
                     DockPanel.Dock="Bottom"
                     Margin="0,8,0,0"
                     TextWrapping="Wrap"
                     Foreground="{StaticResource GhProblem}"
-                    Text="{Binding Message}"
+                    Text="{local:Shown Message}"
                 />
                 <ListBox
                     Margin="0,10,0,0"
@@ -102,7 +103,7 @@
                     BorderBrush="{StaticResource GhBorder}"
                     Foreground="{StaticResource GhText}"
                     ItemContainerStyle="{StaticResource StyleListItem}"
-                    AutomationProperties.Name="Styles of the file"
+                    AutomationProperties.Name="{local:T ui.mline-style-load.reader.styles-of-the-file}"
                     ItemsSource="{Binding Names}"
                     SelectedItem="{Binding Selected, Mode=TwoWay}"
                     MouseDoubleClick="OnOk"

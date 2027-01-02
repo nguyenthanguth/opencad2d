@@ -586,7 +586,7 @@
                                 Margin="24,0,0,0"
                                 FontSize="10"
                                 Foreground="{StaticResource GhTextMuted}"
-                                Text="{TemplateBinding InputGestureText}"
+                                Text="{local:Shown InputGestureText, RelativeSource={RelativeSource TemplatedParent}}"
                                 VerticalAlignment="Center"
                             />
                             <ContentPresenter
@@ -619,7 +619,7 @@
 
     <!--
     An item of the Viewport Configuration list: the picture of its tiles, 24 square, then its name, 28 high as the design's
-    board draws it; the colours and the hover are those of GhMenuItem. The picture is found by the item's header.
+    board draws it; the colours and the hover are those of GhMenuItem. The picture is found by the item's command line.
     -->
     <Style x:Key="GhPictureMenuItem" TargetType="MenuItem">
         <Setter Property="Foreground" Value="{StaticResource GhText}" />
@@ -634,7 +634,7 @@
                                 Width="24"
                                 Height="24"
                                 Margin="0,0,8,0"
-                                Source="{Binding Header, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource GhViewportPicture}}"
+                                Source="{Binding CommandParameter, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource GhViewportPicture}}"
                             />
                             <ContentPresenter
                                 ContentSource="Header"
@@ -806,7 +806,7 @@
                     <Grid Background="{TemplateBinding Background}">
                         <TextBlock
                             x:Name="Placeholder"
-                            Text="{TemplateBinding Tag}"
+                            Text="{local:Shown Tag, RelativeSource={RelativeSource TemplatedParent}}"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"
                             Margin="2,0,0,0"
@@ -883,7 +883,7 @@
                                 <Grid>
                                     <ContentPresenter
                                         x:Name="Shown"
-                                        Content="{TemplateBinding SelectionBoxItem}"
+                                        Content="{local:Shown SelectionBoxItem, RelativeSource={RelativeSource TemplatedParent}}"
                                         ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                         VerticalAlignment="Center"
                                         IsHitTestVisible="False"
@@ -982,7 +982,13 @@
                         <Setter.Value>
                             <ControlTemplate TargetType="ComboBoxItem">
                                 <Border x:Name="Row" Background="Transparent" Padding="6,3">
-                                    <ContentPresenter />
+                                    <!-- A text of the engine in a list is shown in the language chosen; the item stays. -->
+                                    <ContentPresenter
+                                        Content="{local:Shown Content, RelativeSource={RelativeSource TemplatedParent}}"
+                                        ContentTemplate="{TemplateBinding ContentTemplate}"
+                                        ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
+                                        ContentStringFormat="{TemplateBinding ContentStringFormat}"
+                                    />
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsHighlighted" Value="True">
@@ -1051,7 +1057,7 @@
                 </Border>
                 <Ellipse x:Name="Wheel" Fill="{StaticResource ColorWheelBrush}" Visibility="Collapsed" />
             </Grid>
-            <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            <TextBlock Text="{local:Shown}" VerticalAlignment="Center" />
         </StackPanel>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding}" Value="Select Color...">

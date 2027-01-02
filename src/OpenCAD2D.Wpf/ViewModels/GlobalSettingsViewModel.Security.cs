@@ -45,10 +45,12 @@ namespace OpenCAD2D.Wpf
         public bool IncludesSubfolders => IsProgramFolder || Entry.EndsWith(Subfolders, StringComparison.Ordinal);
 
         /// <summary>Gets the words after the program's folder: (program folder, always trusted); empty for any other.</summary>
-        public string ProgramMark => IsProgramFolder ? " (program folder, always trusted)" : string.Empty;
+        public string ProgramMark =>
+            IsProgramFolder ? CadTexts.Get("ui.global-settings.program-folder-always-trusted") : string.Empty;
 
         /// <summary>Gets " (not found)" for an entry whose folder is missing or does not start at a drive or a share, which trusts nothing; empty otherwise.</summary>
-        public string MissingMark => IsProgramFolder || FolderExists(Entry) ? string.Empty : " (not found)";
+        public string MissingMark =>
+            IsProgramFolder || FolderExists(Entry) ? string.Empty : CadTexts.Get("ui.global-settings.not-found-2");
 
         /// <inheritdoc/>
         public override string ToString() => Entry + ProgramMark + MissingMark;
@@ -240,7 +242,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the line "Files always loaded: 3".</summary>
         public string AlwaysLoadedText =>
-            "Files always loaded: " + AlwaysLoadedCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            CadTexts.Format(
+                "ui.global-settings.files-always-loaded",
+                AlwaysLoadedCount.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            );
 
         /// <summary>Gets the command of Forget: every file answered Always Load is asked about again once Apply or OK takes it; off at none.</summary>
         public ICommand ForgetAlwaysLoadedCommand { get; private set; }
@@ -372,7 +377,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
             {
-                Notice = "\"" + picked + "\" is not a folder that can be trusted.";
+                Notice = CadTexts.Format("ui.global-settings.is-not-a-folder-that-can", picked);
                 return;
             }
 
@@ -381,7 +386,7 @@ namespace OpenCAD2D.Wpf
 
             if (folder.IndexOf(';') >= 0)
             {
-                Notice = "A folder with ; in its name cannot be listed: TRUSTEDPATHS parts its entries with it.";
+                Notice = CadTexts.Get("ui.global-settings.a-folder-with-in-its-name");
                 return;
             }
 

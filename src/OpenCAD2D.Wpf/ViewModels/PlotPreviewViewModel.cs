@@ -74,7 +74,7 @@ namespace OpenCAD2D.Wpf
                 if (Settings.FitToPaper)
                 {
                     scale = Page.IsEmpty
-                        ? "Fit"
+                        ? CadTexts.Get("ui.plot-preview.fit")
                         : "1:" + (1.0 / Page.Scale).ToString("0.##", CultureInfo.InvariantCulture);
                 }
                 else
@@ -87,7 +87,7 @@ namespace OpenCAD2D.Wpf
 
                 string sheet = Settings.EffectiveStyleSheet;
                 string table =
-                    sheet.Length == 0 ? "No plot styles"
+                    sheet.Length == 0 ? CadTexts.Get("ui.plot-preview.no-plot-styles")
                     : string.Equals(sheet, "monochrome.ctb", StringComparison.OrdinalIgnoreCase)
                         ? CadPlotStyleTable.Monochrome.ToString()
                     : string.Equals(sheet, "grayscale.ctb", StringComparison.OrdinalIgnoreCase)
@@ -96,29 +96,26 @@ namespace OpenCAD2D.Wpf
                 string device = string.IsNullOrEmpty(Settings.DeviceName)
                     ? CadPlotSettings.PdfDevice
                     : Settings.DeviceName;
-                return device
-                    + " · "
-                    + Settings.Paper.Name
-                    + " "
-                    + (Settings.Landscape ? "landscape" : "portrait")
-                    + " · "
-                    + scale
-                    + " · "
-                    + table;
+                // Joined and not added up, so that each word keeps where it came from.
+                string turned = Settings.Landscape
+                    ? CadTexts.Get("ui.plot-preview.landscape")
+                    : CadTexts.Get("ui.plot-preview.portrait");
+                string paper = CadTexts.Join(device + " · " + Settings.Paper.Name + " ", turned);
+                return CadTexts.Join(CadTexts.Join(paper, " · ", scale), " · ", table);
             }
         }
 
         /// <summary>Gets what the status bar says of the sheet: "Paper 420 × 297 mm · printable area dashed", or "px" for a raster image.</summary>
         public string PaperText =>
-            "Paper "
-            + Mm(Page.SheetWidth)
-            + " × "
-            + Mm(Page.SheetHeight)
-            + (Settings.IsRaster || Settings.Paper.IsPixels ? " px" : " mm")
-            + " · printable area dashed";
+            CadTexts.Format(
+                "ui.plot-preview.paper-printable-area-dashed",
+                Mm(Page.SheetWidth),
+                Mm(Page.SheetHeight),
+                (Settings.IsRaster || Settings.Paper.IsPixels ? " px" : " mm")
+            );
 
         /// <summary>Gets the words of the status bar: how to leave the preview.</summary>
-        public string HelpText => "Press ESC or ENTER to exit, or right-click to display shortcut menu.";
+        public string HelpText => CadTexts.Get("ui.plot-preview.press-esc-or-enter-to-exit");
 
         /// <summary>Gets or sets what a drag does: Pan until another is chosen.</summary>
         public PlotPreviewMode Mode

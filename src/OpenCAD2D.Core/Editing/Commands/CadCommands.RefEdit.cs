@@ -91,7 +91,7 @@ namespace OpenCAD2D
 
             while (handle == null)
             {
-                yield return CadPrompt.ForEntity("Select reference");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.ref-edit.select-reference"));
 
                 if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
                 {
@@ -139,8 +139,12 @@ namespace OpenCAD2D
 
             while (levels.Count > 1 && !dialog)
             {
-                c.Write("Reference: " + levels[level].Path);
-                yield return CadPrompt.ForKeyword("Select nesting level", new[] { "Ok", "Next" }, "Next");
+                c.Write(CadTexts.Format("cmd.ref-edit.reference", levels[level].Path));
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.ref-edit.select-nesting-level"),
+                    new[] { "Ok", "Next" },
+                    "Next"
+                );
 
                 if (c.Input.Is("Next") || c.Input.IsNone)
                 {
@@ -162,7 +166,11 @@ namespace OpenCAD2D
             if (reload != null)
             {
                 c.Write(CadRefEdit.XrefChanged(reload));
-                yield return CadPrompt.ForKeyword("Reload the Xref", new[] { "Ok", "Cancel" }, "Ok");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.ref-edit.reload-the-xref"),
+                    new[] { "Ok", "Cancel" },
+                    "Ok"
+                );
 
                 if (!(c.Input.Is("Ok") || c.Input.IsNone))
                 {
@@ -176,7 +184,11 @@ namespace OpenCAD2D
 
             if (!dialog)
             {
-                yield return CadPrompt.ForKeyword("Enter object selection method", new[] { "All", "Nested" }, "All");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.ref-edit.enter-object-selection-method"),
+                    new[] { "All", "Nested" },
+                    "All"
+                );
 
                 if (!(c.Input.Is("All") || c.Input.Is("Nested") || c.Input.IsNone))
                 {
@@ -189,7 +201,11 @@ namespace OpenCAD2D
             // A block with attribute definitions asks whether they are edited too; Enter is No, as the prompt says. The dialog has it as a setting.
             if (!dialog && document.RefEditBlockHasAttributeDefinitions(levels[level].Chain))
             {
-                yield return CadPrompt.ForKeyword("Display attribute definitions", new[] { "Yes", "No" }, "No");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.ref-edit.display-attribute-definitions"),
+                    new[] { "Yes", "No" },
+                    "No"
+                );
                 document.RefEditAttributeDefinitions = c.Input.Is("Yes");
             }
 
@@ -201,7 +217,11 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForPoint("Select nested objects", null, new[] { "All" });
+                    yield return CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.ref-edit.select-nested-objects"),
+                        null,
+                        new[] { "All" }
+                    );
 
                     if (c.Input.Is("All"))
                     {
@@ -224,17 +244,17 @@ namespace OpenCAD2D
                             objects.Add(found);
                         }
 
-                        c.Write("1 found");
+                        c.Write(CadCommandContext.Found(1));
                         continue;
                     }
 
                     // A point that reaches no object is the first corner of a window, or of a crossing where the other corner is to its
                     // left, as the points of "Select objects:" are; Enter in place of the other corner ends the selection.
-                    yield return CadPrompt.ForPoint("Specify opposite corner", first);
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), first);
 
                     if (!c.Input.IsPoint)
                     {
-                        c.Write("0 found");
+                        c.Write(CadCommandContext.Found(0));
                         break;
                     }
 
@@ -244,7 +264,7 @@ namespace OpenCAD2D
                         c.Input.Point
                     );
                     objects.AddRange(taken.Where(h => !objects.Contains(h)));
-                    c.Write(taken.Count.ToString(CultureInfo.InvariantCulture) + " found");
+                    c.Write(CadCommandContext.Found(taken.Count));
                 }
 
                 if (objects != null && objects.Count == 0)
@@ -258,7 +278,7 @@ namespace OpenCAD2D
             CadEditResult result;
 
             // A reference in another file is copied in: Esc stops that, and nothing is opened.
-            using (CadProgressMeter meter = c.LongWork("Opening reference"))
+            using (CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.ref-edit.opening-reference")))
             {
                 result = document.OpenRefEdit(levels[level].Chain, objects);
 
@@ -279,13 +299,13 @@ namespace OpenCAD2D
                 WriteLines(c, document.RefEdit.FormatNotice);
             }
 
-            c.Write(document.RefEdit.WorkingSet.Count.ToString(CultureInfo.InvariantCulture) + " Added to working set");
+            c.Write(CadTexts.Plural("cmd.ref-edit.added-to-working-set", document.RefEdit.WorkingSet.Count));
 
             SayLeftOut(c, document.RefEdit.LeftOut);
 
             if (document.RefEdit.Skipped > 0)
             {
-                c.Write(Objects(document.RefEdit.Skipped) + " cannot be edited in place and stay in the block.");
+                c.Write(CadTexts.Plural("cmd.ref-edit.cannot-be-edited-in-place-and", document.RefEdit.Skipped));
             }
         }
 
@@ -299,12 +319,6 @@ namespace OpenCAD2D
         }
 
         /// <summary>"1 object", "2 objects".</summary>
-        private static string Objects(int count) => Counted(count, "object");
-
-        /// <summary>"1 block instance", "2 block instances".</summary>
-        private static string Counted(int count, string noun) =>
-            count.ToString(CultureInfo.InvariantCulture) + " " + noun + (count == 1 ? string.Empty : "s");
-
         /// <summary>
         /// REFSET: "Transfer objects between the RefEdit working set and host drawing..." and "Enter an option [Add/Remove]
         /// &lt;Add&gt;:", then "Select objects:", the objects selected before taken instead; Add puts objects of the drawing into
@@ -323,8 +337,12 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write("Transfer objects between the RefEdit working set and host drawing...");
-            yield return CadPrompt.ForKeyword("Enter an option", new[] { "Add", "Remove" }, "Add");
+            c.Write(CadTexts.Get("cmd.ref-edit.transfer-objects-between-the-refedit-working"));
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.common.enter-an-option"),
+                new[] { "Add", "Remove" },
+                "Add"
+            );
             bool remove = c.Input.Is("Remove");
             IReadOnlyList<string> handles;
 
@@ -356,14 +374,9 @@ namespace OpenCAD2D
             if (unchanged > 0)
             {
                 c.Write(
-                    "** "
-                        + Counted(unchanged, "selected object")
-                        + (
-                            remove
-                                ? (unchanged == 1 ? " is not" : " are not")
-                                : (unchanged == 1 ? " is already" : " are already")
-                        )
-                        + " in the working set **"
+                    remove
+                        ? CadTexts.Plural("cmd.ref-edit.not-in-the-working-set", unchanged)
+                        : CadTexts.Plural("cmd.ref-edit.already-in-the-working-set", unchanged)
                 );
             }
 
@@ -372,9 +385,9 @@ namespace OpenCAD2D
             if (changed > 0)
             {
                 c.Write(
-                    changed.ToString(CultureInfo.InvariantCulture)
-                        + (remove ? " Removed from" : " Added to")
-                        + " working set"
+                    remove
+                        ? CadTexts.Plural("cmd.ref-edit.removed-from-working-set", changed)
+                        : CadTexts.Plural("cmd.ref-edit.added-to-working-set", changed)
                 );
             }
         }
@@ -395,8 +408,8 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt
-                .ForKeyword("Enter option", new[] { "Save", "Discard" }, "Save")
-                .WithKeywordNote(" reference changes");
+                .ForKeyword(CadTexts.Get("cmd.ref-edit.enter-option"), new[] { "Save", "Discard" }, "Save")
+                .WithKeywordNote(" reference changes"); // not translated: inside the brackets of the keywords
             bool save = !c.Input.Is("Discard");
             string name = edit.Name;
             bool xref = edit.IsExternalReference;
@@ -424,12 +437,12 @@ namespace OpenCAD2D
 
             if (added > 0)
             {
-                c.Write(Objects(added) + " added to " + name);
+                c.Write(CadTexts.Plural("cmd.ref-edit.added-to", added, name));
             }
 
             if (removed > 0)
             {
-                c.Write(Objects(removed) + " removed from " + name);
+                c.Write(CadTexts.Plural("cmd.ref-edit.removed-from", removed, name));
             }
 
             if (xref)
@@ -439,7 +452,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write(Counted(updated, "block instance") + " updated");
+            c.Write(CadTexts.Plural("cmd.ref-edit.block-instances-updated", updated));
         }
     }
 }

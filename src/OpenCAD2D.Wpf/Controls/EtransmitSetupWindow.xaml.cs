@@ -15,7 +15,7 @@ namespace OpenCAD2D.Wpf
             Model = model ?? throw new ArgumentNullException(nameof(model));
             InitializeComponent();
             DataContext = model;
-            Heading.Text = model.Title;
+            Heading.Text = CadUiLanguage.Show(model.Title);
         }
 
         /// <summary>Gets the view model.</summary>
@@ -51,9 +51,17 @@ namespace OpenCAD2D.Wpf
         }
 
         private void OnBrowseFolder(object sender, RoutedEventArgs e) =>
-            Model.Folder = CadFolderDialog.Pick(this, "Specify Location Folder", Model.Folder) ?? Model.Folder;
+            Model.Folder = CadFolderDialog.Pick(
+                this,
+                CadTexts.Get("ui.etransmit-setup.title.specify-location-folder"),
+                Model.Folder
+            ) ?? Model.Folder;
 
         private void OnBrowseRoot(object sender, RoutedEventArgs e) =>
-            Model.RootFolder = CadFolderDialog.Pick(this, "Source root folder", Model.RootFolder) ?? Model.RootFolder;
+            Model.RootFolder = CadFolderDialog.Pick(
+                this,
+                CadTexts.Get("ui.etransmit-setup.title.source-root-folder"),
+                Model.RootFolder
+            ) ?? Model.RootFolder;
     }
 }

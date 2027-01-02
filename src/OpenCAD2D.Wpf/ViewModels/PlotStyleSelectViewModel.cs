@@ -27,7 +27,7 @@ namespace OpenCAD2D.Wpf
                     ? CadCurrentPlotStyle.Text(document.Database)
                     : CadProperties.SharedGeneral(document, request.Handles)?.PlotStyle ?? CadCurrentPlotStyle.ByLayer;
             _originalTable = CadCurrentPlotStyle.TableName(document);
-            _table = _originalTable.Length == 0 ? PlotDialogViewModel.NoStyleSheet : _originalTable;
+            _table = _originalTable.Length == 0 ? CadTexts.Get("ui.common.none") : _originalTable;
             StyleSheets = PlotDialogViewModel.StyleSheetsOf(document.PlotStyleFolder, true, _originalTable);
             Styles = CadCurrentPlotStyle.Names(document, _originalTable);
             _style = Listed(Original);
@@ -37,10 +37,16 @@ namespace OpenCAD2D.Wpf
         public CadPlotStyleRequest Request { get; }
 
         /// <summary>Gets the dialog's title: "Current Plot Style", or "Select Plot Style" with objects selected.</summary>
-        public string Title => Request.Handles.Count == 0 ? "Current Plot Style" : "Select Plot Style";
+        public string Title =>
+            Request.Handles.Count == 0
+                ? CadTexts.Get("ui.plot-style-select.title.current-plot-style")
+                : CadTexts.Get("ui.plot-style-select.title.select-plot-style");
 
         /// <summary>Gets the words before <see cref="Original"/>: "Current plot style:", or "Original:" with objects selected.</summary>
-        public string Label => Request.Handles.Count == 0 ? "Current plot style:" : "Original:";
+        public string Label =>
+            Request.Handles.Count == 0
+                ? CadTexts.Get("ui.plot-style-select.current-plot-style")
+                : CadTexts.Get("ui.plot-style-select.original");
 
         /// <summary>Gets the plot style the dialog opened on: CPLOTSTYLE, or that of the objects selected, *VARIES* where they differ.</summary>
         public string Original { get; }
@@ -73,10 +79,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets what the table is attached to, the layout whose table changes: "Attached to: Model", also in the Block Editor, or the name of the layout.</summary>
         public string AttachedTo =>
-            "Attached to: "
-            + (
-                CadPlotSettings.LayoutOf(Request.Document, Request.Document.CurrentSpace)?.LayoutName
-                ?? Request.Document.CurrentSpace.Name
+            CadTexts.Format(
+                "ui.plot-style-select.attached-to",
+                (
+                    CadPlotSettings.LayoutOf(Request.Document, Request.Document.CurrentSpace)?.LayoutName
+                    ?? Request.Document.CurrentSpace.Name
+                )
             );
 
         /// <summary>Gets whether Editor... can be pressed: the table chosen is a file of the plot style folder.</summary>

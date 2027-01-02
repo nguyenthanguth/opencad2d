@@ -28,6 +28,7 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     internal sealed class ToolPackageState
     {
+        // not translated: cut out of the engine's English
         private const string NotLoaded = " was not loaded: ";
 
         private ToolPackageState(AppLoadBadge kind, string text)

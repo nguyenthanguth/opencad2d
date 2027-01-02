@@ -199,7 +199,7 @@ namespace OpenCAD2D
                 && (_option == "Window" || _option == "Crossing" || _option == "BOX")
             )
             {
-                return Invalid("Invalid window specification.", echo);
+                return Invalid(CadTexts.Get("cmd.common.invalid-window"), echo);
             }
 
             // Text at " and" is refused as the prompt INT was typed at refuses it, and that prompt is asked again; Enter is its answer.
@@ -213,7 +213,7 @@ namespace OpenCAD2D
 
             if (modifier.Kind == ModifierKind.Tracking && modifier.First.HasValue)
             {
-                return selecting ? RefuseAs(asked, echo) : Invalid("Invalid 2D point.", echo);
+                return selecting ? RefuseAs(asked, echo) : Invalid(CadTexts.Get("cmd.common.invalid-2d-point"), echo);
             }
 
             Echo(echo);
@@ -227,7 +227,7 @@ namespace OpenCAD2D
                     return RefuseAs(asked, null);
                 }
 
-                Write("Invalid 2D point.");
+                Write(CadTexts.Get("cmd.common.invalid-2d-point"));
                 Changed();
                 return false;
             }
@@ -331,15 +331,26 @@ namespace OpenCAD2D
             switch (modifier.Kind)
             {
                 case ModifierKind.From:
-                    return CadPrompt.ForPoint("Base point", basePoint).FromZ(basePointZ);
+                    return CadPrompt
+                        .ForPoint(CadTexts.Get("cmd.point-modifiers.base-point"), basePoint)
+                        .FromZ(basePointZ);
                 case ModifierKind.Mid:
-                    return CadPrompt.ForPoint("First point of mid", basePoint).FromZ(basePointZ);
+                    return CadPrompt
+                        .ForPoint(CadTexts.Get("cmd.point-modifiers.first-point-of-mid"), basePoint)
+                        .FromZ(basePointZ);
                 case ModifierKind.Track:
-                    return CadPrompt.ForPoint("Specify temporary OTRACK point", basePoint).FromZ(basePointZ);
+                    return CadPrompt
+                        .ForPoint(CadTexts.Get("cmd.point-modifiers.specify-temporary-otrack-point"), basePoint)
+                        .FromZ(basePointZ);
                 case ModifierKind.Tracking:
-                    return CadPrompt.ForPoint("First tracking point", basePoint).FromZ(basePointZ);
+                    return CadPrompt
+                        .ForPoint(CadTexts.Get("cmd.point-modifiers.first-tracking-point"), basePoint)
+                        .FromZ(basePointZ);
                 default:
-                    return CadPrompt.ForPoint("of", basePoint).FromZ(basePointZ).WithoutColon();
+                    return CadPrompt
+                        .ForPoint(CadTexts.Get("cmd.point-modifiers.of"), basePoint)
+                        .FromZ(basePointZ)
+                        .WithoutColon();
             }
         }
 
@@ -372,7 +383,7 @@ namespace OpenCAD2D
                 modifier.First = modifier.First.HasValue ? Square(modifier.First.Value, point) : point;
                 LastPoint = modifier.First.Value;
                 Prompt = CadPrompt
-                    .ForPoint("Next point  (Press ENTER to end tracking)", modifier.First)
+                    .ForPoint(CadTexts.Get("cmd.point-modifiers.next-point-press-enter-to-end"), modifier.First)
                     .FromZ(LastPointZ);
                 Changed();
                 return true;
@@ -408,7 +419,7 @@ namespace OpenCAD2D
                     if (needed.Length > 0)
                     {
                         Prompt = CadPrompt
-                            .ForPoint("(need " + needed + ")", modifier.Outer.BasePoint)
+                            .ForPoint(CadTexts.Format("cmd.point-modifiers.need", needed), modifier.Outer.BasePoint)
                             .FromZ(modifier.Outer.BasePointZ);
                         Changed();
                         return true;
@@ -458,7 +469,9 @@ namespace OpenCAD2D
                         Prompt = CadPrompt.ForPoint("<Offset>", point).FromZ(LastPointZ);
                         break;
                     default:
-                        Prompt = CadPrompt.ForPoint("Second point of mid", point).FromZ(LastPointZ);
+                        Prompt = CadPrompt
+                            .ForPoint(CadTexts.Get("cmd.point-modifiers.second-point-of-mid"), point)
+                            .FromZ(LastPointZ);
                         break;
                 }
 
@@ -554,7 +567,10 @@ namespace OpenCAD2D
                     return InvalidObject(echo);
                 default:
                     bool options = asked.Keywords.Count > 0 && !ReferenceEquals(asked, _windowFirst);
-                    return Invalid(options ? "Point or option keyword required." : "Invalid point.", echo);
+                    return Invalid(
+                        options ? CadTexts.Get("cmd.common.point-or-option") : CadTexts.Get("cmd.common.invalid-point"),
+                        echo
+                    );
             }
         }
 

@@ -52,7 +52,7 @@ namespace OpenCAD2D.Wpf
         internal void Drop() => _dropped = true;
 
         /// <summary>Gets what the tile is captioned: the name, or "(whole drawing)" for the tile that inserts a whole file.</summary>
-        public string DisplayName => Name.Length == 0 ? "(whole drawing)" : Name;
+        public string DisplayName => Name.Length == 0 ? CadTexts.Get("ui.block.whole-drawing") : Name;
 
         /// <summary>Gets the description of the block, its tooltip.</summary>
         public string Description { get; }
@@ -367,17 +367,17 @@ namespace OpenCAD2D.Wpf
             switch (unit)
             {
                 case DxfUnits.Undefined:
-                    return "Unitless";
+                    return CadTexts.Get("ui.block.unitless");
                 case DxfUnits.Millimeters:
-                    return "Millimetres";
+                    return CadTexts.Get("ui.block.millimetres");
                 case DxfUnits.Centimeters:
-                    return "Centimetres";
+                    return CadTexts.Get("ui.block.centimetres");
                 case DxfUnits.Decimeters:
-                    return "Decimetres";
+                    return CadTexts.Get("ui.block.decimetres");
                 case DxfUnits.Meters:
-                    return "Metres";
+                    return CadTexts.Get("ui.block.metres");
                 case DxfUnits.Kilometers:
-                    return "Kilometres";
+                    return CadTexts.Get("ui.block.kilometres");
                 default:
                     return unit.ToString();
             }
@@ -536,14 +536,13 @@ namespace OpenCAD2D.Wpf
             {
                 if (Request.SpecifyObjectsOnScreen)
                 {
-                    return "Objects asked after OK";
+                    return CadTexts.Get("ui.block.objects-asked-after-ok");
                 }
 
                 int count = Request.Objects?.Count ?? 0;
                 return count == 0
-                    ? "No objects selected"
-                    : count.ToString(CultureInfo.InvariantCulture)
-                        + (count == 1 ? " object selected" : " objects selected");
+                    ? CadTexts.Get("ui.block.no-objects-selected")
+                    : CadTexts.Plural("ui.block.objects-selected", count);
             }
         }
 
@@ -761,12 +760,16 @@ namespace OpenCAD2D.Wpf
 
         // The pictures of the tiles made since the palette was opened.
         private BlockPictures _madePictures;
+
+        // not translated: the tab's identity, compared by its English
         private string _tab = "Current drawing";
         private string _filter = string.Empty;
         private string _otherFile;
         private CadDesignCenterDrawing _otherSource;
         private string _scale = "1";
-        private string _scaleKind = "Uniform Scale";
+
+        // not translated: the tab's identity, compared by its English
+        private string _scaleKind = CadTexts.Get("ui.block.uniform-scale");
         private string _scaleX = "1";
         private string _scaleY = "1";
         private string _scaleZ = "1";
@@ -820,7 +823,13 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the tabs: Current drawing, Recent, Favorites and Other drawing.</summary>
         public IReadOnlyList<string> Tabs { get; } =
-            new[] { "Current drawing", "Recent", "Favorites", "Other drawing" };
+            new[]
+            {
+                CadTexts.Get("ui.block.current-drawing"),
+                CadTexts.Get("ui.block.recent"),
+                CadTexts.Get("ui.block.favorites"),
+                CadTexts.Get("ui.block.other-drawing"),
+            };
 
         /// <summary>Gets or sets the tab shown.</summary>
         public string Tab
@@ -870,7 +879,7 @@ namespace OpenCAD2D.Wpf
                 string file = IsOtherDrawing
                     ? (
                         _otherSource != null ? _otherSource.Name
-                        : _otherFile == null ? "No drawing chosen: Browse… picks one"
+                        : _otherFile == null ? CadTexts.Get("ui.block.no-drawing-chosen-browse-picks-one")
                         : Path.GetFileName(_otherFile)
                     )
                     : Path.GetFileName(Request.Document.FileName ?? string.Empty);
@@ -878,10 +887,7 @@ namespace OpenCAD2D.Wpf
                     IsOtherDrawing ? _other.Count
                     : _tab == "Recent" ? Tiles.Count
                     : _current.Count;
-                return file
-                    + " · "
-                    + count.ToString(CultureInfo.InvariantCulture)
-                    + (count == 1 ? " block" : " blocks");
+                return CadTexts.Plural("ui.block.blocks", count, file, count.ToString(CultureInfo.InvariantCulture));
             }
         }
 
@@ -906,11 +912,14 @@ namespace OpenCAD2D.Wpf
             BlockPictures pictures = _otherPictures = new BlockPictures(other, Request.Document.Fonts, 72, 56);
             _other = new List<BlockTileViewModel>
             {
-                new BlockTileViewModel(string.Empty, "The whole drawing, as one block of its name", n => null),
+                new BlockTileViewModel(string.Empty, CadTexts.Get("ui.block.the-whole-drawing-as-one-block"), n =>
+                    null
+                ),
             };
             _other.AddRange(
                 CadBlocks.Named(other).Select(b => new BlockTileViewModel(b.Name, b.Comments, pictures.Draw, pictures))
             );
+            // not translated: the tab's identity, compared by its English
             Tab = "Other drawing";
             Refill();
             return true;
@@ -955,6 +964,7 @@ namespace OpenCAD2D.Wpf
                 .Named(source.Database)
                 .Select(b => new BlockTileViewModel(b.Name, b.Comments, pictures.Draw, pictures))
                 .ToList();
+            // not translated: the tab's identity, compared by its English
             Tab = "Other drawing";
             Refill();
         }
@@ -1140,7 +1150,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the kinds of scale, as AutoCAD 2021's Blocks palette lists them: Uniform Scale, one box, and Scale, a box each for X, Y and Z.</summary>
-        public IReadOnlyList<string> ScaleKinds { get; } = new[] { "Uniform Scale", "Scale" };
+        public IReadOnlyList<string> ScaleKinds { get; } =
+            new[] { CadTexts.Get("ui.block.uniform-scale"), CadTexts.Get("ui.block.scale") };
 
         /// <summary>Gets or sets the kind of scale; Uniform Scale until set. An unknown name is taken as Uniform Scale.</summary>
         public string ScaleKind
@@ -1338,8 +1349,8 @@ namespace OpenCAD2D.Wpf
             {
                 string heading =
                     !IsFavorites || _favoriteFolder != null ? null
-                    : tile.Kind == BlockTileKind.Folder ? "Folders"
-                    : "Blocks";
+                    : tile.Kind == BlockTileKind.Folder ? CadTexts.Get("ui.block.folders")
+                    : CadTexts.Get("ui.block.blocks-2");
 
                 if (rows.Count == 0 || rows[rows.Count - 1].Count == 3 || heading != group)
                 {
@@ -1497,9 +1508,8 @@ namespace OpenCAD2D.Wpf
             {
                 int count = Request.Objects?.Count ?? 0;
                 return count == 0
-                    ? "No objects selected"
-                    : count.ToString(CultureInfo.InvariantCulture)
-                        + (count == 1 ? " object selected" : " objects selected");
+                    ? CadTexts.Get("ui.block.no-objects-selected")
+                    : CadTexts.Plural("ui.block.objects-selected", count);
             }
         }
 
@@ -1857,13 +1867,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets what OK then does, as the board's note says.</summary>
         public string Note =>
-            "OK asks for the start point on the canvas. The tag "
-            + (string.IsNullOrEmpty(Request.Tag) ? "TAG" : Request.Tag.ToUpperInvariant())
-            + " shows on the canvas until the definition goes into a block with BLOCK; INSERT then asks \""
-            + (string.IsNullOrEmpty(Request.Prompt) ? Request.Tag : Request.Prompt)
-            + " <"
-            + Request.Default
-            + ">:\".";
+            CadTexts.Format(
+                "ui.block.ok-asks-for-the-start-point",
+                (string.IsNullOrEmpty(Request.Tag) ? "TAG" : Request.Tag.ToUpperInvariant()),
+                (string.IsNullOrEmpty(Request.Prompt) ? Request.Tag : Request.Prompt),
+                Request.Default
+            );
 
         /// <summary>Gets whether OK may be pressed: a tag of one word, a height above nought and the numbers read.</summary>
         public bool CanOk =>
@@ -1989,19 +1998,46 @@ namespace OpenCAD2D.Wpf
     {
         private static readonly KeyValuePair<string, DxfAttachmentPoint>[] Names =
         {
-            new KeyValuePair<string, DxfAttachmentPoint>("Left", DxfAttachmentPoint.BaseLeft),
-            new KeyValuePair<string, DxfAttachmentPoint>("Center", DxfAttachmentPoint.BaseCenter),
-            new KeyValuePair<string, DxfAttachmentPoint>("Right", DxfAttachmentPoint.BaseRight),
-            new KeyValuePair<string, DxfAttachmentPoint>("Middle", DxfAttachmentPoint.BaseMid),
-            new KeyValuePair<string, DxfAttachmentPoint>("Top left", DxfAttachmentPoint.TopLeft),
-            new KeyValuePair<string, DxfAttachmentPoint>("Top center", DxfAttachmentPoint.TopCenter),
-            new KeyValuePair<string, DxfAttachmentPoint>("Top right", DxfAttachmentPoint.TopRight),
-            new KeyValuePair<string, DxfAttachmentPoint>("Middle left", DxfAttachmentPoint.MiddleLeft),
-            new KeyValuePair<string, DxfAttachmentPoint>("Middle center", DxfAttachmentPoint.MiddleCenter),
-            new KeyValuePair<string, DxfAttachmentPoint>("Middle right", DxfAttachmentPoint.MiddleRight),
-            new KeyValuePair<string, DxfAttachmentPoint>("Bottom left", DxfAttachmentPoint.BottomLeft),
-            new KeyValuePair<string, DxfAttachmentPoint>("Bottom center", DxfAttachmentPoint.BottomCenter),
-            new KeyValuePair<string, DxfAttachmentPoint>("Bottom right", DxfAttachmentPoint.BottomRight),
+            new KeyValuePair<string, DxfAttachmentPoint>(CadTexts.Get("ui.block.left"), DxfAttachmentPoint.BaseLeft),
+            new KeyValuePair<string, DxfAttachmentPoint>(
+                CadTexts.Get("ui.block.center"),
+                DxfAttachmentPoint.BaseCenter
+            ),
+            new KeyValuePair<string, DxfAttachmentPoint>(CadTexts.Get("ui.block.right"), DxfAttachmentPoint.BaseRight),
+            new KeyValuePair<string, DxfAttachmentPoint>(CadTexts.Get("ui.block.middle"), DxfAttachmentPoint.BaseMid),
+            new KeyValuePair<string, DxfAttachmentPoint>(CadTexts.Get("ui.block.top-left"), DxfAttachmentPoint.TopLeft),
+            new KeyValuePair<string, DxfAttachmentPoint>(
+                CadTexts.Get("ui.block.top-center"),
+                DxfAttachmentPoint.TopCenter
+            ),
+            new KeyValuePair<string, DxfAttachmentPoint>(
+                CadTexts.Get("ui.block.top-right"),
+                DxfAttachmentPoint.TopRight
+            ),
+            new KeyValuePair<string, DxfAttachmentPoint>(
+                CadTexts.Get("ui.block.middle-left"),
+                DxfAttachmentPoint.MiddleLeft
+            ),
+            new KeyValuePair<string, DxfAttachmentPoint>(
+                CadTexts.Get("ui.block.middle-center"),
+                DxfAttachmentPoint.MiddleCenter
+            ),
+            new KeyValuePair<string, DxfAttachmentPoint>(
+                CadTexts.Get("ui.block.middle-right"),
+                DxfAttachmentPoint.MiddleRight
+            ),
+            new KeyValuePair<string, DxfAttachmentPoint>(
+                CadTexts.Get("ui.block.bottom-left"),
+                DxfAttachmentPoint.BottomLeft
+            ),
+            new KeyValuePair<string, DxfAttachmentPoint>(
+                CadTexts.Get("ui.block.bottom-center"),
+                DxfAttachmentPoint.BottomCenter
+            ),
+            new KeyValuePair<string, DxfAttachmentPoint>(
+                CadTexts.Get("ui.block.bottom-right"),
+                DxfAttachmentPoint.BottomRight
+            ),
         };
 
         internal static IReadOnlyList<string> All { get; } = Names.Select(n => n.Key).ToList();
@@ -2217,13 +2253,13 @@ namespace OpenCAD2D.Wpf
         private static readonly string[] ColorNames =
         {
             "ByBlock",
-            "Red",
-            "Yellow",
-            "Green",
-            "Cyan",
-            "Blue",
-            "Magenta",
-            "White",
+            CadTexts.Get("ui.block.red"),
+            CadTexts.Get("ui.block.yellow"),
+            CadTexts.Get("ui.block.green"),
+            CadTexts.Get("ui.block.cyan"),
+            CadTexts.Get("ui.block.blue"),
+            CadTexts.Get("ui.block.magenta"),
+            CadTexts.Get("ui.block.white"),
         };
         private string _tab = "Attribute";
         private string _message = string.Empty;
@@ -2305,7 +2341,13 @@ namespace OpenCAD2D.Wpf
         public string Tag => _selected?.Tag ?? string.Empty;
 
         /// <summary>Gets the tabs.</summary>
-        public IReadOnlyList<string> Tabs { get; } = new[] { "Attribute", "Text Options", "Properties" };
+        public IReadOnlyList<string> Tabs { get; } =
+            new[]
+            {
+                CadTexts.Get("ui.block.attribute"),
+                CadTexts.Get("ui.block.text-options"),
+                CadTexts.Get("ui.block.properties"),
+            };
 
         /// <summary>Gets or sets the tab shown.</summary>
         public string Tab
@@ -2348,7 +2390,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the lineweights offered: ByLayer, ByBlock, Default and AutoCAD's widths in millimetres.</summary>
         public IReadOnlyList<string> LineWeights { get; } =
-            new[] { "ByLayer", "ByBlock", "Default" }
+            new[] { "ByLayer", "ByBlock", CadTexts.Get("ui.block.default") }
                 .Concat(
                     new[]
                     {
@@ -2446,19 +2488,19 @@ namespace OpenCAD2D.Wpf
         {
             if (Rows.Any(r => r.HasWrongHeight))
             {
-                Message = "Text height must be set to a positive value.";
+                Message = CadTexts.Get("ui.block.text-height-must-be-set-to");
                 return false;
             }
 
             if (Rows.Any(r => r.HasWrongWidth))
             {
-                Message = "Value must be positive and nonzero.";
+                Message = CadTexts.Get("ui.block.value-must-be-positive-and-nonzero");
                 return false;
             }
 
             if (Rows.Any(r => r.HasWrongNumber))
             {
-                Message = "Requires a number.";
+                Message = CadTexts.Get("ui.block.requires-a-number");
                 return false;
             }
 
@@ -2469,7 +2511,7 @@ namespace OpenCAD2D.Wpf
         internal static string ColorName(int index) =>
             index == 256 ? "ByLayer"
             : index >= 0 && index <= 7 ? ColorNames[index]
-            : "Color " + index.ToString(CultureInfo.InvariantCulture);
+            : CadTexts.Format("ui.block.color", index.ToString(CultureInfo.InvariantCulture));
 
         internal static int ColorIndex(string name, int fallback)
         {
@@ -2496,7 +2538,7 @@ namespace OpenCAD2D.Wpf
         internal static string WeightName(int weight) =>
             weight == -1 ? "ByLayer"
             : weight == -2 ? "ByBlock"
-            : weight == -3 ? "Default"
+            : weight == -3 ? CadTexts.Get("ui.block.default")
             : (weight / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm";
 
         internal static int Weight(string name, int fallback)

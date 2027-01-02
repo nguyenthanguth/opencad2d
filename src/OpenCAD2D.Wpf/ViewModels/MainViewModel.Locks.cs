@@ -36,7 +36,7 @@ namespace OpenCAD2D.Wpf
         {
             if (_openingForRemote)
             {
-                Say(taken + " Opened read-only.");
+                Say(CadTexts.Format("ui.main.opened-read-only", taken));
                 return true;
             }
 
@@ -85,7 +85,7 @@ namespace OpenCAD2D.Wpf
         {
             if (why != null)
             {
-                Say(why + " Opened read-only.");
+                Say(CadTexts.Format("ui.main.opened-read-only", why));
             }
         }
 
@@ -146,7 +146,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            string line = "Not saved: " + string.Join(", ", failed.Select(d => d.Title)) + ".";
+            string line = CadTexts.Format("ui.main.not-saved-2", string.Join(", ", failed.Select(d => d.Title)));
             Say(line);
 
             if (failed.Any(d => d.IsReadOnly))

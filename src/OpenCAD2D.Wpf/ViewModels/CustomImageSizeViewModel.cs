@@ -59,7 +59,7 @@ namespace OpenCAD2D.Wpf
         public bool CanOk => IsWidthValid && IsHeightValid;
 
         /// <summary>Gets the tip of a side out of range.</summary>
-        public string RangeTip => "16 to 8 000";
+        public string RangeTip => CadTexts.Get("ui.custom-image-size.16-to-8-000");
 
         /// <summary>Gets the shape of the image within 70 by 50, its width in the small picture.</summary>
         public double PictureWidth => CanOk ? 70.0 * Math.Min(1.0, (Side(_width) / (double)Side(_height)) / 1.4) : 70.0;
@@ -73,12 +73,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the note beside the picture: what the list shows, "2480 x 1754 Pixels (Custom)".</summary>
         public string Note =>
-            "Each side 16 to 8 000 pixels, whole numbers."
-            + (
-                CanOk
-                    ? " The size is added to the Paper size list as \"" + Size.Label + "\" and kept between sessions."
-                    : string.Empty
-            );
+            CanOk
+                ? CadTexts.Format("ui.custom-image-size.each-side-added", Size.Label)
+                : CadTexts.Get("ui.custom-image-size.each-side");
 
         /// <summary>A side as typed, 0 where it is not a whole number of 16 to 8 000.</summary>
         private static int Side(string text) =>

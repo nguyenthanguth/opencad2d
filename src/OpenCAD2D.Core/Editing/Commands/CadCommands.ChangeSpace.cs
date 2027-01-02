@@ -28,7 +28,7 @@ namespace OpenCAD2D
 
             if (shown == null || shown.IsModel)
             {
-                c.Write("** Command not allowed in Model Tab **");
+                c.Write(CadTexts.Get("cmd.common.not-in-model-tab"));
                 yield break;
             }
 
@@ -36,7 +36,7 @@ namespace OpenCAD2D
 
             if (!fromModel && document.EnterableViewports.Count == 0)
             {
-                c.Write("There are no active Model space viewports");
+                c.Write(CadTexts.Get("cmd.change-space.there-are-no-active-model-space"));
                 yield break;
             }
 
@@ -62,7 +62,7 @@ namespace OpenCAD2D
 
             if (viewports > 0 && !fromModel)
             {
-                c.Write("Ignoring " + viewports.ToString(CultureInfo.InvariantCulture) + " selected viewport(s)");
+                c.Write(CadTexts.Plural("cmd.change-space.ignoring-selected-viewport-s", viewports));
             }
 
             if (chosen.Count == 0)
@@ -80,8 +80,8 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt.ForPoint(
                     fromModel
-                        ? "Set the SOURCE viewport active and press ENTER to continue."
-                        : "Set the TARGET viewport active and press ENTER to continue."
+                        ? CadTexts.Get("cmd.change-space.set-the-source-viewport-active-and")
+                        : CadTexts.Get("cmd.change-space.set-the-target-viewport-active-and")
                 );
 
                 if (c.Input.IsPoint)
@@ -104,7 +104,7 @@ namespace OpenCAD2D
 
             if (viewport == null)
             {
-                c.Write("There are no active Model space viewports");
+                c.Write(CadTexts.Get("cmd.change-space.there-are-no-active-model-space"));
                 yield break;
             }
 
@@ -113,7 +113,7 @@ namespace OpenCAD2D
                 c.Write(
                     viewport.On && viewport.Number > 1 && !CadViewports.HasPlanView(viewport)
                         ? CadViewports.ThreeDViewRefusal
-                        : "Cannot use viewports that are turned off or have perspective view on."
+                        : CadTexts.Get("cmd.change-space.cannot-use-viewports-that-are-turned")
                 );
                 yield break;
             }
@@ -229,20 +229,21 @@ namespace OpenCAD2D
             }
 
             c.Write(
-                moved.ToString(CultureInfo.InvariantCulture)
-                    + " object(s) changed from "
-                    + (fromModel ? "MODEL space to PAPER space." : "PAPER space to MODEL space.")
+                fromModel
+                    ? CadTexts.Plural("cmd.change-space.changed-to-paper", moved)
+                    : CadTexts.Plural("cmd.change-space.changed-to-model", moved)
             );
             double scaled = fromModel ? factor : 1.0 / factor;
 
             if (Math.Abs(scaled - 1.0) > 1E-9)
             {
                 c.Write(
-                    "Objects were scaled by a factor of "
-                        + scaled.ToString("0.##############", CultureInfo.InvariantCulture)
-                        + " to maintain visual"
+                    CadTexts.Format(
+                        "cmd.change-space.objects-were-scaled-by-a-factor",
+                        scaled.ToString("0.##############", CultureInfo.InvariantCulture)
+                    )
                 );
-                c.Write("appearance.");
+                c.Write(CadTexts.Get("cmd.change-space.appearance"));
             }
 
             foreach (string notice in untied)

@@ -36,7 +36,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Solid(CadCommandContext c)
         {
-            yield return CadPrompt.ForPoint("Specify first point");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-point"));
 
             if (!c.Input.IsPoint)
             {
@@ -45,7 +45,7 @@ namespace OpenCAD2D
 
             GeoPoint2 first = c.Input.Point;
             double elevation = PointElevation(c);
-            yield return CadPrompt.ForPoint("Specify second point", first);
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-second-point"), first);
 
             if (!c.Input.IsPoint)
             {
@@ -59,7 +59,7 @@ namespace OpenCAD2D
                 GeoPoint2 one = first;
                 GeoPoint2 two = second;
                 yield return CadPrompt
-                    .ForPoint("Specify third point", two)
+                    .ForPoint(CadTexts.Get("cmd.shapes-batch.specify-third-point"), two)
                     .Previewing(
                         CadPreview.MakingOne(c, input => SolidOf(c, one, two, input.Point, input.Point, elevation))
                     );
@@ -71,7 +71,7 @@ namespace OpenCAD2D
 
                 GeoPoint2 third = c.Input.Point;
                 yield return CadPrompt
-                    .ForPoint("Specify fourth point or <exit>", third)
+                    .ForPoint(CadTexts.Prompt("cmd.shapes-batch.specify-fourth-point-or", null, "<exit>"), third)
                     .Previewing(CadPreview.MakingOne(c, input => SolidOf(c, one, two, third, input.Point, elevation)));
 
                 // Enter is a triangle: the third corner is the fourth too.
@@ -120,21 +120,19 @@ namespace OpenCAD2D
 
             if (hatches.Count == 0)
             {
-                c.Write("No hatch objects found.");
+                c.Write(CadTexts.Get("cmd.shapes-batch.no-hatch-objects-found"));
                 yield break;
             }
 
             CadEditResult result = c.Apply(
+                // not translated: the name of an edit, read by programs
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Draw order", null, "Back") },
                 s => c.Space.Block.CreateDrawOrderTable().MoveToBottom(hatches)
             );
 
             if (result.Succeeded)
             {
-                c.Write(
-                    hatches.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                        + " hatch object(s) sent to back."
-                );
+                c.Write(CadTexts.Plural("cmd.shapes-batch.hatch-object-s-sent-to-back", hatches.Count));
             }
         }
     }

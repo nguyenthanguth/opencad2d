@@ -13,7 +13,7 @@ namespace OpenCAD2D
     {
         private static readonly string[] RevCloudOptions =
         {
-            "Arc length",
+            "Arc length", // not translated: a keyword
             "Object",
             "Rectangular",
             "Polygonal",
@@ -64,23 +64,22 @@ namespace OpenCAD2D
                 if (header)
                 {
                     c.Write(
-                        "Minimum arc length: "
-                            + Length(c, least)
-                            + "   Maximum arc length: "
-                            + Length(c, most)
-                            + "   Style: "
-                            + (calligraphy ? "Calligraphy" : "Normal")
-                            + "   Type: "
-                            + types[type]
+                        CadTexts.Format(
+                            "cmd.revcloud.lengths-style-and-type",
+                            Length(c, least),
+                            Length(c, most),
+                            calligraphy ? "Calligraphy" : "Normal",
+                            types[type]
+                        )
                     );
                     header = false;
                 }
 
                 string ask =
-                    older ? "Specify start point"
-                    : type == 1 ? "Specify first corner point"
-                    : type == 2 ? "Specify start point"
-                    : "Specify first point";
+                    older ? CadTexts.Get("cmd.common.specify-start-point")
+                    : type == 1 ? CadTexts.Get("cmd.revcloud.specify-first-corner-point")
+                    : type == 2 ? CadTexts.Get("cmd.common.specify-start-point")
+                    : CadTexts.Get("cmd.common.specify-first-point");
                 yield return CadPrompt
                     .ForPoint(ask, null, older ? RevCloudOlderOptions : RevCloudOptions, "Object")
                     .WithoutSnapFromLastPoint();
@@ -102,7 +101,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Style"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Select arc style",
+                        CadTexts.Get("cmd.revcloud.select-arc-style"),
                         new[] { "Normal", "Calligraphy" },
                         calligraphy ? "Calligraphy" : "Normal"
                     );
@@ -223,6 +222,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The options of REVCLOUD run by a routine's command, AutoCAD 2021's older prompt: a freehand cloud, one of an object, or the style.</summary>
+        // not translated: a keyword
         private static readonly string[] RevCloudOlderOptions = { "Arc length", "Object", "Style" };
 
         /// <summary>
@@ -257,7 +257,12 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForDistance("Specify minimum length of arc", null, null, Length(c, least));
+                yield return CadPrompt.ForDistance(
+                    CadTexts.Get("cmd.revcloud.specify-minimum-length-of-arc"),
+                    null,
+                    null,
+                    Length(c, least)
+                );
                 minimum = c.Input.Kind == CadInputKind.Number ? c.Input.Number : least;
 
                 if (minimum > 0.0)
@@ -265,11 +270,16 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Value must be positive and nonzero.");
+                c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
             }
 
             double offered = Math.Max(minimum, most);
-            yield return CadPrompt.ForDistance("Specify maximum length of arc", null, null, Length(c, offered));
+            yield return CadPrompt.ForDistance(
+                CadTexts.Get("cmd.revcloud.specify-maximum-length-of-arc"),
+                null,
+                null,
+                Length(c, offered)
+            );
             double maximum = c.Input.Kind == CadInputKind.Number ? c.Input.Number : offered;
             c.Remember("revcloud.least", minimum);
             c.Remember("revcloud.most", maximum >= minimum ? maximum : minimum);
@@ -284,7 +294,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForDistance(
-                    "Specify approximate length of arc",
+                    CadTexts.Get("cmd.revcloud.specify-approximate-length-of-arc"),
                     null,
                     null,
                     Length(c, approximate)
@@ -297,7 +307,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Value must be positive and nonzero.");
+                c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
             }
         }
 
@@ -417,7 +427,7 @@ namespace OpenCAD2D
 
             while (handle == null)
             {
-                yield return CadPrompt.ForEntity("Select object");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-object"));
 
                 if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
                 {
@@ -428,13 +438,13 @@ namespace OpenCAD2D
 
                 if (!(entity is DxfCurve) || entity is DxfRay || entity is DxfXline || entity is DxfPolyline3d)
                 {
-                    c.Write("Unable to convert object, must be a polyline, spline, or circle.");
+                    c.Write(CadTexts.Get("cmd.revcloud.unable-to-convert-object-must-be"));
                     continue;
                 }
 
                 if (erase && CadLayerEditor.IsLocked(c.Database, entity.Layer))
                 {
-                    c.Write("Object on locked layer.");
+                    c.Write(CadTexts.Get("cmd.revcloud.object-on-locked-layer"));
                     continue;
                 }
 
@@ -447,8 +457,8 @@ namespace OpenCAD2D
                 {
                     c.Write(
                         tooLarge
-                            ? "Unable to convert object, object is too large for the cloud's arcs."
-                            : "Unable to convert object, object is too small for the cloud's arcs."
+                            ? CadTexts.Get("cmd.revcloud.unable-to-convert-object-object-is")
+                            : CadTexts.Get("cmd.revcloud.unable-to-convert-object-object-is-2")
                     );
                     continue;
                 }
@@ -458,7 +468,11 @@ namespace OpenCAD2D
 
             var curve = (DxfCurve)c.Document.FindEntity(handle);
 
-            yield return CadPrompt.ForKeyword("Reverse direction", new[] { "Yes", "No" }, "No");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.revcloud.reverse-direction"),
+                new[] { "Yes", "No" },
+                "No"
+            );
             bool reverse = c.Input.Is("Yes");
             CadSpace space = c.Document.FindSpace(handle);
             double elevation = curve.StartPoint.Z;
@@ -482,7 +496,7 @@ namespace OpenCAD2D
             if (result.Succeeded)
             {
                 RevCloudSettle(c, cloud.Approximate);
-                c.Write("Revision cloud finished.");
+                c.Write(CadTexts.Get("cmd.revcloud.revision-cloud-finished"));
             }
         }
 
@@ -512,7 +526,7 @@ namespace OpenCAD2D
                 };
             }
             yield return CadPrompt
-                .ForPoint("Specify opposite corner", first)
+                .ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), first)
                 .Previewing(
                     RevCloudPreview(c, input => RevCloudOf(cloud, Corners(input.Point), true, false, false, elevation))
                 );
@@ -546,12 +560,19 @@ namespace OpenCAD2D
             {
                 if (corners.Count < 2)
                 {
-                    yield return CadPrompt.ForPoint("Specify next point", corners[corners.Count - 1]);
+                    yield return CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.common.specify-next-point"),
+                        corners[corners.Count - 1]
+                    );
                 }
                 else
                 {
                     yield return CadPrompt
-                        .ForPoint("Specify next point", corners[corners.Count - 1], new[] { "Undo" })
+                        .ForPoint(
+                            CadTexts.Get("cmd.common.specify-next-point"),
+                            corners[corners.Count - 1],
+                            new[] { "Undo" }
+                        )
                         .Previewing(shown);
                 }
 
@@ -571,7 +592,7 @@ namespace OpenCAD2D
 
             if (corners.Count < 3)
             {
-                c.Write("Invalid shape to create revision cloud.");
+                c.Write(CadTexts.Get("cmd.revcloud.invalid-shape-to-create-revision-cloud"));
                 yield break;
             }
 
@@ -589,7 +610,7 @@ namespace OpenCAD2D
             double elevation
         )
         {
-            c.Write("Guide crosshairs along cloud path...");
+            c.Write(CadTexts.Get("cmd.revcloud.guide-crosshairs-along-cloud-path"));
             var vertices = new List<GeoPoint2> { first };
             var random = new Random(0);
             double step = cloud.Next(random);
@@ -598,7 +619,10 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForPoint("Guide crosshairs along cloud path...", vertices[vertices.Count - 1])
+                    .ForPoint(
+                        CadTexts.Get("cmd.revcloud.guide-crosshairs-along-cloud-path"),
+                        vertices[vertices.Count - 1]
+                    )
                     .WithoutColon()
                     .Tracking()
                     .Previewing(
@@ -629,7 +653,7 @@ namespace OpenCAD2D
 
             if (vertices.Count < (closed ? 3 : 2))
             {
-                c.Write("Invalid shape to create revision cloud.");
+                c.Write(CadTexts.Get("cmd.revcloud.invalid-shape-to-create-revision-cloud"));
                 yield break;
             }
 
@@ -637,7 +661,11 @@ namespace OpenCAD2D
 
             if (!closed)
             {
-                yield return CadPrompt.ForKeyword("Reverse direction", new[] { "Yes", "No" }, "No");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.revcloud.reverse-direction"),
+                    new[] { "Yes", "No" },
+                    "No"
+                );
                 reverse = c.Input.Is("Yes");
             }
 
@@ -653,7 +681,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> RevCloudModify(CadCommandContext c, RevCloudLook cloud)
         {
-            yield return CadPrompt.ForEntity("Select polyline to modify");
+            yield return CadPrompt.ForEntity(CadTexts.Get("cmd.revcloud.select-polyline-to-modify"));
 
             if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
             {
@@ -668,7 +696,7 @@ namespace OpenCAD2D
                 || Math.Abs(old.Normal.Z - 1.0) > Tolerance.Default.EqualVector
             )
             {
-                c.Write("Invalid object selected.");
+                c.Write(CadTexts.Get("cmd.revcloud.invalid-object-selected"));
                 yield break;
             }
 
@@ -678,11 +706,15 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 start = RevCloudOn(old, c.Input.Point);
-            yield return CadPrompt.ForPoint("Specify next point", start, new[] { "First point" });
+            yield return CadPrompt.ForPoint(
+                CadTexts.Get("cmd.common.specify-next-point"),
+                start,
+                new[] { "First point" }
+            );
 
             if (c.Input.Is("First point"))
             {
-                yield return CadPrompt.ForPoint("Specify a start point");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.revcloud.specify-a-start-point"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -690,7 +722,7 @@ namespace OpenCAD2D
                 }
 
                 start = RevCloudOn(old, c.Input.Point);
-                yield return CadPrompt.ForPoint("Specify next point", start);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-next-point"), start);
             }
 
             // A first point nearer the start than a little over an arc ends the command, nothing changed and nothing said, as
@@ -726,7 +758,11 @@ namespace OpenCAD2D
                     path.Add(c.Input.Point);
                 }
 
-                yield return CadPrompt.ForPoint("Specify next point", path[path.Count - 1], new[] { "Undo" });
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.common.specify-next-point"),
+                    path[path.Count - 1],
+                    new[] { "Undo" }
+                );
             }
 
             // Enter ends the command with nothing changed, as AutoCAD 2021 does; a point on the cloud has ended the path.
@@ -744,11 +780,11 @@ namespace OpenCAD2D
 
             if (delta <= 1E-9 || (period > 0.0 && Math.Abs(period - delta) <= 1E-9))
             {
-                c.Write("Invalid shape to create revision cloud.");
+                c.Write(CadTexts.Get("cmd.revcloud.invalid-shape-to-create-revision-cloud"));
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Pick a side to erase");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.revcloud.pick-a-side-to-erase"));
 
             if (!c.Input.IsPoint)
             {
@@ -756,7 +792,11 @@ namespace OpenCAD2D
             }
 
             double picked = old.GetParameterAtPoint(old.GetClosestPointTo(P3(c.Input.Point, old.Elevation), false));
-            yield return CadPrompt.ForKeyword("Reverse direction", new[] { "Yes", "No" }, "No");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.revcloud.reverse-direction"),
+                new[] { "Yes", "No" },
+                "No"
+            );
             bool reverse = c.Input.Is("Yes");
 
             // The cloud is cut where the new path starts (S) and ends (E) into the way on from S round to E and the way on from E
@@ -775,7 +815,7 @@ namespace OpenCAD2D
 
             if (arcs.Count < 2)
             {
-                c.Write("Invalid shape to create revision cloud.");
+                c.Write(CadTexts.Get("cmd.revcloud.invalid-shape-to-create-revision-cloud"));
                 yield break;
             }
             List<PeditPoint> kept = erasesFromStart ? RevCloudPart(old, to, from) : RevCloudPart(old, from, to);
@@ -897,7 +937,11 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> RevCloudProperties(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects", entity => RevCloudStored(entity).HasValue))
+            foreach (
+                CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.common.select-objects"), entity =>
+                    RevCloudStored(entity).HasValue
+                )
+            )
             {
                 yield return prompt;
             }
@@ -913,7 +957,11 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForKeyword("Select property to change", new[] { "Arc length" }, null);
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.revcloud.select-property-to-change"),
+                new[] { "Arc length" },
+                null
+            );
 
             if (!c.Input.Is("Arc length"))
             {
@@ -980,6 +1028,7 @@ namespace OpenCAD2D
             }
 
             c.Apply(
+                // not translated: the name of an edit, read by programs
                 updates.Select(u => new CadEditRecord(CadEditRecordKind.Reshaped, u.Handle, "Arc length")).ToList(),
                 s =>
                 {
@@ -1067,7 +1116,7 @@ namespace OpenCAD2D
 
             if (made == null || made.NumberOfVertices < RevCloudFewest)
             {
-                c.Write("Invalid shape to create revision cloud.");
+                c.Write(CadTexts.Get("cmd.revcloud.invalid-shape-to-create-revision-cloud"));
             }
         }
 
@@ -1129,7 +1178,7 @@ namespace OpenCAD2D
 
             if (result.Succeeded && say)
             {
-                c.Write("Revision cloud finished.");
+                c.Write(CadTexts.Get("cmd.revcloud.revision-cloud-finished"));
             }
         }
 

@@ -57,13 +57,77 @@ OutputBaseFilename=OpenCAD2D-Setup-{#AppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+; The setup speaks Windows' language (its display language) where it is one of the ten below, else English, and asks
+; nothing: es-MX takes Spanish, pt-PT the Portuguese of Brazil, and Chinese in the traditional characters takes English,
+; as the app's first start does. /LANG=vietnamese (a Name below) chooses one by hand.
+LanguageDetectionMethod=uilanguage
+ShowLanguageDialog=no
+; Not the language of the setup before: 7.1.0 and older had English alone and recorded it, so an update would stay
+; English for ever.
+UsePreviousLanguage=no
 
+; The app's ten languages in its order, English first since it is taken where none matches. Inno Setup brings eight;
+; Chinese (Simplified) is official only from Inno Setup 7 and Vietnamese not at all, so both are kept in languages\,
+; whatever version of Inno Setup builds the setup.
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "chinesesimplified"; MessagesFile: "languages\ChineseSimplified.isl"
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+Name: "german"; MessagesFile: "compiler:Languages\German.isl"
+Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
+Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+Name: "vietnamese"; MessagesFile: "languages\Vietnamese.isl"
+
+; The texts of this script's own, each in the ten languages (tools\installer\check-languages.py holds them to it). The
+; shortcuts are named OpenCAD2D in every language.
+[CustomMessages]
+english.FileTypes=File types:
+english.AssociateFiles=Associate .dxf and .dwg files with {#AppName}
+english.AssociatingFiles=Associating .dxf and .dwg files...
+english.StartingApp=Starting {#AppName}...
+chinesesimplified.FileTypes=文件类型：
+chinesesimplified.AssociateFiles=将 {#AppName} 设为 .dxf 和 .dwg 文件的打开方式
+chinesesimplified.AssociatingFiles=正在关联 .dxf 和 .dwg 文件...
+chinesesimplified.StartingApp=正在启动 {#AppName}...
+spanish.FileTypes=Tipos de archivo:
+spanish.AssociateFiles=Asociar los archivos .dxf y .dwg a {#AppName}
+spanish.AssociatingFiles=Asociando los archivos .dxf y .dwg...
+spanish.StartingApp=Iniciando {#AppName}...
+brazilianportuguese.FileTypes=Tipos de arquivo:
+brazilianportuguese.AssociateFiles=Associar os arquivos .dxf e .dwg ao {#AppName}
+brazilianportuguese.AssociatingFiles=Associando os arquivos .dxf e .dwg...
+brazilianportuguese.StartingApp=Iniciando o {#AppName}...
+french.FileTypes=Types de fichiers :
+french.AssociateFiles=Associer les fichiers .dxf et .dwg à {#AppName}
+french.AssociatingFiles=Association des fichiers .dxf et .dwg...
+french.StartingApp=Démarrage d’{#AppName}...
+german.FileTypes=Dateitypen:
+german.AssociateFiles={#AppName} als App für .dxf- und .dwg-Dateien festlegen
+german.AssociatingFiles=.dxf- und .dwg-Dateien werden zugeordnet...
+german.StartingApp={#AppName} wird gestartet...
+japanese.FileTypes=ファイルの種類:
+japanese.AssociateFiles=.dxf と .dwg ファイルを {#AppName} に関連付ける
+japanese.AssociatingFiles=.dxf と .dwg ファイルを関連付けています...
+japanese.StartingApp={#AppName} を起動しています...
+korean.FileTypes=파일 형식:
+korean.AssociateFiles=.dxf 및 .dwg 파일을 {#AppName}에 연결
+korean.AssociatingFiles=.dxf 및 .dwg 파일을 연결하는 중...
+korean.StartingApp={#AppName} 시작 중...
+russian.FileTypes=Типы файлов:
+russian.AssociateFiles=Связать файлы .dxf и .dwg с {#AppName}
+russian.AssociatingFiles=Связывание файлов .dxf и .dwg...
+russian.StartingApp=Запуск {#AppName}...
+vietnamese.FileTypes=Loại file:
+vietnamese.AssociateFiles=Đặt {#AppName} làm ứng dụng mở file .dxf và .dwg
+vietnamese.AssociatingFiles=Đang liên kết file .dxf và .dwg...
+vietnamese.StartingApp=Đang khởi động {#AppName}...
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "associate"; Description: "Associate .dxf and .dwg files with {#AppName}"; GroupDescription: "File types:"
+Name: "associate"; Description: "{cm:AssociateFiles}"; GroupDescription: "{cm:FileTypes}"
 
 [Files]
 ; Everything dotnet publish wrote: the exe, the .NET runtime, the libraries, the support folders, Plugins\DrawingInfo, Plugins\DrawRandom and Plugins\HelloWorld; and python\runtime, the Python 3.12 that make-installer.ps1 laid out (with its
@@ -92,11 +156,11 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 ; Writes the ProgID and the Open with entries under HKEY_CURRENT_USER\Software\Classes; shows no window and exits at once.
-Filename: "{app}\{#AppExe}"; Parameters: "--register"; Flags: runhidden; Tasks: associate; StatusMsg: "Associating .dxf and .dwg files..."
+Filename: "{app}\{#AppExe}"; Parameters: "--register"; Flags: runhidden; Tasks: associate; StatusMsg: "{cm:AssociatingFiles}"
 ; Starts the app again at the end of an update the app started itself (Check for Updates runs this setup with /RELAUNCH=1 and exits, so
 ; the Restart Manager has no app left to start again: /NORESTARTAPPLICATIONS keeps it from starting a second one). Not started for any
 ; other setup, and nowait, so that setup ends at once.
-Filename: "{app}\{#AppExe}"; Flags: nowait; Check: RelaunchRequested; StatusMsg: "Starting {#AppName}..."
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: RelaunchRequested; StatusMsg: "{cm:StartingApp}"
 
 [UninstallDelete]
 ; The compiled copies Python writes beside the package opencad2d when a tool imports it from here: made by the app, not by this

@@ -13,32 +13,38 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed partial class HatchSettingsViewModel
     {
-        private const string UseCurrent = "Use Current";
+        private static readonly string UseCurrent = CadTexts.Get("ui.hatch-settings.use-current");
 
         /// <summary>The colours of the colour boxes after Use Current or None: ByLayer, ByBlock and the seven named ones.</summary>
         private static readonly string[] NamedColors =
         {
             "ByLayer",
             "ByBlock",
-            "Red",
-            "Yellow",
-            "Green",
-            "Cyan",
-            "Blue",
-            "Magenta",
-            "White",
+            CadTexts.Get("ui.hatch-settings.red"),
+            CadTexts.Get("ui.hatch-settings.yellow"),
+            CadTexts.Get("ui.hatch-settings.green"),
+            CadTexts.Get("ui.hatch-settings.cyan"),
+            CadTexts.Get("ui.hatch-settings.blue"),
+            CadTexts.Get("ui.hatch-settings.magenta"),
+            CadTexts.Get("ui.hatch-settings.white"),
         };
 
         private static readonly string[] CornerNames =
         {
-            "Bottom left",
-            "Bottom right",
-            "Top right",
-            "Top left",
-            "Center",
+            CadTexts.Get("ui.hatch-settings.bottom-left"),
+            CadTexts.Get("ui.hatch-settings.bottom-right"),
+            CadTexts.Get("ui.hatch-settings.top-right"),
+            CadTexts.Get("ui.hatch-settings.top-left"),
+            CadTexts.Get("ui.hatch-settings.center"),
         };
 
-        private static readonly string[] TransparencyNames = { UseCurrent, "ByLayer", "ByBlock", "Transparency value" };
+        private static readonly string[] TransparencyNames =
+        {
+            UseCurrent,
+            "ByLayer",
+            "ByBlock",
+            CadTexts.Get("ui.hatch-settings.transparency-value"),
+        };
 
         private bool? _specified;
         private bool _storeAsDefault;
@@ -91,7 +97,8 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<string> HatchColors { get; } = new[] { UseCurrent }.Concat(NamedColors).ToList();
 
         /// <summary>Gets the background colours offered: None, then the named ones.</summary>
-        public IReadOnlyList<string> BackgroundColors { get; } = new[] { "None" }.Concat(NamedColors).ToList();
+        public IReadOnlyList<string> BackgroundColors { get; } =
+            new[] { CadTexts.Get("ui.hatch-settings.none") }.Concat(NamedColors).ToList();
 
         /// <summary>Gets or sets the colour a new hatch is drawn in; Use Current for the current colour (HPCOLOR ".").</summary>
         public string HatchColor
@@ -107,7 +114,10 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets the colour behind the lines of the pattern; None for none (HPBACKGROUNDCOLOR ".").</summary>
         public string BackgroundColor
         {
-            get => Settings.BackgroundColor == null ? "None" : ColorText(Settings.BackgroundColor);
+            get =>
+                Settings.BackgroundColor == null
+                    ? CadTexts.Get("ui.hatch-settings.none")
+                    : ColorText(Settings.BackgroundColor);
             set
             {
                 Settings.BackgroundColor = value == null || value == "None" ? null : ColorOf(value);
@@ -189,7 +199,7 @@ namespace OpenCAD2D.Wpf
                     || percent > 90
                 )
                 {
-                    Message = "Requires an integer between 0 and 90.";
+                    Message = CadTexts.Get("ui.hatch-settings.requires-an-integer-between-0-and");
                     Raise(nameof(TransparencyValue));
                     return;
                 }
@@ -361,14 +371,14 @@ namespace OpenCAD2D.Wpf
                     || double.IsInfinity(gap)
                 )
                 {
-                    Message = "Requires numeric value.";
+                    Message = CadTexts.Get("ui.hatch-settings.requires-numeric-value");
                     Raise(nameof(GapTolerance));
                     return;
                 }
 
                 if (gap < 0.0 || gap > 5000.0)
                 {
-                    Message = "Value must be between 0 and 5000.";
+                    Message = CadTexts.Get("ui.hatch-settings.value-must-be-between-0-and");
                     Raise(nameof(GapTolerance));
                     return;
                 }

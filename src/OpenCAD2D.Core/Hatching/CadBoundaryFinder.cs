@@ -4346,6 +4346,41 @@ namespace OpenCAD2D
                         }
                     }
                 }
+
+                // A MINSERT is expanded whole, every cell: only what reaches the box searched is traced, as of the objects of
+                // the space. (23 columns by 57 rows of a block that overlap one another, all far from the face, took more
+                // than 4 GB.)
+                if (search.HasValue && insert is DxfMInsertBlock)
+                {
+                    DisplayBox box = search.Value;
+
+                    int kept = before;
+
+                    for (int i = before; i < raws.Count; i++)
+                    {
+                        Raw raw = raws[i];
+
+                        if (Reaches(new DisplayBox(raw.MinX, raw.MinY, raw.MaxX, raw.MaxY), box, tol))
+                        {
+                            raws[kept++] = raw;
+                        }
+                    }
+
+                    raws.RemoveRange(kept, raws.Count - kept);
+                    kept = curvesBefore;
+
+                    for (int i = curvesBefore; i < curves.Count; i++)
+                    {
+                        CurveSource curve = curves[i];
+
+                        if (Reaches(new DisplayBox(curve.MinX, curve.MinY, curve.MaxX, curve.MaxY), box, tol))
+                        {
+                            curves[kept++] = curve;
+                        }
+                    }
+
+                    curves.RemoveRange(kept, curves.Count - kept);
+                }
             }
         }
 
@@ -5279,7 +5314,9 @@ namespace OpenCAD2D
                 case DxfEllipse ellipse:
                     if (!TryFlatEllipse(ellipse, out GeoEllipse3 flat3, out double pStart, out double pEnd, out _))
                     {
-                        throw new InvalidOperationException("Ellipse does not lie in the XY plane.");
+                        throw new InvalidOperationException(
+                            CadTexts.Get("cmd.boundary-finder.ellipse-does-not-lie-in-the")
+                        );
                     }
 
                     var flat2 = new GeoEllipse2(
@@ -7456,6 +7493,7 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < order.Length; i++)
                 {
+                    CadProgressMeter.Current?.ThrowIfCancelled();
                     Raw a = raws[order[i]];
 
                     for (int j = i + 1; j < order.Length && low(raws[order[j]]) <= high(a) + _tol; j++)

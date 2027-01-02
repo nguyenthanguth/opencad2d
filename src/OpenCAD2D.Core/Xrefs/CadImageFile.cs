@@ -24,10 +24,7 @@ namespace OpenCAD2D
         /// The filter of the dialogs that choose an image file, as AutoCAD's Select Image File dialog groups the types: all of
         /// them first, then each by name.
         /// </summary>
-        internal const string OpenFilter =
-            "All image files|*.bmp;*.rle;*.dib;*.gif;*.jpg;*.jpeg;*.pcx;*.png;*.tga;*.tif;*.tiff"
-            + "|BMP, RLE, DIB (*.bmp;*.rle;*.dib)|*.bmp;*.rle;*.dib|GIF (*.gif)|*.gif|JPEG (*.jpg;*.jpeg)|*.jpg;*.jpeg"
-            + "|PCX (*.pcx)|*.pcx|PNG (*.png)|*.png|TGA (*.tga)|*.tga|TIFF (*.tif;*.tiff)|*.tif;*.tiff";
+        internal static readonly string OpenFilter = CadTexts.Get("cmd.image-file.all-image-files-bmp-rle-dib");
 
         /// <summary>
         /// Whether a path names a picture the presenter attaches: .bmp, .rle, .dib, .gif, .jpg, .jpeg, .pcx, .png, .tga, .tif or

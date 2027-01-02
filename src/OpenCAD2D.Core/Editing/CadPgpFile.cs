@@ -15,11 +15,11 @@ namespace OpenCAD2D
     internal static class CadPgpFile
     {
         private const string Header =
-            "; acad.pgp: the command aliases of OpenCAD2D, one ALIAS, *COMMAND to a line, as AutoCAD's acad.pgp keeps them.";
+            "; acad.pgp: the command aliases of OpenCAD2D, one ALIAS, *COMMAND to a line, as AutoCAD's acad.pgp keeps them."; // not translated: written into acad.pgp
 
-        private const string Section = "; ----------------  User Defined Command Aliases  ----------------";
+        private const string Section = "; ----------------  User Defined Command Aliases  ----------------"; // not translated: written into acad.pgp
 
-        private const string SectionName = "User Defined Command Aliases";
+        private const string SectionName = "User Defined Command Aliases"; // not translated: written into acad.pgp
 
         /// <summary>An alias the file gave a registry: the command it was given, and the one it had before (null for none).</summary>
         internal readonly struct Applied

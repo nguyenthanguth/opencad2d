@@ -61,63 +61,67 @@ namespace OpenCAD2D.Wpf
             Array.AsReadOnly(
                 new[]
                 {
-                    new ViewportConfigurationItem("Single", "-VPORTS SI", new Rect(0, 0, 16, 16)),
                     new ViewportConfigurationItem(
-                        "Two: Vertical",
+                        CadTexts.Get("ui.viewport-configuration.single"),
+                        "-VPORTS SI",
+                        new Rect(0, 0, 16, 16)
+                    ),
+                    new ViewportConfigurationItem(
+                        CadTexts.Get("ui.viewport-configuration.two-vertical"),
                         "-VPORTS 2 Vertical",
                         new Rect(0, 0, 8, 16),
                         new Rect(8, 0, 8, 16)
                     ),
                     new ViewportConfigurationItem(
-                        "Two: Horizontal",
+                        CadTexts.Get("ui.viewport-configuration.two-horizontal"),
                         "-VPORTS 2 Horizontal",
                         new Rect(0, 0, 16, 8),
                         new Rect(0, 8, 16, 8)
                     ),
                     new ViewportConfigurationItem(
-                        "Three: Right",
+                        CadTexts.Get("ui.viewport-configuration.three-right"),
                         "-VPORTS 3 Right",
                         new Rect(0, 0, 8, 8),
                         new Rect(0, 8, 8, 8),
                         new Rect(8, 0, 8, 16)
                     ),
                     new ViewportConfigurationItem(
-                        "Three: Left",
+                        CadTexts.Get("ui.viewport-configuration.three-left"),
                         "-VPORTS 3 Left",
                         new Rect(0, 0, 8, 16),
                         new Rect(8, 0, 8, 8),
                         new Rect(8, 8, 8, 8)
                     ),
                     new ViewportConfigurationItem(
-                        "Three: Above",
+                        CadTexts.Get("ui.viewport-configuration.three-above"),
                         "-VPORTS 3 Above",
                         new Rect(0, 0, 16, 8),
                         new Rect(0, 8, 8, 8),
                         new Rect(8, 8, 8, 8)
                     ),
                     new ViewportConfigurationItem(
-                        "Three: Below",
+                        CadTexts.Get("ui.viewport-configuration.three-below"),
                         "-VPORTS 3 Below",
                         new Rect(0, 0, 8, 8),
                         new Rect(8, 0, 8, 8),
                         new Rect(0, 8, 16, 8)
                     ),
                     new ViewportConfigurationItem(
-                        "Three: Vertical",
+                        CadTexts.Get("ui.viewport-configuration.three-vertical"),
                         "-VPORTS 3 Vertical",
                         new Rect(0, 0, Third, 16),
                         new Rect(Third, 0, Third, 16),
                         new Rect(2 * Third, 0, Third, 16)
                     ),
                     new ViewportConfigurationItem(
-                        "Three: Horizontal",
+                        CadTexts.Get("ui.viewport-configuration.three-horizontal"),
                         "-VPORTS 3 Horizontal",
                         new Rect(0, 0, 16, Third),
                         new Rect(0, Third, 16, Third),
                         new Rect(0, 2 * Third, 16, Third)
                     ),
                     new ViewportConfigurationItem(
-                        "Four: Equal",
+                        CadTexts.Get("ui.viewport-configuration.four-equal"),
                         "-VPORTS 4",
                         new Rect(0, 0, 8, 8),
                         new Rect(8, 0, 8, 8),
@@ -125,7 +129,7 @@ namespace OpenCAD2D.Wpf
                         new Rect(8, 8, 8, 8)
                     ),
                     new ViewportConfigurationItem(
-                        "Four: Right",
+                        CadTexts.Get("ui.viewport-configuration.four-right"),
                         "-VPORTS 4Right",
                         new Rect(0, 0, 11, 16),
                         new Rect(11, 0, 5, Third),
@@ -133,7 +137,7 @@ namespace OpenCAD2D.Wpf
                         new Rect(11, 2 * Third, 5, Third)
                     ),
                     new ViewportConfigurationItem(
-                        "Four: Left",
+                        CadTexts.Get("ui.viewport-configuration.four-left"),
                         "-VPORTS 4Left",
                         new Rect(0, 0, 5, Third),
                         new Rect(0, Third, 5, Third),
@@ -147,12 +151,13 @@ namespace OpenCAD2D.Wpf
         /// Gets the picture of an entry: its tiles as rectangles of one geometry on the 24 grid, filled #4A5361 and edged #C9D1DB a
         /// pixel wide with mitred corners, frozen so that any thread may show it.
         /// </summary>
-        /// <param name="name">The name of an entry of <see cref="Items"/>.</param>
+        /// <param name="name">The name of an entry of <see cref="Items"/>, or its command line.</param>
         /// <returns>The picture; null for a name that is none of them.</returns>
         public static DrawingImage PictureOf(string name)
         {
             ViewportConfigurationItem item = Items.FirstOrDefault(i =>
                 string.Equals(i.Name, name, StringComparison.Ordinal)
+                || string.Equals(i.CommandLine, name, StringComparison.Ordinal)
             );
 
             if (item == null)
@@ -208,8 +213,8 @@ namespace OpenCAD2D.Wpf
     /// <summary>Turns the name of an entry of <see cref="ViewportConfigurationList"/> into its picture, for the image beside the name in the list.</summary>
     public sealed class ViewportPictureConverter : IValueConverter
     {
-        /// <summary>Turns a name into its picture.</summary>
-        /// <param name="value">The name, as a text; anything else counts as no name.</param>
+        /// <summary>Turns a name, or a command line, into its picture.</summary>
+        /// <param name="value">The name or command line, as a text; anything else counts as no name.</param>
         /// <param name="targetType">Not used.</param>
         /// <param name="parameter">Not used.</param>
         /// <param name="culture">Not used.</param>

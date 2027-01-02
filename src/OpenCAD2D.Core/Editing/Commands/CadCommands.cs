@@ -348,7 +348,7 @@ namespace OpenCAD2D
         {
             if (!c.Session.Request(name))
             {
-                c.Write(name + " is shown by the window.");
+                c.Write(CadTexts.Format("cmd.commands.is-shown-by-the-window", name));
             }
 
             yield break;
@@ -366,7 +366,7 @@ namespace OpenCAD2D
 
             if (silent != null)
             {
-                c.Write("Cannot save " + c.Document.FileName + ": " + silent);
+                c.Write(CadTexts.Format("cmd.common.cannot-save", c.Document.FileName, silent));
                 yield break;
             }
 
@@ -407,7 +407,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Saved " + c.Document.FileName + ".");
+                c.Write(CadTexts.Format("cmd.commands.saved", c.Document.FileName));
                 SayLeftOut(c);
                 yield break;
             }
@@ -418,8 +418,8 @@ namespace OpenCAD2D
                 {
                     c.Write(
                         c.Document.HasFile
-                            ? "The drawing was opened from a DXF of R12: save it with Save As."
-                            : "The drawing has no file yet: save it with Save As."
+                            ? CadTexts.Get("cmd.commands.the-drawing-was-opened-from-a")
+                            : CadTexts.Get("cmd.commands.the-drawing-has-no-file-yet")
                     );
                 }
 
@@ -445,7 +445,7 @@ namespace OpenCAD2D
         {
             if (document.LeftOutOfDwg.Length > 0)
             {
-                write("Left out of the DWG: " + document.LeftOutOfDwg + ".");
+                write(CadTexts.Format("cmd.commands.left-out-of-the-dwg", document.LeftOutOfDwg));
             }
 
             foreach (string sentence in document.LeftOutOfDxf)
@@ -456,7 +456,11 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> Regen(CadCommandContext c)
         {
-            c.Write(c.Document.WorkingSpace.IsModel ? "Regenerating model." : "Regenerating layout.");
+            c.Write(
+                c.Document.WorkingSpace.IsModel
+                    ? CadTexts.Get("cmd.common.regenerating")
+                    : CadTexts.Get("cmd.commands.regenerating-layout")
+            );
             CadZoom.Regen(c.Session, stoppable: true);
             yield break;
         }
@@ -465,10 +469,10 @@ namespace OpenCAD2D
         {
             if (!c.Document.CurrentSpace.IsModel)
             {
-                c.Write("Regenerating layout.");
+                c.Write(CadTexts.Get("cmd.commands.regenerating-layout"));
             }
 
-            c.Write("Regenerating model.");
+            c.Write(CadTexts.Get("cmd.common.regenerating"));
             CadZoom.Regen(c.Session, stoppable: true);
             yield break;
         }
@@ -481,8 +485,12 @@ namespace OpenCAD2D
         {
             bool fastBefore = c.Remembered(ViewresFastZoomKey, 1.0) != 0.0;
             yield return CadPrompt
-                .ForKeyword("Do you want fast zooms?", new[] { "Yes", "No" }, fastBefore ? "Y" : "N")
-                .Refusing("Yes or No, please.");
+                .ForKeyword(
+                    CadTexts.Get("cmd.commands.do-you-want-fast-zooms"),
+                    new[] { "Yes", "No" },
+                    fastBefore ? "Y" : "N"
+                )
+                .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
 
             if (c.Input.Kind != CadInputKind.Keyword)
             {
@@ -496,7 +504,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForString(
-                    "Enter circle zoom percent (1-20000)",
+                    CadTexts.Get("cmd.commands.enter-circle-zoom-percent-1-20000"),
                     current.ToString(CultureInfo.InvariantCulture)
                 );
 
@@ -525,7 +533,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Requires an integer between 1 and 20000.");
+                c.Write(CadTexts.Get("cmd.commands.requires-an-integer-between-1-and"));
             }
 
             c.Remember(ViewresFastZoomKey, fast ? 1.0 : 0.0);
@@ -533,7 +541,11 @@ namespace OpenCAD2D
 
             if (next != current || fast != fastBefore)
             {
-                c.Write(c.Document.WorkingSpace.IsModel ? "Regenerating model." : "Regenerating layout.");
+                c.Write(
+                    c.Document.WorkingSpace.IsModel
+                        ? CadTexts.Get("cmd.common.regenerating")
+                        : CadTexts.Get("cmd.commands.regenerating-layout")
+                );
                 CadZoom.Regen(c.Session);
             }
         }
@@ -552,11 +564,11 @@ namespace OpenCAD2D
         };
 
         /// <summary>AutoCAD 2021's refusal for non-numeric text (or a nested 'ZOOM) at ZOOM's main prompt.</summary>
-        internal const string ZoomRefusal = "Requires a distance, numberX, or option keyword.";
+        internal static string ZoomRefusal => CadTexts.Get("cmd.commands.requires-a-distance-numberx-or-option");
 
-        private const string ZoomSubRefusal = "Requires a distance (or numberX).";
+        private static string ZoomSubRefusal => CadTexts.Get("cmd.commands.requires-a-distance-or-numberx");
 
-        private const string PositiveNonZero = "Value must be positive and nonzero.";
+        private static string PositiveNonZero => CadTexts.Get("cmd.common.value-positive-nonzero");
 
         /// <summary>
         /// Reads a ZOOM scale answer: a positive finite factor (or fraction such as <c>1/50</c>), optionally followed by
@@ -605,7 +617,7 @@ namespace OpenCAD2D
 
             if (lockedViewport)
             {
-                c.Write("Viewport is view-locked. Switching to Paper space.");
+                c.Write(CadTexts.Get("cmd.commands.viewport-is-view-locked-switching-to"));
             }
 
             try
@@ -619,7 +631,7 @@ namespace OpenCAD2D
             {
                 if (lockedViewport)
                 {
-                    c.Write("Switching back to Model space.");
+                    c.Write(CadTexts.Get("cmd.commands.switching-back-to-model-space"));
                 }
             }
         }
@@ -644,7 +656,7 @@ namespace OpenCAD2D
                 // AutoCAD 2021 writes a comma before the "or" and breaks the line there, the options on the second.
                 yield return CadPrompt
                     .ForPoint(
-                        "Specify corner of window, enter a scale factor (nX or nXP),",
+                        CadTexts.Get("cmd.commands.specify-corner-of-window-enter-a"),
                         null,
                         ZoomOptions,
                         "real time",
@@ -685,13 +697,13 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Real-time zoom is the mouse wheel's: the view is as it was.");
+                c.Write(CadTexts.Get("cmd.commands.real-time-zoom-is-the-mouse"));
                 yield break;
             }
 
             if (c.Input.Is("Dynamic"))
             {
-                c.Write("Dynamic zoom is the window's rubber-band frame: use Window. The view is as it was.");
+                c.Write(CadTexts.Get("cmd.commands.dynamic-zoom-is-the-windows-rubber"));
                 yield break;
             }
 
@@ -741,7 +753,7 @@ namespace OpenCAD2D
                 // transparent 'ZOOM, so !IsNested lets it zoom normally.
                 if (c.Session.IsTransparent && !c.Session.IsNested)
                 {
-                    c.Write("** Requires a regen, cannot be transparent.");
+                    c.Write(CadTexts.Get("cmd.commands.requires-a-regen-cannot-be-transparent"));
                     yield break;
                 }
 
@@ -790,7 +802,7 @@ namespace OpenCAD2D
             }
             else if (c.Input.Is("Center"))
             {
-                yield return CadPrompt.ForPoint("Specify center point");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.commands.specify-center-point"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -821,7 +833,7 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt.ForPoint(
-                        "Enter magnification or height",
+                        CadTexts.Get("cmd.commands.enter-magnification-or-height"),
                         null,
                         null,
                         Length(c, height),
@@ -836,7 +848,7 @@ namespace OpenCAD2D
                     if (c.Input.IsPoint)
                     {
                         GeoPoint2 first = c.Input.Point;
-                        yield return CadPrompt.ForPoint("Specify second point", first);
+                        yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-second-point"), first);
 
                         if (!c.Input.IsPoint)
                         {
@@ -910,7 +922,13 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForPoint("Enter a scale factor (nX or nXP)", null, null, null, true);
+                    yield return CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.commands.enter-a-scale-factor-nx-or"),
+                        null,
+                        null,
+                        null,
+                        true
+                    );
 
                     if (c.Input.Kind != CadInputKind.Text)
                     {
@@ -988,7 +1006,7 @@ namespace OpenCAD2D
 
                 if (!restored)
                 {
-                    c.Write("No previous view saved.");
+                    c.Write(CadTexts.Get("cmd.commands.no-previous-view-saved"));
                 }
 
                 yield break;
@@ -1003,7 +1021,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    yield return CadPrompt.ForPoint("Specify first corner");
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-corner"));
 
                     if (!c.Input.IsPoint)
                     {
@@ -1013,7 +1031,7 @@ namespace OpenCAD2D
                     first = c.Input.Point;
                 }
 
-                yield return CadPrompt.ForPoint("Specify opposite corner", first);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), first);
 
                 if (!c.Input.IsPoint)
                 {
@@ -1033,7 +1051,7 @@ namespace OpenCAD2D
 
                 if (CadZoom.IsFlat(box))
                 {
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     yield break;
                 }
 
@@ -1244,7 +1262,7 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 start = c.Input.Point;
-                yield return CadPrompt.ForPoint("Specify second point", start);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-second-point"), start);
 
                 if (!c.Input.IsPoint && !c.Input.IsNone)
                 {
@@ -1284,7 +1302,7 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 from = c.Input.Point;
-            yield return CadPrompt.ForPoint("Specify second point", from);
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-second-point"), from);
 
             if (!c.Input.IsPoint && !c.Input.IsNone)
             {
@@ -1318,12 +1336,12 @@ namespace OpenCAD2D
 
             if (current.Length > 0)
             {
-                c.Write("Current osnap modes: " + current);
+                c.Write(CadTexts.Format("cmd.commands.current-osnap-modes", current));
             }
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter list of object snap modes");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.commands.enter-list-of-object-snap-modes"));
 
                 if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
                 {
@@ -1333,7 +1351,7 @@ namespace OpenCAD2D
 
                 if (!CadCommandSession.TryParseSnapModeList(c.Input.Text, out CadSnapModes modes))
                 {
-                    c.Write("Invalid object snap modes.");
+                    c.Write(CadTexts.Get("cmd.commands.invalid-object-snap-modes"));
                     continue;
                 }
 

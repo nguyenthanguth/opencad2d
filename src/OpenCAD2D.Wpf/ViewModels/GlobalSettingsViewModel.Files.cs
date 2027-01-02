@@ -202,7 +202,7 @@ namespace OpenCAD2D.Wpf
     // work on the node selected.
     public sealed partial class GlobalSettingsViewModel
     {
-        internal const string NotAvailable = "Not available in OpenCAD2D yet.";
+        internal static string NotAvailable => CadTexts.Get("ui.global-settings.not-available-in-opencad2d-yet");
 
         private OptionsFileNode _fileSelected;
         private bool _loading;
@@ -388,7 +388,7 @@ namespace OpenCAD2D.Wpf
             {
                 entry.Read = () => folder.Folder;
                 entry.Write = v => folder.Folder = v;
-                entry.Placeholder = "(empty: double-click to type a folder)";
+                entry.Placeholder = CadTexts.Get("ui.global-settings.empty-double-click-to-type-a");
                 entry.Browse = OptionsFileBrowse.Folder;
             }
             else
@@ -421,9 +421,9 @@ namespace OpenCAD2D.Wpf
         private OptionsFileNode WorkingNode()
         {
             OptionsFileNode group = Node(
-                "Working Support File Search Path",
+                CadTexts.Get("ui.global-settings.working-support-file-search-path"),
                 true,
-                "The folders in use, in the order they are searched: those you list under Support File Search Path and Font File Search Path, then the default folders beside OpenCAD2D.Core.dll. Read-only; Browse... opens the selected folder in Explorer."
+                CadTexts.Get("ui.global-settings.the-folders-in-use-in-the")
             );
             IEnumerable<OptionsFileNode> entries = SupportFolders
                 .Concat(FontFolders)
@@ -455,13 +455,34 @@ namespace OpenCAD2D.Wpf
         {
             _fileSelected = null;
             FileNodes.Clear();
-            GlobalSettingRow alternateFont = Row("Text and fonts", "Replacement font (FONTALT)");
-            GlobalSettingRow fontMap = Row("Text and fonts", "Font mapping file (FONTMAP)");
-            GlobalSettingRow plotStyles = Row("Save and export", "Plot style tables folder");
-            GlobalSettingRow templates = Row("Save and export", "Template folder (TEMPLATEPATH)");
-            GlobalSettingRow qnew = Row("Save and export", "Default template for QNEW");
-            GlobalSettingRow saveFolder = Row("Save and export", "Save folder");
-            GlobalSettingRow autosave = Row("Files", "Automatic save file location");
+            GlobalSettingRow alternateFont = Row(
+                CadTexts.Get("ui.global-settings.text-and-fonts"),
+                CadTexts.Get("ui.global-settings.replacement-font-fontalt")
+            );
+            GlobalSettingRow fontMap = Row(
+                CadTexts.Get("ui.global-settings.text-and-fonts"),
+                CadTexts.Get("ui.global-settings.font-mapping-file-fontmap")
+            );
+            GlobalSettingRow plotStyles = Row(
+                CadTexts.Get("ui.global-settings.save-and-export"),
+                CadTexts.Get("ui.global-settings.plot-style-tables-folder")
+            );
+            GlobalSettingRow templates = Row(
+                CadTexts.Get("ui.global-settings.save-and-export"),
+                CadTexts.Get("ui.global-settings.template-folder-templatepath")
+            );
+            GlobalSettingRow qnew = Row(
+                CadTexts.Get("ui.global-settings.save-and-export"),
+                CadTexts.Get("ui.global-settings.default-template-for-qnew")
+            );
+            GlobalSettingRow saveFolder = Row(
+                CadTexts.Get("ui.global-settings.save-and-export"),
+                CadTexts.Get("ui.global-settings.save-folder")
+            );
+            GlobalSettingRow autosave = Row(
+                CadTexts.Get("ui.global-settings.files"),
+                CadTexts.Get("ui.global-settings.automatic-save-file-location-2")
+            );
             string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             string sheetSets = string.IsNullOrEmpty(_working.SheetSetStoreFolder)
                 ? Path.Combine(documents, "OpenCAD2D Sheet Sets")
@@ -471,155 +492,166 @@ namespace OpenCAD2D.Wpf
             string pluginsFolder = _roots.FolderOf(CadSupportKind.Plugins);
 
             FileNodes.Add(
-                ListNode("Support File Search Path", HatchOrderText + " " + LinetypeOrderText, OptionsFileList.Support)
+                ListNode(
+                    CadTexts.Get("ui.global-settings.support-file-search-path"),
+                    CadTexts.Join(HatchOrderText, " ", LinetypeOrderText),
+                    OptionsFileList.Support
+                )
             );
-            FileNodes.Add(ListNode("Font File Search Path", FontOrderText, OptionsFileList.Font, true));
+            FileNodes.Add(
+                ListNode(
+                    CadTexts.Get("ui.global-settings.font-file-search-path"),
+                    FontOrderText,
+                    OptionsFileList.Font,
+                    true
+                )
+            );
             FileNodes.Add(WorkingNode());
             FileNodes.Add(
                 ListNode(
-                    "Trusted Locations",
-                    "The folders AutoLISP and Python code may be loaded from (TRUSTEDPATHS); the folder of the program is always trusted. A \\... at the end of an entry trusts the folders under it too. A folder the app can write in asks first. Security Options, on the System tab, shows the same list.",
+                    CadTexts.Get("ui.global-settings.trusted-locations"),
+                    CadTexts.Get("ui.global-settings.the-folders-autolisp-and-python-code"),
                     OptionsFileList.Trusted
                 )
             );
-            FileNodes.Add(Grey("Device Driver File Search Path"));
-            FileNodes.Add(Grey("Project Files Search Path"));
-            FileNodes.Add(Grey("Customization Files"));
-            FileNodes.Add(Grey("Help and Miscellaneous File Names"));
+            FileNodes.Add(Grey(CadTexts.Get("ui.global-settings.device-driver-file-search-path")));
+            FileNodes.Add(Grey(CadTexts.Get("ui.global-settings.project-files-search-path")));
+            FileNodes.Add(Grey(CadTexts.Get("ui.global-settings.customization-files")));
+            FileNodes.Add(Grey(CadTexts.Get("ui.global-settings.help-and-miscellaneous-file-names")));
 
-            OptionsFileNode lastResort = Node("Last resort font", false);
+            OptionsFileNode lastResort = Node(CadTexts.Get("ui.global-settings.last-resort-font"), false);
             lastResort.IsReadOnly = true;
             lastResort.IsOpenCAD2D = true;
-            lastResort.TextOf = () => "Last resort font (read-only): " + _working.DrawingFont;
-            lastResort.HelpOf = () =>
-                "The font text is drawn in where its font is not found and the alternate font is not found either. Read-only here.";
+            lastResort.TextOf = () =>
+                CadTexts.Format("ui.global-settings.last-resort-font-read-only", _working.DrawingFont);
+            lastResort.HelpOf = () => CadTexts.Get("ui.global-settings.the-font-text-is-drawn-in");
             FileNodes.Add(
                 Under(
                     Node(
-                        "Text Editor, Dictionary, and Font File Names",
+                        CadTexts.Get("ui.global-settings.text-editor-dictionary-and-font-file"),
                         true,
-                        "The fonts used where a text style's font is missing, and the file that maps fonts to others.",
+                        CadTexts.Get("ui.global-settings.the-fonts-used-where-a-text"),
                         true
                     ),
-                    Grey("Text Editor Application"),
-                    Grey("Main Dictionary"),
-                    Grey("Custom Dictionary Files"),
+                    Grey(CadTexts.Get("ui.global-settings.text-editor-application")),
+                    Grey(CadTexts.Get("ui.global-settings.main-dictionary")),
+                    Grey(CadTexts.Get("ui.global-settings.custom-dictionary-files")),
                     RowNode(
-                        "Alternate Font File",
-                        "FONTALT: the font text is drawn in where its font is not found. Browse... takes the name of a font file; a font family installed in Windows can be typed. A font not found is drawn in OpenCAD2D ISO (opencad2d), the single-stroke font of the app, by default.",
+                        CadTexts.Get("ui.global-settings.alternate-font-file"),
+                        CadTexts.Get("ui.global-settings.fontalt-the-font-text-is-drawn"),
                         alternateFont,
-                        "(none)",
+                        CadTexts.Get("ui.global-settings.none-2"),
                         OptionsFileBrowse.FontFile,
-                        "Fonts (*.shx;*.ttf;*.ttc;*.otf)|*.shx;*.ttf;*.ttc;*.otf|All files (*.*)|*.*",
+                        CadTexts.Get("ui.global-settings.fonts-shx-ttf-ttc-otf-shx"),
                         true
                     ),
                     lastResort,
                     RowNode(
-                        "Font Mapping File",
-                        "FONTMAP: a file that maps fonts to others, one pair to a line (Arial;simplex.shx). Empty for none.",
+                        CadTexts.Get("ui.global-settings.font-mapping-file"),
+                        CadTexts.Get("ui.global-settings.fontmap-a-file-that-maps-fonts"),
                         fontMap,
-                        "(none)",
+                        CadTexts.Get("ui.global-settings.none-2"),
                         OptionsFileBrowse.File,
-                        "Font mapping files (*.fmp)|*.fmp|All files (*.*)|*.*"
+                        CadTexts.Get("ui.global-settings.font-mapping-files-fmp-fmp-all")
                     )
                 )
             );
-            FileNodes.Add(Grey("Print File, Spooler, and Prolog Section Names"));
+            FileNodes.Add(Grey(CadTexts.Get("ui.global-settings.print-file-spooler-and-prolog-section")));
             FileNodes.Add(
                 Under(
                     Node(
-                        "Printer Support File Path",
+                        CadTexts.Get("ui.global-settings.printer-support-file-path"),
                         true,
-                        "The folders plot devices, their descriptions and plot style tables are looked for in.",
+                        CadTexts.Get("ui.global-settings.the-folders-plot-devices-their-descriptions"),
                         true
                     ),
-                    Grey("Printer Configuration Search Path"),
-                    Grey("Printer Description File Search Path"),
+                    Grey(CadTexts.Get("ui.global-settings.printer-configuration-search-path")),
+                    Grey(CadTexts.Get("ui.global-settings.printer-description-file-search-path")),
                     RowNode(
-                        "Plot Style Table Search Path",
-                        "The folder plot style tables (.ctb and .stb) are kept in. Empty: the default folder, "
-                            + plotStyleFolder
-                            + ", which holds the built-in tables.",
+                        CadTexts.Get("ui.global-settings.plot-style-table-search-path"),
+                        CadTexts.Format("ui.global-settings.the-folder-plot-style-tables-ctb", plotStyleFolder),
                         plotStyles,
-                        "(default) " + plotStyleFolder,
+                        CadTexts.Format("ui.global-settings.default", plotStyleFolder),
                         OptionsFileBrowse.Folder
                     )
                 )
             );
             FileNodes.Add(
                 RowNode(
-                    "Automatic Save File Location",
-                    "SAVEFILEPATH: the folder autosave writes copies of untitled drawings to. Empty: "
-                        + GlobalSettings.DefaultAutosaveFolder
-                        + ". A drawing with a file is saved aside beside it.",
+                    CadTexts.Get("ui.global-settings.automatic-save-file-location"),
+                    CadTexts.Format(
+                        "ui.global-settings.savefilepath-the-folder-autosave-writes-copies",
+                        GlobalSettings.DefaultAutosaveFolder
+                    ),
                     autosave,
-                    "(default) " + GlobalSettings.DefaultAutosaveFolder,
+                    CadTexts.Format("ui.global-settings.default", GlobalSettings.DefaultAutosaveFolder),
                     OptionsFileBrowse.Folder
                 )
             );
-            FileNodes.Add(Grey("Color Book Locations"));
-            FileNodes.Add(Grey("Data Sources Location"));
+            FileNodes.Add(Grey(CadTexts.Get("ui.global-settings.color-book-locations")));
+            FileNodes.Add(Grey(CadTexts.Get("ui.global-settings.data-sources-location")));
             FileNodes.Add(
                 Under(
                     Node(
-                        "Template Settings",
+                        CadTexts.Get("ui.global-settings.template-settings"),
                         true,
-                        "Where templates are kept and the template QNEW starts a new drawing from.",
+                        CadTexts.Get("ui.global-settings.where-templates-are-kept-and-the"),
                         true
                     ),
                     RowNode(
-                        "Drawing Template File Location",
-                        "TEMPLATEPATH: the folder NEW's Select Template starts in. Empty: the DrawingTemplates folder beside OpenCAD2D.Core.dll ("
-                            + GlobalSettings.DefaultTemplateFolder
-                            + ").",
+                        CadTexts.Get("ui.global-settings.drawing-template-file-location"),
+                        CadTexts.Format(
+                            "ui.global-settings.templatepath-the-folder-news-select-template",
+                            GlobalSettings.DefaultTemplateFolder
+                        ),
                         templates,
-                        "(default) " + GlobalSettings.DefaultTemplateFolder,
+                        CadTexts.Format("ui.global-settings.default", GlobalSettings.DefaultTemplateFolder),
                         OptionsFileBrowse.Folder
                     ),
                     Under(
                         Node(
-                            "Sheet Set Template File Location",
+                            CadTexts.Get("ui.global-settings.sheet-set-template-file-location"),
                             true,
-                            "The folder the new sheet set wizard offers for the .dst file. Read-only here; NEWSHEETSET changes it."
+                            CadTexts.Get("ui.global-settings.the-folder-the-new-sheet-set")
                         ),
                         ReadOnlyEntry(sheetSets, sheetSets)
                     ),
                     RowNode(
-                        "Default Template File Name for QNEW",
-                        "The template QNEW starts a new drawing from: a .dwt, .dwg or .dxf, with its folder or in the template folder. Empty: the built-in metric template.",
+                        CadTexts.Get("ui.global-settings.default-template-file-name-for-qnew"),
+                        CadTexts.Get("ui.global-settings.the-template-qnew-starts-a-new"),
                         qnew,
-                        "(none: the built-in metric template)",
+                        CadTexts.Get("ui.global-settings.none-the-built-in-metric-template"),
                         OptionsFileBrowse.File,
-                        "Drawing templates (*.dwt;*.dwg;*.dxf)|*.dwt;*.dwg;*.dxf|All files (*.*)|*.*"
+                        CadTexts.Get("ui.global-settings.drawing-templates-dwt-dwg-dxf-dwt")
                     ),
-                    Grey("Default Template for Sheet Creation and Page Setup Overrides")
+                    Grey(CadTexts.Get("ui.global-settings.default-template-for-sheet-creation-and"))
                 )
             );
-            FileNodes.Add(Grey("Tool Palettes File Locations"));
-            FileNodes.Add(Grey("Authoring Palette File Locations"));
-            FileNodes.Add(Grey("Log File Location"));
-            FileNodes.Add(Grey("Action Recorder Settings"));
-            FileNodes.Add(Grey("Plot and Publish Log File Location"));
+            FileNodes.Add(Grey(CadTexts.Get("ui.global-settings.tool-palettes-file-locations")));
+            FileNodes.Add(Grey(CadTexts.Get("ui.global-settings.authoring-palette-file-locations")));
+            FileNodes.Add(Grey(CadTexts.Get("ui.global-settings.log-file-location")));
+            FileNodes.Add(Grey(CadTexts.Get("ui.global-settings.action-recorder-settings")));
+            FileNodes.Add(Grey(CadTexts.Get("ui.global-settings.plot-and-publish-log-file-location")));
             FileNodes.Add(
                 Under(
                     Node(
-                        "Temporary Drawing File Location",
+                        CadTexts.Get("ui.global-settings.temporary-drawing-file-location"),
                         true,
-                        "Where temporary files are made: the Windows temp folder. Read-only here."
+                        CadTexts.Get("ui.global-settings.where-temporary-files-are-made-the")
                     ),
                     ReadOnlyEntry(temporary, temporary)
                 )
             );
-            FileNodes.Add(Grey("Temporary External Reference File Location"));
-            FileNodes.Add(Grey("Texture Maps Search Path"));
-            FileNodes.Add(Grey("i-drop Associated File Location"));
-            FileNodes.Add(Grey("DGN Mapping Setups Location"));
+            FileNodes.Add(Grey(CadTexts.Get("ui.global-settings.temporary-external-reference-file-location")));
+            FileNodes.Add(Grey(CadTexts.Get("ui.global-settings.texture-maps-search-path")));
+            FileNodes.Add(Grey(CadTexts.Get("ui.global-settings.i-drop-associated-file-location")));
+            FileNodes.Add(Grey(CadTexts.Get("ui.global-settings.dgn-mapping-setups-location")));
             FileNodes.Add(
                 RowNode(
-                    "Drawing Save Location",
-                    "The folder drawings are saved and exported to. Empty: your Documents folder (" + documents + ").",
+                    CadTexts.Get("ui.global-settings.drawing-save-location"),
+                    CadTexts.Format("ui.global-settings.the-folder-drawings-are-saved-and", documents),
                     saveFolder,
-                    "(default) " + documents,
+                    CadTexts.Format("ui.global-settings.default", documents),
                     OptionsFileBrowse.Folder
                 )
             );
@@ -628,49 +660,56 @@ namespace OpenCAD2D.Wpf
             if (IsPythonUsed)
             {
                 OptionsFileNode executable = ValueNode(
-                    "Python Executable",
-                    "The CPython 3.11 to 3.15 (64-bit) that each Python tool and PYRUN make their own environment from: a python.exe or its folder. Empty: found automatically (the Python launcher's registry, newest first, else the Python the setup carries). Each tool has its own packages in an environment of its own, never those of this Python.",
+                    CadTexts.Get("ui.global-settings.python-executable"),
+                    CadTexts.Get("ui.global-settings.the-cpython-3-11-to-3"),
                     () => PythonPath ?? string.Empty,
                     v => PythonPath = v,
-                    "(automatic)",
+                    CadTexts.Get("ui.global-settings.automatic"),
                     OptionsFileBrowse.Python,
                     null,
                     false,
                     true
                 );
                 executable.HelpOf = () =>
-                    "The Python each Python tool and PYRUN make their own environment from: CPython 3.11 to 3.15, 64-bit. Empty: found automatically. Found: "
-                    + PythonFound
-                    + " ("
-                    + PythonSource
-                    + ")."
-                    + (
-                        HasPythonPassedOver
-                            ? " Passed over: " + string.Join("; ", PythonPassedOver) + "."
-                            : string.Empty
-                    )
-                    + (
-                        HasPythonStarted
-                            ? " A Python tool is running in this session: a change takes effect when its process starts again (unload the tool, or restart the app)."
-                            : string.Empty
+                {
+                    string help = CadTexts.Format(
+                        "ui.global-settings.the-python-each-python-tool-found",
+                        PythonFound,
+                        PythonSource
                     );
+                    string passedOver = HasPythonPassedOver
+                        ? CadTexts.Format(
+                            "ui.global-settings.passed-over",
+                            PythonPassedOver.Aggregate((a, b) => CadTexts.Join(a, "; ", b))
+                        )
+                        : string.Empty;
+                    string started = HasPythonStarted
+                        ? CadTexts.Get("ui.global-settings.a-python-tool-is-running")
+                        : string.Empty;
+                    return CadTexts.Join(help, passedOver, started);
+                };
                 OptionsFileNode suite = Node(
-                    "Python Startup Suite (read-only)",
+                    CadTexts.Get("ui.global-settings.python-startup-suite-read-only"),
                     true,
-                    "The Python tools loaded at every start, in the order they load. Read-only: tick At start of a tool in Load/Unload Applications (APPLOAD) to change it."
+                    CadTexts.Get("ui.global-settings.the-python-tools-loaded-at-every")
                 );
                 OptionsFileNode[] suiteEntries =
                     _working.PythonStartupSuite.Count == 0
-                        ? new[] { ReadOnlyEntry("None") }
+                        ? new[] { ReadOnlyEntry(CadTexts.Get("ui.global-settings.none")) }
                         : _working.PythonStartupSuite.Select(f => ReadOnlyEntry(f)).ToArray();
                 DefaultFolderRow pythons = DefaultPythonFolders.FirstOrDefault();
                 OptionsFileNode pythonsFolder = Node(
-                    "Pythons folder (read-only)",
+                    CadTexts.Get("ui.global-settings.pythons-folder-read-only"),
                     true,
-                    "The Pythons folder beside OpenCAD2D.Core.dll: each folder in it that holds a requirements.txt is a Python tool loaded once at start. Read-only; Browse... opens it in Explorer."
+                    CadTexts.Get("ui.global-settings.the-pythons-folder-beside-opencad2d-core")
                 );
                 OptionsFileNode python = Under(
-                    Node("Python", true, "Where the Python tools run.", true),
+                    Node(
+                        CadTexts.Get("ui.global-settings.python"),
+                        true,
+                        CadTexts.Get("ui.global-settings.where-the-python-tools-run"),
+                        true
+                    ),
                     executable,
                     Under(suite, suiteEntries),
                     pythons == null
@@ -683,11 +722,11 @@ namespace OpenCAD2D.Wpf
 
             OptionsFileNode plugins = Under(
                 Node(
-                    "Plugins folder (read-only)",
+                    CadTexts.Get("ui.global-settings.plugins-folder-read-only"),
                     true,
-                    "The Plugins folder beside the exe: every .dll in it, and every folder of .dll files, is loaded as a plugin at every start. Read-only; Browse... opens it in Explorer."
+                    CadTexts.Get("ui.global-settings.the-plugins-folder-beside-the-exe")
                 ),
-                ReadOnlyEntry(pluginsFolder ?? "(not found)", pluginsFolder)
+                ReadOnlyEntry(pluginsFolder ?? CadTexts.Get("ui.global-settings.not-found"), pluginsFolder)
             );
             plugins.IsOpenCAD2D = true;
             FileNodes.Add(plugins);

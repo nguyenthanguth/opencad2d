@@ -15,6 +15,8 @@ namespace OpenCAD2D.UnitTest
     /// text style comes as <c>grid$0$MYSTYLE</c>; a dimension in Standard comes in <c>grid$0$Standard</c>, with
     /// <c>grid$0$Standard</c> for its text style, the drawing's own Standard left as it is.
     /// </summary>
+    // Alone: it asks where the words of a history line came from, which a thousand lines of another test push out.
+    [Collection(ViewerSpeedCollection.Name)]
     public class XbindDimensionStyleTests : IDisposable
     {
         private readonly string _folder = Path.Combine(
@@ -106,6 +108,28 @@ namespace OpenCAD2D.UnitTest
             session = Session(document);
             Run(session, "-XREF", "A", grid, P(0, 0), Enter, Enter, Enter);
             return document;
+        }
+
+        [Fact]
+        public void Xbind_TheDialog_SaysWhatItBoundInASentenceOfItsOwn()
+        {
+            Host(out CadCommandSession session);
+
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "XBIND")
+                {
+                    var asked = (CadXbindRequest)e.Payload;
+                    asked.ToBind.Add(new System.Collections.Generic.KeyValuePair<string, string>("Block", "grid|TAG"));
+                    asked.IsAccepted = true;
+                    e.Handled = true;
+                }
+            };
+
+            Run(session, "XBIND");
+
+            Assert.Equal("1 Block(s) bound.", session.History.Last());
+            Assert.DoesNotContain("Block", LanguageCommandTests.Values(session.History.Last()));
         }
 
         [Fact]

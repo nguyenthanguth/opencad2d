@@ -33,7 +33,7 @@ namespace OpenCAD2D.Wpf
             nameof(OkText),
             typeof(string),
             typeof(SheetSetDialogFrame),
-            new PropertyMetadata("OK")
+            new PropertyMetadata(CadTexts.Get("ui.sheet-set-dialogs.ok"))
         );
 
         /// <summary>Whether OK is live.</summary>

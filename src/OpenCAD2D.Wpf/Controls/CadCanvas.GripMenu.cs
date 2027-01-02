@@ -25,6 +25,8 @@ namespace OpenCAD2D.Wpf
         private static readonly Brush MenuInk = Solid(0x000000);
         private static readonly Brush MenuGreyInk = Solid(0x6D6D6D);
         private static readonly Brush MenuShadow = Frozen(new SolidColorBrush(Color.FromArgb(26, 0, 0, 0)));
+
+        // not translated: a font
         private static readonly Typeface MenuFace = new Typeface("Segoe UI");
         private const double MenuRowHeight = 22.0;
         private const double MenuPad = 3.0;

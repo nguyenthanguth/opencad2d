@@ -20,8 +20,9 @@ namespace OpenCAD2D
             if (!c.Session.Request(request, c.Document))
             {
                 c.Write(
-                    "The Sheet Set Manager is a palette of the window; there is none to "
-                        + (request == "SHEETSET" ? "show." : "close.")
+                    request == "SHEETSET"
+                        ? CadTexts.Get("cmd.sheet-sets.there-is-none-to-show")
+                        : CadTexts.Get("cmd.sheet-sets.there-is-none-to-close")
                 );
             }
 

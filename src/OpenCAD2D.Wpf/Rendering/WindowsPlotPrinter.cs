@@ -201,7 +201,11 @@ namespace OpenCAD2D.Wpf
             catch (PrintSystemException exception)
             {
                 throw new InvalidOperationException(
-                    "The printer " + _fullName + " did not take the plot: " + exception.Message,
+                    CadTexts.Format(
+                        "ui.windows-plot-printer.the-printer-did-not-take-the",
+                        _fullName,
+                        exception.Message
+                    ),
                     exception
                 );
             }
@@ -304,7 +308,9 @@ namespace OpenCAD2D.Wpf
                 }
 
                 return found
-                    ?? throw new InvalidOperationException("The printer " + _fullName + " is no longer there.");
+                    ?? throw new InvalidOperationException(
+                        CadTexts.Format("ui.windows-plot-printer.the-printer-is-no-longer-there", _fullName)
+                    );
             }
         }
 
@@ -391,7 +397,7 @@ namespace OpenCAD2D.Wpf
 
             if (raw.Length == 0 || raw == "Unknown")
             {
-                return "Custom "
+                return "Custom " // not translated: a paper size's name
                     + width.ToString("0.##", CultureInfo.InvariantCulture)
                     + " x "
                     + height.ToString("0.##", CultureInfo.InvariantCulture);

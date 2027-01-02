@@ -48,7 +48,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             XElement panel = XDocument
                 .Load(Path.Combine(folder.FullName, "src", "OpenCAD2D.Wpf", "Controls", "CadWorkspace.xaml"))
                 .Descendants()
-                .Single(e => e.Name.LocalName == "RibbonPanel" && (string)e.Attribute("Title") == "Layout Viewports");
+                .Single(e =>
+                    e.Name.LocalName == "RibbonPanel"
+                    && DialogXaml.English((string)e.Attribute("Title")) == "Layout Viewports"
+                );
 
             Assert.Equal("{Binding ViewportsLauncherCommand}", (string)panel.Attribute("Launcher"));
         }

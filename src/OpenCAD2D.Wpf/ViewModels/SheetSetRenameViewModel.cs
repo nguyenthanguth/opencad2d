@@ -54,7 +54,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the dialog's title: "Rename &amp; Renumber Sheet".</summary>
-        public override string Title => Titled("Rename & Renumber Sheet");
+        public override string Title => Titled(CadTexts.Get("ui.sheet-set-rename.rename-renumber-sheet"));
 
         /// <summary>Gets the ID of the sheet the dialog shows now.</summary>
         public string SheetId => _sheetId;
@@ -208,12 +208,12 @@ namespace OpenCAD2D.Wpf
                 string name = _fileName.Trim();
                 if (name.Length == 0)
                 {
-                    return "A sheet needs a file name.";
+                    return CadTexts.Get("ui.sheet-set-rename.a-sheet-needs-a-file-name");
                 }
 
                 if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
                 {
-                    return "The file name \"" + name + "\" holds a character a file cannot.";
+                    return CadTexts.Format("ui.sheet-set-rename.the-file-name-holds-a-character", name);
                 }
 
                 string target = DwgName(name);
@@ -228,7 +228,7 @@ namespace OpenCAD2D.Wpf
                     && System.IO.File.Exists(Path.Combine(_folderPath, target))
                 )
                 {
-                    return target + " already exists in this folder.";
+                    return CadTexts.Format("ui.sheet-set-rename.already-exists-in-this-folder", target);
                 }
             }
 
@@ -388,9 +388,8 @@ namespace OpenCAD2D.Wpf
             {
                 Notice =
                     _renameFile || FileChanges
-                        ? _currentFile
-                            + " is open in this session. It is saved, renamed and reopened under the new name at OK."
-                        : _currentFile + " is open in this session. It is saved and reopened at OK.";
+                        ? CadTexts.Format("ui.sheet-set-rename.is-open-in-this-session-it", _currentFile)
+                        : CadTexts.Format("ui.sheet-set-rename.is-open-in-this-session-it-2", _currentFile);
             }
 
             Revalidate();

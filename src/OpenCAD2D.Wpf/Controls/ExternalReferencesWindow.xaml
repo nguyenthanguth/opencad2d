@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-    Title="External References"
+    Title="{local:T ui.external-references.title.external-references}"
     Width="460"
     Height="760"
     WindowStyle="None"
@@ -65,7 +65,7 @@
                                 FontSize="10"
                                 Foreground="{StaticResource GhTextMuted}"
                             />
-                            <TextBlock Text="Attach DWG…" />
+                            <TextBlock Text="{local:T ui.external-references.attach-dwg}" />
                         </DockPanel>
                     </MenuItem.Header>
                 </MenuItem>
@@ -79,7 +79,7 @@
                                 FontSize="10"
                                 Foreground="{StaticResource GhTextMuted}"
                             />
-                            <TextBlock Text="Attach Image…" />
+                            <TextBlock Text="{local:T ui.external-references.attach-image}" />
                         </DockPanel>
                     </MenuItem.Header>
                 </MenuItem>
@@ -93,31 +93,43 @@
                                 FontSize="10"
                                 Foreground="{StaticResource GhTextMuted}"
                             />
-                            <TextBlock Text="Attach PDF…" />
+                            <TextBlock Text="{local:T ui.external-references.attach-pdf}" />
                         </DockPanel>
                     </MenuItem.Header>
                 </MenuItem>
                 <Separator Style="{StaticResource GhMenuSeparator}" />
-                <MenuItem Style="{StaticResource GhMenuItem}" IsEnabled="False" Header="Attach DWF…   not offered" />
-                <MenuItem Style="{StaticResource GhMenuItem}" IsEnabled="False" Header="Attach DGN…   not offered" />
-
                 <MenuItem
                     Style="{StaticResource GhMenuItem}"
                     IsEnabled="False"
-                    Header="Attach Point Cloud…   not offered"
+                    Header="{local:T ui.external-references.attach-dwf-not-offered}"
                 />
                 <MenuItem
                     Style="{StaticResource GhMenuItem}"
                     IsEnabled="False"
-                    Header="Attach Coordination Model…   not offered"
+                    Header="{local:T ui.external-references.attach-dgn-not-offered}"
+                />
+
+                <MenuItem
+                    Style="{StaticResource GhMenuItem}"
+                    IsEnabled="False"
+                    Header="{local:T ui.external-references.attach-point-cloud-not-offered}"
+                />
+                <MenuItem
+                    Style="{StaticResource GhMenuItem}"
+                    IsEnabled="False"
+                    Header="{local:T ui.external-references.attach-coordination-model-not-offered}"
                 />
             </ContextMenu>
 
             <ContextMenu x:Key="RefreshMenu" Style="{StaticResource GhContextMenu}">
-                <MenuItem Style="{StaticResource GhMenuItem}" Header="Refresh" Command="{Binding RefreshCommand}" />
                 <MenuItem
                     Style="{StaticResource GhMenuItem}"
-                    Header="Reload All References"
+                    Header="{local:T ui.external-references.refresh}"
+                    Command="{Binding RefreshCommand}"
+                />
+                <MenuItem
+                    Style="{StaticResource GhMenuItem}"
+                    Header="{local:T ui.external-references.reload-all-references}"
                     Command="{Binding ReloadAllCommand}"
                 />
             </ContextMenu>
@@ -125,22 +137,22 @@
             <ContextMenu x:Key="PathMenu" Style="{StaticResource GhContextMenu}">
                 <MenuItem
                     Style="{StaticResource GhMenuItem}"
-                    Header="Make Absolute"
+                    Header="{local:T ui.external-references.make-absolute}"
                     Command="{Binding MakeAbsoluteCommand}"
                 />
                 <MenuItem
                     Style="{StaticResource GhMenuItem}"
-                    Header="Make Relative"
+                    Header="{local:T ui.external-references.make-relative}"
                     Command="{Binding MakeRelativeCommand}"
                 />
                 <MenuItem
                     Style="{StaticResource GhMenuItem}"
-                    Header="Remove Path"
+                    Header="{local:T ui.external-references.remove-path}"
                     Command="{Binding RemovePathCommand}"
                 />
                 <MenuItem
                     Style="{StaticResource GhMenuItem}"
-                    Header="Select New Path…"
+                    Header="{local:T ui.external-references.select-new-path}"
                     Click="OnSelectNewPath"
                     IsEnabled="{Binding IsOwn}"
                 />
@@ -183,10 +195,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.external-references.tip.close}"
                     />
                     <TextBlock
-                        Text="EXTERNAL REFERENCES"
+                        Text="{local:T ui.external-references.heading}"
                         FontSize="11"
                         FontWeight="Medium"
                         Foreground="{StaticResource GhTextMuted}"
@@ -207,7 +219,7 @@
                         Style="{StaticResource XrefTool}"
                         Click="OnMenuButton"
                         Tag="AttachMenu"
-                        AutomationProperties.Name="Attach"
+                        AutomationProperties.Name="{local:T ui.external-references.reader.attach}"
                     >
                         <StackPanel Orientation="Horizontal">
                             <Path
@@ -219,14 +231,14 @@
                                 Stretch="Uniform"
                                 Margin="0,0,4,0"
                             />
-                            <TextBlock Text="Attach ▾" />
+                            <TextBlock Text="{local:T ui.external-references.attach}" />
                         </StackPanel>
                     </Button>
                     <Button
                         Style="{StaticResource XrefTool}"
                         Click="OnMenuButton"
                         Tag="RefreshMenu"
-                        AutomationProperties.Name="Refresh"
+                        AutomationProperties.Name="{local:T ui.external-references.reader.refresh}"
                     >
                         <StackPanel Orientation="Horizontal">
                             <Path
@@ -238,14 +250,14 @@
                                 Stretch="Uniform"
                                 Margin="0,0,4,0"
                             />
-                            <TextBlock Text="Refresh ▾" />
+                            <TextBlock Text="{local:T ui.external-references.refresh-2}" />
                         </StackPanel>
                     </Button>
                     <Button
                         Style="{StaticResource XrefTool}"
                         Click="OnMenuButton"
                         Tag="PathMenu"
-                        AutomationProperties.Name="Change Path"
+                        AutomationProperties.Name="{local:T ui.external-references.reader.change-path}"
                     >
                         <StackPanel Orientation="Horizontal">
                             <Path
@@ -257,7 +269,7 @@
                                 Stretch="Uniform"
                                 Margin="0,0,4,0"
                             />
-                            <TextBlock Text="Change Path ▾" />
+                            <TextBlock Text="{local:T ui.external-references.change-path}" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -283,8 +295,8 @@
                             Style="{StaticResource XrefViewToggle}"
                             GroupName="View"
                             IsChecked="{Binding IsTreeView, Mode=TwoWay}"
-                            ToolTip="Tree view"
-                            AutomationProperties.Name="Tree view"
+                            ToolTip="{local:T ui.external-references.tip.tree-view}"
+                            AutomationProperties.Name="{local:T ui.external-references.reader.tree-view}"
                         >
                             <Path
                                 Data="M4 4v16M4 8h6M4 16h6M14 8h6M14 16h6"
@@ -301,8 +313,8 @@
                             Style="{StaticResource XrefViewToggle}"
                             GroupName="View"
                             IsChecked="True"
-                            ToolTip="List view"
-                            AutomationProperties.Name="List view"
+                            ToolTip="{local:T ui.external-references.tip.list-view}"
+                            AutomationProperties.Name="{local:T ui.external-references.reader.list-view}"
                         >
                             <Path
                                 Data="M4 6h16M4 12h16M4 18h16"
@@ -313,7 +325,11 @@
                                 Stretch="Uniform"
                             />
                         </RadioButton>
-                        <TextBlock Text="File References" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock
+                            Text="{local:T ui.external-references.file-references}"
+                            FontWeight="SemiBold"
+                            VerticalAlignment="Center"
+                        />
                     </DockPanel>
 
                     <Border
@@ -333,14 +349,18 @@
                             >
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="1.3*" />
-                                    <ColumnDefinition Width="104" />
-                                    <ColumnDefinition Width="60" />
-                                    <ColumnDefinition Width="58" />
+                                    <ColumnDefinition Width="Auto" MinWidth="104" />
+                                    <ColumnDefinition Width="Auto" MinWidth="60" />
+                                    <ColumnDefinition Width="Auto" MinWidth="58" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Reference Name" Margin="8,4" />
-                                <TextBlock Grid.Column="1" Text="Status" Margin="8,4" />
-                                <TextBlock Grid.Column="2" Text="Size" Margin="8,4" />
-                                <TextBlock Grid.Column="3" Text="Type" Margin="8,4" />
+                                <TextBlock Text="{local:T ui.external-references.reference-name}" Margin="8,4" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Text="{local:T ui.external-references.status}"
+                                    Margin="8,4"
+                                />
+                                <TextBlock Grid.Column="2" Text="{local:T ui.external-references.size}" Margin="8,4" />
+                                <TextBlock Grid.Column="3" Text="{local:T ui.external-references.type}" Margin="8,4" />
                             </Grid>
                             <ListBox
                                 x:Name="References"
@@ -351,7 +371,7 @@
                                 Background="Transparent"
                                 BorderThickness="0"
                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                AutomationProperties.Name="File References"
+                                AutomationProperties.Name="{local:T ui.external-references.reader.file-references}"
                                 MouseDoubleClick="OnRowDoubleClick"
                             >
                                 <ListBox.ItemContainerStyle>
@@ -393,32 +413,32 @@
                                                 >
                                                     <MenuItem
                                                         Style="{StaticResource GhMenuItem}"
-                                                        Header="Open"
+                                                        Header="{local:T ui.external-references.open}"
                                                         Command="{Binding OpenCommand}"
                                                     />
                                                     <MenuItem
                                                         Style="{StaticResource GhMenuItem}"
-                                                        Header="Attach…"
+                                                        Header="{local:T ui.external-references.attach-2}"
                                                         Command="{Binding AttachDxfCommand}"
                                                     />
                                                     <MenuItem
                                                         Style="{StaticResource GhMenuItem}"
-                                                        Header="Unload"
+                                                        Header="{local:T ui.external-references.unload}"
                                                         Command="{Binding UnloadCommand}"
                                                     />
                                                     <MenuItem
                                                         Style="{StaticResource GhMenuItem}"
-                                                        Header="Reload"
+                                                        Header="{local:T ui.external-references.reload}"
                                                         Command="{Binding ReloadCommand}"
                                                     />
                                                     <MenuItem
                                                         Style="{StaticResource GhMenuItem}"
-                                                        Header="Detach"
+                                                        Header="{local:T ui.external-references.detach}"
                                                         Command="{Binding DetachCommand}"
                                                     />
                                                     <MenuItem
                                                         Style="{StaticResource GhMenuItem}"
-                                                        Header="Bind…"
+                                                        Header="{local:T ui.external-references.bind}"
                                                         Command="{Binding BindCommand}"
                                                     />
                                                 </ContextMenu>
@@ -431,9 +451,9 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="1.3*" />
-                                                <ColumnDefinition Width="104" />
-                                                <ColumnDefinition Width="60" />
-                                                <ColumnDefinition Width="58" />
+                                                <ColumnDefinition Width="Auto" MinWidth="104" />
+                                                <ColumnDefinition Width="Auto" MinWidth="60" />
+                                                <ColumnDefinition Width="Auto" MinWidth="58" />
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Orientation="Horizontal" Margin="8,4">
                                                 <Border x:Name="Indent" Width="{Binding Indent}" />
@@ -447,26 +467,26 @@
                                                     Margin="0,0,6,0"
                                                 />
                                                 <TextBlock
-                                                    Text="{Binding Name}"
+                                                    Text="{local:Shown Name}"
                                                     Foreground="{StaticResource GhText}"
                                                     TextTrimming="CharacterEllipsis"
                                                 />
                                             </StackPanel>
                                             <TextBlock
                                                 Grid.Column="1"
-                                                Text="{Binding StatusText}"
+                                                Text="{local:Shown StatusText}"
                                                 Foreground="{Binding StatusBrush}"
                                                 Margin="8,4"
                                             />
                                             <TextBlock
                                                 Grid.Column="2"
-                                                Text="{Binding SizeText}"
+                                                Text="{local:Shown SizeText}"
                                                 Foreground="{StaticResource GhTextMuted}"
                                                 Margin="8,4"
                                             />
                                             <TextBlock
                                                 Grid.Column="3"
-                                                Text="{Binding TypeName}"
+                                                Text="{local:Shown TypeName}"
                                                 Foreground="{StaticResource GhTextMuted}"
                                                 Margin="8,4"
                                             />
@@ -483,8 +503,8 @@
                             Style="{StaticResource XrefViewToggle}"
                             GroupName="Lower"
                             IsChecked="{Binding IsPreview, Mode=TwoWay}"
-                            ToolTip="Preview"
-                            AutomationProperties.Name="Preview"
+                            ToolTip="{local:T ui.external-references.tip.preview}"
+                            AutomationProperties.Name="{local:T ui.external-references.reader.preview}"
                         >
                             <Path
                                 Data="M3 5h18v14H3zM7 15l3-4 3 3 2-2 3 3"
@@ -500,8 +520,8 @@
                             Style="{StaticResource XrefViewToggle}"
                             GroupName="Lower"
                             IsChecked="True"
-                            ToolTip="Details"
-                            AutomationProperties.Name="Details"
+                            ToolTip="{local:T ui.external-references.tip.details}"
+                            AutomationProperties.Name="{local:T ui.external-references.reader.details}"
                         >
                             <Path
                                 Data="M4 6h16M4 12h10M4 18h12"
@@ -512,7 +532,11 @@
                                 Stretch="Uniform"
                             />
                         </RadioButton>
-                        <TextBlock Text="Details" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock
+                            Text="{local:T ui.external-references.details}"
+                            FontWeight="SemiBold"
+                            VerticalAlignment="Center"
+                        />
                     </DockPanel>
 
                     <Border
@@ -534,7 +558,7 @@
                                     <DataTemplate DataType="{x:Type local:ReferenceDetailViewModel}">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="Auto" MinWidth="110" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <Border
@@ -543,17 +567,17 @@
                                                 BorderThickness="0,1,0,0"
                                             />
                                             <TextBlock
-                                                Text="{Binding Key}"
+                                                Text="{local:Shown Key}"
                                                 Foreground="{StaticResource GhTextMuted}"
                                                 Margin="8,4"
                                             />
                                             <TextBlock
                                                 x:Name="Value"
                                                 Grid.Column="1"
-                                                Text="{Binding Value}"
+                                                Text="{local:Shown Value}"
                                                 Margin="8,4"
                                                 TextTrimming="CharacterEllipsis"
-                                                ToolTip="{Binding Value}"
+                                                ToolTip="{local:Shown Value}"
                                             />
                                         </Grid>
                                         <DataTemplate.Triggers>
@@ -582,11 +606,11 @@
                         <TextBlock
                             TextWrapping="Wrap"
                             Margin="0,0,0,4"
-                            Text="Status: Loaded, Unloaded, Not Found, Unreferenced, Orphaned (its parent is not shown), Needs Reloading (the file changed on disk: Reload reads it again)."
+                            Text="{local:T ui.external-references.status-loaded-unloaded-not-found-unreferenced}"
                         />
                         <TextBlock
                             TextWrapping="Wrap"
-                            Text="Right-click a row: Open, Attach…, Unload, Reload, Detach, Bind…. Bind… binds the drawings selected (Ctrl or Shift for several) into this one; greyed for those unloaded or not found, and for images."
+                            Text="{local:T ui.external-references.right-click-a-row-open-attach}"
                         />
                     </StackPanel>
                 </Grid>

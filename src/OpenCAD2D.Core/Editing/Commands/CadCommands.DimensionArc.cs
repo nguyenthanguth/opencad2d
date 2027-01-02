@@ -47,7 +47,7 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                c.Write("The drawing has no dimension style to draw in.");
+                c.Write(CadTexts.Get("cmd.common.no-dimension-style"));
                 yield break;
             }
 
@@ -64,7 +64,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForEntity("Select arc or polyline arc segment")
+                    .ForEntity(CadTexts.Get("cmd.dimension-arc.select-arc-or-polyline-arc-segment"))
                     .ThroughViewports()
                     .MissingQuietly();
 
@@ -146,7 +146,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Object selected is not an arc or polyline arc segment.");
+                c.Write(CadTexts.Get("cmd.dimension-arc.object-selected-is-not-an-arc"));
             }
 
             ApplyViewportScale(style, throughVp);
@@ -170,10 +170,14 @@ namespace OpenCAD2D
 
                 if (sweep > Math.PI / 2.0 + 1E-9)
                 {
-                    keywords.Add(leader ? "No leader" : "Leader");
+                    keywords.Add(leader ? "No leader" : "Leader"); // not translated: a keyword
                 }
 
-                yield return CadPrompt.ForPoint("Specify arc length dimension location,", center, keywords);
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.dimension-arc.specify-arc-length-dimension-location"),
+                    center,
+                    keywords
+                );
 
                 if (c.Input.Is("Mtext") || c.Input.Is("Text"))
                 {
@@ -196,7 +200,14 @@ namespace OpenCAD2D
                 {
                     var askedAngle = new Ref<double?>();
 
-                    foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension text", null, askedAngle))
+                    foreach (
+                        CadPrompt prompt in AskDimAngle(
+                            c,
+                            CadTexts.Get("cmd.dimension-arc.specify-angle-of-dimension-text"),
+                            null,
+                            askedAngle
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -217,7 +228,9 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Partial"))
                 {
-                    yield return CadPrompt.ForPoint("Specify first point for arc length dimension");
+                    yield return CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.dimension-arc.specify-first-point-for-arc-length")
+                    );
 
                     if (!c.Input.IsPoint)
                     {
@@ -225,7 +238,10 @@ namespace OpenCAD2D
                     }
 
                     GeoPoint2 first = c.Input.Point;
-                    yield return CadPrompt.ForPoint("Specify second point for arc length dimension", first);
+                    yield return CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.dimension-arc.specify-second-point-for-arc-length"),
+                        first
+                    );
 
                     if (!c.Input.IsPoint)
                     {
@@ -238,7 +254,7 @@ namespace OpenCAD2D
 
                     if (Math.Abs(a - b) <= 1E-12)
                     {
-                        c.Write("*Invalid* The two points are one.");
+                        c.Write(CadTexts.Get("cmd.dimension-arc.invalid-the-two-points-are-one"));
                         yield break;
                     }
 
@@ -274,7 +290,7 @@ namespace OpenCAD2D
                     ReadDimText(c, ref text);
                 }
 
-                yield return CadPrompt.ForPoint("Enter text location (or press ENTER)");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.dimension-arc.enter-text-location-or-press-enter"));
 
                 if (c.Input.IsPoint)
                 {
@@ -419,7 +435,7 @@ namespace OpenCAD2D
 
             if (!IsExplodedDim(c))
             {
-                c.Write("Dimension text = " + DimTextDefault(c, style, radius * sweep, false));
+                c.Write(CadTexts.Format("cmd.common.dimension-text", DimTextDefault(c, style, radius * sweep, false)));
             }
             double textHeight = TextHeight(c, style);
             List<DxfEntity> picture = ArcLength(
@@ -442,7 +458,7 @@ namespace OpenCAD2D
 
             if (picture == null)
             {
-                c.Write("*Invalid* The arc has no length there.");
+                c.Write(CadTexts.Get("cmd.dimension-arc.invalid-the-arc-has-no-length"));
                 return null;
             }
 

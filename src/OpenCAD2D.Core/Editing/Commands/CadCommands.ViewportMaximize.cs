@@ -38,7 +38,7 @@ namespace OpenCAD2D
 
             if (document.IsViewportMaximized)
             {
-                c.Write("A viewport is currently maximized.");
+                c.Write(CadTexts.Get("cmd.viewport-maximize.a-viewport-is-currently-maximized"));
                 yield break;
             }
 
@@ -50,7 +50,7 @@ namespace OpenCAD2D
 
                 if (layoutViewports.Count == 0)
                 {
-                    c.Write("No viewports available to maximize.");
+                    c.Write(CadTexts.Get("cmd.viewport-maximize.no-viewports-available-to-maximize"));
                     yield break;
                 }
 
@@ -66,7 +66,7 @@ namespace OpenCAD2D
 
             while (viewport == null)
             {
-                yield return CadPrompt.ForEntity("Select a viewport to maximize");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.viewport-maximize.select-a-viewport-to-maximize"));
                 string handle = c.Input.Handles?.FirstOrDefault();
                 viewport =
                     handle != null
@@ -77,7 +77,7 @@ namespace OpenCAD2D
 
                 if (viewport == null)
                 {
-                    c.Write("Invalid selection, please select a single viewport.");
+                    c.Write(CadTexts.Get("cmd.viewport-maximize.invalid-selection-please-select-a-single"));
                 }
             }
 
@@ -110,7 +110,7 @@ namespace OpenCAD2D
 
             if (!document.IsViewportMaximized)
             {
-                c.Write("No viewport is currently maximized.");
+                c.Write(CadTexts.Get("cmd.viewport-maximize.no-viewport-is-currently-maximized"));
                 yield break;
             }
 
@@ -139,7 +139,7 @@ namespace OpenCAD2D
             {
                 for (int i = 0; i < regenerations; i++)
                 {
-                    c.Write("Regenerating model.");
+                    c.Write(CadTexts.Get("cmd.common.regenerating"));
                 }
             }
         }

@@ -189,12 +189,15 @@ namespace OpenCAD2D
         /// <param name="time">The time.</param>
         /// <returns>The words.</returns>
         internal static string Show(DateTime time) =>
-            time.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture)
-            + "  "
-            + time.ToString("h:mm:ss", CultureInfo.InvariantCulture)
-            + ":"
-            + time.Millisecond.ToString("000", CultureInfo.InvariantCulture)
-            + (time.Hour < 12 ? " AM" : " PM");
+            CadTexts.Date(
+                time.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture)
+                    + "  "
+                    + time.ToString("h:mm:ss", CultureInfo.InvariantCulture)
+                    + ":"
+                    + time.Millisecond.ToString("000", CultureInfo.InvariantCulture)
+                    + (time.Hour < 12 ? " AM" : " PM"),
+                time
+            );
 
         /// <summary>A time spent as AutoCAD's TIME writes it: 0 days 00:09:59:999.</summary>
         /// <param name="span">The time.</param>
@@ -202,15 +205,14 @@ namespace OpenCAD2D
         internal static string Show(TimeSpan span)
         {
             TimeSpan time = span < TimeSpan.Zero ? TimeSpan.Zero : span;
-            return ((long)time.TotalDays).ToString(CultureInfo.InvariantCulture)
-                + " days "
-                + time.Hours.ToString("00", CultureInfo.InvariantCulture)
-                + ":"
-                + time.Minutes.ToString("00", CultureInfo.InvariantCulture)
-                + ":"
-                + time.Seconds.ToString("00", CultureInfo.InvariantCulture)
-                + ":"
-                + time.Milliseconds.ToString("000", CultureInfo.InvariantCulture);
+            return CadTexts.Plural(
+                "cmd.document-times.days",
+                (long)time.TotalDays,
+                time.Hours.ToString("00", CultureInfo.InvariantCulture),
+                time.Minutes.ToString("00", CultureInfo.InvariantCulture),
+                time.Seconds.ToString("00", CultureInfo.InvariantCulture),
+                time.Milliseconds.ToString("000", CultureInfo.InvariantCulture)
+            );
         }
 
         /// <summary>

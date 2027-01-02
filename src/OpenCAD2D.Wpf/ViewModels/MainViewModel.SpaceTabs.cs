@@ -118,24 +118,46 @@ namespace OpenCAD2D.Wpf
 
             bool editable = !IsBlockEditing;
             bool hasLayouts = SpaceTabs.Any(t => !t.IsModel);
-            string dockHeader = AreSpaceTabsAbove ? "Dock inline with Status Bar" : "Dock above Status Bar";
+            string dockHeader = AreSpaceTabsAbove
+                ? CadTexts.Get("ui.main.dock-inline-with-status-bar")
+                : CadTexts.Get("ui.main.dock-above-status-bar");
             var items = new List<CadMenuItemViewModel>
             {
-                new CadMenuItemViewModel("New Layout", NewLayout, isEnabled: editable, accessKey: 'N'),
-                new CadMenuItemViewModel("From Template…", NewLayoutFromTemplate, isEnabled: editable, accessKey: 'T'),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.new-layout"),
+                    NewLayout,
+                    isEnabled: editable,
+                    accessKey: 'N'
+                ),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.from-template"),
+                    NewLayoutFromTemplate,
+                    isEnabled: editable,
+                    accessKey: 'T'
+                ),
             };
 
             if (!tab.IsModel)
             {
                 items.Add(
-                    new CadMenuItemViewModel("Delete", () => DeleteLayoutTabs(tab), isEnabled: editable, accessKey: 'D')
-                );
-                items.Add(
-                    new CadMenuItemViewModel("Rename", () => BeginRenameTab(tab), isEnabled: editable, accessKey: 'R')
+                    new CadMenuItemViewModel(
+                        CadTexts.Get("ui.main.delete"),
+                        () => DeleteLayoutTabs(tab),
+                        isEnabled: editable,
+                        accessKey: 'D'
+                    )
                 );
                 items.Add(
                     new CadMenuItemViewModel(
-                        "Move or Copy…",
+                        CadTexts.Get("ui.main.rename"),
+                        () => BeginRenameTab(tab),
+                        isEnabled: editable,
+                        accessKey: 'R'
+                    )
+                );
+                items.Add(
+                    new CadMenuItemViewModel(
+                        CadTexts.Get("ui.main.move-or-copy"),
                         () => MoveOrCopyLayoutTabs(tab),
                         isEnabled: editable,
                         accessKey: 'M'
@@ -145,7 +167,7 @@ namespace OpenCAD2D.Wpf
 
             items.Add(
                 new CadMenuItemViewModel(
-                    "Select All Layouts",
+                    CadTexts.Get("ui.main.select-all-layouts"),
                     SelectAllLayouts,
                     isEnabled: editable && hasLayouts,
                     accessKey: 'A'
@@ -154,7 +176,7 @@ namespace OpenCAD2D.Wpf
             items.Add(CadMenuItemViewModel.Separator());
             items.Add(
                 new CadMenuItemViewModel(
-                    "Activate Previous Layout",
+                    CadTexts.Get("ui.main.activate-previous-layout"),
                     ActivatePreviousLayout,
                     isEnabled: CanActivatePreviousLayout,
                     accessKey: 'L'
@@ -165,7 +187,7 @@ namespace OpenCAD2D.Wpf
             {
                 items.Add(
                     new CadMenuItemViewModel(
-                        "Activate Model Tab",
+                        CadTexts.Get("ui.main.activate-model-tab"),
                         () => SelectSpace(_current.Document.ModelSpace),
                         isEnabled: editable,
                         accessKey: 'c'
@@ -176,13 +198,20 @@ namespace OpenCAD2D.Wpf
             items.Add(CadMenuItemViewModel.Separator());
             items.Add(
                 new CadMenuItemViewModel(
-                    "Page Setup Manager…",
+                    CadTexts.Get("ui.main.page-setup-manager"),
                     () => OpenPageSetupForTab(tab),
                     isEnabled: editable,
                     accessKey: 'g'
                 )
             );
-            items.Add(new CadMenuItemViewModel("Plot…", () => PlotForTab(tab), isEnabled: editable, accessKey: 'P'));
+            items.Add(
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.plot"),
+                    () => PlotForTab(tab),
+                    isEnabled: editable,
+                    accessKey: 'P'
+                )
+            );
 
             if (!tab.IsModel)
             {
@@ -190,23 +219,27 @@ namespace OpenCAD2D.Wpf
                 bool hasSheetSet = _sheetSetManager != null && _sheetSetManager.HasSet;
                 bool canImport = editable && hasSheetSet && !_sheetSetManager.IsLocked;
                 string importTip =
-                    !hasSheetSet ? "Open a sheet set in the Sheet Set Manager first."
-                    : _sheetSetManager.IsLocked ? "The current sheet set is read-only."
+                    !hasSheetSet ? CadTexts.Get("ui.main.open-a-sheet-set-in-the-2")
+                    : _sheetSetManager.IsLocked ? CadTexts.Get("ui.main.the-current-sheet-set-is-read")
                     : null;
                 items.Add(
                     new CadMenuItemViewModel(
-                        "Import Layout as Sheet…",
+                        CadTexts.Get("ui.main.import-layout-as-sheet"),
                         () => ImportLayoutAsSheetForTab(tab),
                         isEnabled: canImport,
                         toolTip: importTip,
                         accessKey: 'I'
                     )
                 );
-                items.Add(NotBuilt("Export Layout to Model…", 'x'));
+                items.Add(NotBuilt(CadTexts.Get("ui.main.export-layout-to-model"), 'x'));
             }
 
             items.Add(CadMenuItemViewModel.Separator());
-            items.Add(new CadMenuItemViewModel("Hide Layout and Model tabs", () => SetSpaceTabsShown(false)));
+            items.Add(
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.hide-layout-and-model-tabs"), () =>
+                    SetSpaceTabsShown(false)
+                )
+            );
             items.Add(new CadMenuItemViewModel(dockHeader, () => AreSpaceTabsAbove = !AreSpaceTabsAbove));
             return items;
         }
@@ -226,7 +259,7 @@ namespace OpenCAD2D.Wpf
             return new[]
             {
                 new CadMenuItemViewModel(
-                    "Display Layout and Model Tabs",
+                    CadTexts.Get("ui.main.display-layout-and-model-tabs"),
                     () => SetSpaceTabsShown(true),
                     accessKey: 'D'
                 ),
@@ -389,7 +422,7 @@ namespace OpenCAD2D.Wpf
 
             if (IsCommandRunning)
             {
-                Execute("Rename");
+                Execute("Rename"); // not translated: a keyword of the command
             }
 
             if (IsCommandRunning)
@@ -463,7 +496,7 @@ namespace OpenCAD2D.Wpf
 
             foreach (string name in targets)
             {
-                _current.Session.Write("Layout \"" + name + "\" deleted.");
+                _current.Session.Write(CadTexts.Line("ui.main.layout-deleted", name));
             }
 
             ClearChosenSpaceTabs();
@@ -588,7 +621,7 @@ namespace OpenCAD2D.Wpf
 
             foreach (KeyValuePair<string, string> pair in copiedPairs)
             {
-                _current.Session.Write("Layout \"" + pair.Key + "\" copied to \"" + pair.Value + "\".");
+                _current.Session.Write(CadTexts.Line("ui.main.layout-copied-to", pair.Key, pair.Value));
             }
 
             ClearChosenSpaceTabs();
@@ -649,7 +682,7 @@ namespace OpenCAD2D.Wpf
 
             if (IsCommandRunning)
             {
-                Execute("Template");
+                Execute("Template"); // not translated: a keyword of the command
             }
         }
 

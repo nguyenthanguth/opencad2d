@@ -47,7 +47,7 @@
                             Visibility="{Binding HasThumbnail, Converter={StaticResource RecentShown}}"
                         />
                         <TextBlock
-                            Text="No preview kept in the file"
+                            Text="{local:T ui.recent.no-preview-kept-in-the-file}"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             Visibility="{Binding HasThumbnail, Converter={StaticResource RecentHidden}}"
@@ -55,7 +55,7 @@
                     </Grid>
                 </Border>
                 <TextBlock
-                    Text="{Binding Name}"
+                    Text="{local:Shown Name}"
                     FontWeight="SemiBold"
                     Foreground="{StaticResource GhText}"
                     Margin="0,8,0,8"
@@ -72,37 +72,37 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Text="Path" Margin="0,1" />
+                    <TextBlock Text="{local:T ui.recent.path}" Margin="0,1" />
                     <TextBlock
                         Grid.Column="1"
-                        Text="{Binding Path}"
+                        Text="{local:Shown Path}"
                         Foreground="{StaticResource GhText}"
                         FontFamily="{StaticResource GhMonoFont}"
                         FontSize="11"
                         TextWrapping="Wrap"
                         Margin="0,1"
                     />
-                    <TextBlock Grid.Row="1" Text="Version" Margin="0,1" />
+                    <TextBlock Grid.Row="1" Text="{local:T ui.recent.version}" Margin="0,1" />
                     <TextBlock
                         Grid.Row="1"
                         Grid.Column="1"
-                        Text="{Binding VersionText}"
+                        Text="{local:Shown VersionText}"
                         Foreground="{StaticResource GhText}"
                         Margin="0,1"
                     />
-                    <TextBlock Grid.Row="2" Text="Modified" Margin="0,1" />
+                    <TextBlock Grid.Row="2" Text="{local:T ui.recent.modified}" Margin="0,1" />
                     <TextBlock
                         Grid.Row="2"
                         Grid.Column="1"
-                        Text="{Binding ModifiedText}"
+                        Text="{local:Shown ModifiedText}"
                         Foreground="{StaticResource GhText}"
                         Margin="0,1"
                     />
-                    <TextBlock Grid.Row="3" Text="Size" Margin="0,1" />
+                    <TextBlock Grid.Row="3" Text="{local:T ui.recent.size}" Margin="0,1" />
                     <TextBlock
                         Grid.Row="3"
                         Grid.Column="1"
-                        Text="{Binding SizeText}"
+                        Text="{local:Shown SizeText}"
                         Foreground="{StaticResource GhText}"
                         Margin="0,1"
                     />

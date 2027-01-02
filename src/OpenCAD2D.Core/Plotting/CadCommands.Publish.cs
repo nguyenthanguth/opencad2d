@@ -19,7 +19,9 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
-        internal const string NoPlottableSheets = "There were no plottable sheets in the current operation.";
+        internal static readonly string NoPlottableSheets = CadTexts.Get(
+            "cmd.publish.there-were-no-plottable-sheets-in"
+        );
 
         private static readonly ConditionalWeakTable<CadCommandSession, string> LastSheetList =
             new ConditionalWeakTable<CadCommandSession, string>();
@@ -98,7 +100,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForString("Enter name of sheet list", offered)
+                    .ForString(CadTexts.Get("cmd.publish.enter-name-of-sheet-list"), offered)
                     .ShowingEmptyDefault()
                     .AllowingSpaces();
                 string typed =
@@ -115,7 +117,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Could not locate sheet list file.");
+                c.Write(CadTexts.Get("cmd.publish.could-not-locate-sheet-list-file"));
             }
 
             CadPublishList list = NewPublishList(c);
@@ -137,7 +139,7 @@ namespace OpenCAD2D
                 )
             {
                 GeometryHelperLog.Warn("CadCommands: the sheet list " + file + " could not be read.", exception);
-                c.Write("Error reading list file.");
+                c.Write(CadTexts.Get("cmd.publish.error-reading-list-file"));
                 yield break;
             }
 
@@ -149,7 +151,7 @@ namespace OpenCAD2D
 
             if (!c.Session.Request("-PUBLISH", c.Document, list))
             {
-                c.Write("Publishing needs the window's writers: nothing was written.");
+                c.Write(CadTexts.Get("cmd.publish.publishing-needs-the-windows-writers-nothing"));
             }
         }
 

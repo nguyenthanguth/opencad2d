@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.ObjectScaleWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Annotation Object Scale"
+    Title="{local:T ui.object-scale.title.annotation-object-scale}"
     Width="480"
     Height="440"
     WindowStyle="None"
@@ -49,10 +50,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.object-scale.tip.close}"
                     />
                     <TextBlock
-                        Text="Annotation Object Scale"
+                        Text="{local:T ui.object-scale.annotation-object-scale}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -65,7 +66,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.object-scale.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -74,7 +75,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.object-scale.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             IsCancel="True"
@@ -82,7 +83,7 @@
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="{Binding Caption}"
+                        Text="{local:Shown Caption}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                     />
@@ -98,58 +99,67 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="Paper units:" Foreground="{StaticResource GhTextMuted}" Margin="0,0,10,0" />
+                        <TextBlock
+                            Text="{local:T ui.object-scale.paper-units}"
+                            Foreground="{StaticResource GhTextMuted}"
+                            Margin="0,0,10,0"
+                        />
                         <TextBlock
                             Grid.Column="1"
-                            Text="{Binding PaperUnits}"
+                            Text="{local:Shown PaperUnits}"
                             FontFamily="{StaticResource GhMonoFont}"
                         />
                         <TextBlock
                             Grid.Column="2"
-                            Text="Drawing units:"
+                            Text="{local:T ui.object-scale.drawing-units}"
                             Foreground="{StaticResource GhTextMuted}"
                             Margin="0,0,10,0"
                         />
                         <TextBlock
                             Grid.Column="3"
-                            Text="{Binding DrawingUnits}"
+                            Text="{local:Shown DrawingUnits}"
                             FontFamily="{StaticResource GhMonoFont}"
                         />
                     </Grid>
                     <RadioButton
                         Style="{StaticResource Radio}"
-                        Content="List all scales for selected objects"
+                        Content="{local:T ui.object-scale.list-all-scales-for-selected-objects}"
                         IsChecked="{Binding IsAllListed, Mode=TwoWay}"
                     />
                     <RadioButton
                         Style="{StaticResource Radio}"
-                        Content="List scales common to all selected objects only"
+                        Content="{local:T ui.object-scale.list-scales-common-to-all-selected}"
                         IsChecked="{Binding IsCommonOnly, Mode=TwoWay}"
                     />
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Right" Width="96" Margin="12,22,0,0">
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Add…"
+                        Content="{local:T ui.object-scale.add}"
                         Padding="8,5"
                         Margin="0,0,0,6"
                         Click="OnAdd"
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Delete"
+                        Content="{local:T ui.object-scale.delete}"
                         Padding="8,5"
                         IsEnabled="{Binding CanDelete}"
                         Click="OnDelete"
                     />
                 </StackPanel>
-                <TextBlock DockPanel.Dock="Top" Text="Object Scale List" FontWeight="SemiBold" Margin="0,0,0,6" />
+                <TextBlock
+                    DockPanel.Dock="Top"
+                    Text="{local:T ui.object-scale.object-scale-list}"
+                    FontWeight="SemiBold"
+                    Margin="0,0,0,6"
+                />
                 <ListBox
                     Background="{StaticResource GhInput}"
                     BorderBrush="{StaticResource GhBorder}"
                     Foreground="{StaticResource GhText}"
                     ItemContainerStyle="{StaticResource StyleListItem}"
-                    AutomationProperties.Name="Object Scale List"
+                    AutomationProperties.Name="{local:T ui.object-scale.reader.object-scale-list}"
                     ItemsSource="{Binding Scales}"
                     SelectedItem="{Binding Picked, Mode=TwoWay}"
                 >
@@ -158,10 +168,10 @@
                             <DockPanel>
                                 <TextBlock
                                     DockPanel.Dock="Right"
-                                    Text="{Binding Shared}"
+                                    Text="{local:Shown Shared}"
                                     Foreground="{StaticResource GhTextMuted}"
                                 />
-                                <TextBlock Text="{Binding Name}" FontFamily="{StaticResource GhMonoFont}" />
+                                <TextBlock Text="{local:Shown Name}" FontFamily="{StaticResource GhMonoFont}" />
                             </DockPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>

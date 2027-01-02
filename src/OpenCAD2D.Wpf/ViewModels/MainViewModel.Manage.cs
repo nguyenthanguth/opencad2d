@@ -87,7 +87,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (_manageTab == null)
                 {
-                    _manageTab = new CadBuiltInTab("Manage", new ManageRibbonViewModel(this));
+                    _manageTab = new CadBuiltInTab(CadTexts.Get("ui.main.manage"), new ManageRibbonViewModel(this));
                     _builtInTabs.Add(_manageTab);
                 }
 
@@ -102,8 +102,12 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void AddManageWindowCommands(CadCommandRegistry registry)
         {
-            registry.Add(new CadCommand("CUI", c => RunWindow(() => RequestSettings("Shortcuts"))));
-            registry.Add(new CadCommand("ALIASEDIT", c => RunWindow(() => RequestSettings("Shortcuts"))));
+            registry.Add(
+                new CadCommand("CUI", c => RunWindow(() => RequestSettings("Shortcuts"))) // not translated: the name of a page of Options
+            );
+            registry.Add(
+                new CadCommand("ALIASEDIT", c => RunWindow(() => RequestSettings("Shortcuts"))) // not translated: the name of a page of Options
+            );
             registry.Add(new CadCommand("APPLOAD", c => RunWindow(LoadApplications)));
             AddCustomizationCommands(registry);
             registry.Add(new CadCommand("LISPLOAD", c => RunWindow(LoadLispByDialog)));
@@ -126,11 +130,11 @@ namespace OpenCAD2D.Wpf
         {
             if (AskLispFiles == null)
             {
-                Say("LISPLOAD needs a file dialog, which the window cannot show here.");
+                Say(CadTexts.Get("ui.main.lispload-needs-a-file-dialog-which"));
                 return;
             }
 
-            IReadOnlyList<string> paths = AskLispFiles(AppLoadViewModel.LispFilter, Settings.AppLoadFolder);
+            IReadOnlyList<string> paths = AskLispFiles(CadTexts.Get("ui.app-load.lisp-filter"), Settings.AppLoadFolder);
 
             if (paths != null && paths.Count > 0)
             {
@@ -178,7 +182,7 @@ namespace OpenCAD2D.Wpf
         {
             if (ShowAppLoad == null)
             {
-                Say("Load/Unload Applications cannot be shown here.");
+                Say(CadTexts.Get("ui.main.load-unload-applications-cannot-be-shown"));
                 return;
             }
 
@@ -210,7 +214,10 @@ namespace OpenCAD2D.Wpf
 
                 if (loaded)
                 {
-                    return new AppLoadResult(AppLoadStatusKind.Loaded, name + " successfully loaded.");
+                    return new AppLoadResult(
+                        AppLoadStatusKind.Loaded,
+                        CadTexts.Format("ui.main.successfully-loaded", name)
+                    );
                 }
 
                 string error = _current
@@ -221,7 +228,7 @@ namespace OpenCAD2D.Wpf
                     ?? string.Empty;
                 return new AppLoadResult(
                     AppLoadStatusKind.Failed,
-                    (name + " was not loaded: " + error).TrimEnd(),
+                    CadTexts.Format("ui.main.was-not-loaded", name, error).TrimEnd(),
                     name,
                     error
                 );
@@ -236,7 +243,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (_plugins == null)
                 {
-                    const string none = "No plugin manager is in use: applications cannot be loaded.";
+                    var none = CadTexts.Get("ui.main.no-plugin-manager-is-in-use-2");
                     Say(none);
                     return new AppLoadResult(AppLoadStatusKind.Failed, none, name, none);
                 }
@@ -252,8 +259,8 @@ namespace OpenCAD2D.Wpf
 
             string why =
                 Array.IndexOf(RefusedApplicationTypes, extension) >= 0
-                    ? " cannot be loaded: .arx, .dbx, .dvb, .fas and .vlx files are not supported."
-                    : " is not an AutoLISP file, a Python file or a plugin.";
+                    ? CadTexts.Get("ui.main.cannot-be-loaded-arx-dbx-dvb")
+                    : CadTexts.Get("ui.main.is-not-an-autolisp-file-a");
             Say(name + why);
             return new AppLoadResult(AppLoadStatusKind.Refused, name + why, name, why);
         }
@@ -272,12 +279,12 @@ namespace OpenCAD2D.Wpf
 
             if (PythonFiles == null)
             {
-                reason = "Python is not in use: applications cannot be loaded.";
+                reason = CadTexts.Get("ui.main.python-is-not-in-use-applications");
                 Say(reason);
             }
             else if (_current == null)
             {
-                reason = "Open a drawing to load " + name + ".";
+                reason = CadTexts.Format("ui.main.open-a-drawing-to-load", name);
                 Say(reason);
             }
             else if (PythonToolFolder.IsLoneFile(path))
@@ -294,13 +301,21 @@ namespace OpenCAD2D.Wpf
 
                 if (loaded)
                 {
-                    return new AppLoadResult(AppLoadStatusKind.Loaded, name + " successfully loaded.");
+                    return new AppLoadResult(
+                        AppLoadStatusKind.Loaded,
+                        CadTexts.Format("ui.main.successfully-loaded", name)
+                    );
                 }
 
                 reason = _current.Session.History.Skip(before).LastOrDefault() ?? string.Empty;
             }
 
-            return new AppLoadResult(AppLoadStatusKind.Failed, name + " failed to load: " + reason, name, reason);
+            return new AppLoadResult(
+                AppLoadStatusKind.Failed,
+                CadTexts.Format("ui.main.failed-to-load", name, reason),
+                name,
+                reason
+            );
         }
 
         /// <summary>Gets the AutoLISP files loaded into the document shown, as full paths in the order they loaded; empty with no document.</summary>
@@ -365,6 +380,7 @@ namespace OpenCAD2D.Wpf
 
             if (changed)
             {
+                // not translated: the reason a log of the settings gives
                 ChangeSettings(s => s.SetKnownApplications(known), "the applications in use were remembered");
             }
         }

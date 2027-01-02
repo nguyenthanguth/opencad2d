@@ -29,8 +29,8 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new Microsoft.Win32.OpenFileDialog
                 {
-                    Filter = "Layer states (*.las)|*.las|All files (*.*)|*.*",
-                    Title = "Import layer state",
+                    Filter = CadUiLanguage.Show(CadTexts.Get("ui.layer-states.layer-states-las-las-all-files")),
+                    Title = CadUiLanguage.Show(CadTexts.Get("ui.layer-states.title.import-layer-state")),
                 };
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;
             };
@@ -38,8 +38,8 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new Microsoft.Win32.SaveFileDialog
                 {
-                    Filter = "Layer states (*.las)|*.las",
-                    Title = "Export layer state",
+                    Filter = CadUiLanguage.Show(CadTexts.Get("ui.layer-states.layer-states-las-las")),
+                    Title = CadUiLanguage.Show(CadTexts.Get("ui.layer-states.title.export-layer-state")),
                     FileName = offered + ".las",
                 };
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;

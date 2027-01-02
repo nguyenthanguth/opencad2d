@@ -18,16 +18,16 @@ namespace OpenCAD2D.Wpf
 
         private static readonly string[] LayoutRegenChoices =
         {
-            "Regen when switching layouts",
-            "Cache model tab and last layout",
-            "Cache model tab and all layouts",
+            CadTexts.Get("ui.global-settings.regen-when-switching-layouts"),
+            CadTexts.Get("ui.global-settings.cache-model-tab-and-last-layout"),
+            CadTexts.Get("ui.global-settings.cache-model-tab-and-all-layouts"),
         };
 
         private static readonly string[] WindowSelectionChoices =
         {
-            "Click and click",
-            "Press and drag",
-            "Both - Automatic detection",
+            CadTexts.Get("ui.global-settings.click-and-click"),
+            CadTexts.Get("ui.global-settings.press-and-drag"),
+            CadTexts.Get("ui.global-settings.both-automatic-detection"),
         };
 
         // The units the insertion scale's lists offer, as AutoCAD's INSUNITS numbers them (0 unitless to 24), and their names.
@@ -239,18 +239,41 @@ namespace OpenCAD2D.Wpf
             new[]
             {
                 Group(
-                    "Hardware Acceleration",
-                    Buttons("Graphics Performance", Button("Graphics Performance", null)),
-                    GreyToggle("Automatically check for certification update", false)
+                    CadTexts.Get("ui.global-settings.hardware-acceleration"),
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.graphics-performance"),
+                        Button(CadTexts.Get("ui.global-settings.graphics-performance"), null)
+                    ),
+                    GreyToggle(CadTexts.Get("ui.global-settings.automatically-check-for-certification-update"), false)
                 ),
                 Group(
-                    "Current Pointing Device",
-                    GreyChoice("Current pointing device", "Current System Pointing Device").WithCaption(string.Empty),
-                    Caption("Accept input from:"),
-                    GreyChosenRadios("Accept input from", 1, "Digitizer only", "Digitizer and mouse")
+                    CadTexts.Get("ui.global-settings.current-pointing-device-2"),
+                    GreyChoice(
+                            CadTexts.Get("ui.global-settings.current-pointing-device"),
+                            CadTexts.Get("ui.global-settings.current-system-pointing-device")
+                        )
+                        .WithCaption(string.Empty),
+                    Caption(CadTexts.Get("ui.global-settings.accept-input-from")),
+                    GreyChosenRadios(
+                        CadTexts.Get("ui.global-settings.accept-input-from-2"),
+                        1,
+                        CadTexts.Get("ui.global-settings.digitizer-only"),
+                        CadTexts.Get("ui.global-settings.digitizer-and-mouse")
+                    )
                 ),
-                Group("Touch Experience", GreyToggle("Display touch mode ribbon panel", false)),
-                Group("Layout Regen Options", DrawingRadios("Layout regen", "LAYOUTREGENCTL", 2, LayoutRegenChoices)),
+                Group(
+                    CadTexts.Get("ui.global-settings.title.touch-experience"),
+                    GreyToggle(CadTexts.Get("ui.global-settings.display-touch-mode-ribbon-panel"), false)
+                ),
+                Group(
+                    CadTexts.Get("ui.global-settings.title.layout-regen-options"),
+                    DrawingRadios(
+                        CadTexts.Get("ui.global-settings.layout-regen"),
+                        "LAYOUTREGENCTL",
+                        2,
+                        LayoutRegenChoices
+                    )
+                ),
             };
 
         private IReadOnlyList<GlobalSettingSection> SystemRight()
@@ -259,35 +282,114 @@ namespace OpenCAD2D.Wpf
             return new[]
             {
                 Group(
-                    "General Options",
-                    Buttons("Hidden messages", Button("Hidden Messages Settings", HiddenMessagesCommand)),
-                    GreyToggle("Display OLE Text Size Dialog", false),
-                    Toggle("Beep on error in user input", () => s.BeepOnError, v => s.BeepOnError = v),
-                    GreyToggle("Allow long symbol names", true).InTheDrawing()
+                    CadTexts.Get("ui.global-settings.general-options"),
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.hidden-messages"),
+                        Button(CadTexts.Get("ui.global-settings.hidden-messages-settings"), HiddenMessagesCommand)
+                    ),
+                    GreyToggle(CadTexts.Get("ui.global-settings.display-ole-text-size-dialog"), false),
+                    Toggle(
+                        CadTexts.Get("ui.global-settings.beep-on-error-in-user-input"),
+                        () => s.BeepOnError,
+                        v => s.BeepOnError = v
+                    ),
+                    GreyToggle(CadTexts.Get("ui.global-settings.allow-long-symbol-names"), true).InTheDrawing()
                 ),
                 Group(
-                    "Help",
+                    CadTexts.Get("ui.global-settings.title.help"),
                     Toggle(
-                        "Access online content when available",
+                        CadTexts.Get("ui.global-settings.access-online-content-when-available"),
                         () => s.AccessOnlineContent,
                         v => s.AccessOnlineContent = v
                     )
                 ),
-                Group("InfoCenter", Buttons("Balloon notifications", Button("Balloon Notifications...", null))),
-                Group("Security", Buttons("Security", Button("Security Options...", SecurityOptionsCommand))),
                 Group(
-                    "dbConnect Options",
-                    GreyToggle("Store Links index in drawing file", false),
-                    GreyToggle("Open tables in read-only mode", false)
+                    "InfoCenter",
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.balloon-notifications"),
+                        Button(CadTexts.Get("ui.global-settings.balloon-notifications-2"), null)
+                    )
+                ),
+                Group(
+                    CadTexts.Get("ui.global-settings.title.security"),
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.security"),
+                        Button(CadTexts.Get("ui.global-settings.security-options"), SecurityOptionsCommand)
+                    )
+                ),
+                Group(
+                    CadTexts.Get("ui.global-settings.dbconnect-options"),
+                    GreyToggle(CadTexts.Get("ui.global-settings.store-links-index-in-drawing-file"), false),
+                    GreyToggle(CadTexts.Get("ui.global-settings.open-tables-in-read-only-mode"), false)
                 ),
             };
         }
 
         // ---- The User Preferences tab
 
+        // A unit by the engine's name of it (BlockNumbers.UnitName), by key so that the list is shown in the language.
+        private static string UnitText(DxfUnits units)
+        {
+            switch (units)
+            {
+                case DxfUnits.Undefined:
+                    return CadTexts.Get("ui.global-settings.units.undefined");
+                case DxfUnits.Inches:
+                    return CadTexts.Get("ui.global-settings.units.inches");
+                case DxfUnits.Feet:
+                    return CadTexts.Get("ui.global-settings.units.feet");
+                case DxfUnits.Miles:
+                    return CadTexts.Get("ui.global-settings.units.miles");
+                case DxfUnits.Millimeters:
+                    return CadTexts.Get("ui.global-settings.units.millimeters");
+                case DxfUnits.Centimeters:
+                    return CadTexts.Get("ui.global-settings.units.centimeters");
+                case DxfUnits.Meters:
+                    return CadTexts.Get("ui.global-settings.units.meters");
+                case DxfUnits.Kilometers:
+                    return CadTexts.Get("ui.global-settings.units.kilometers");
+                case DxfUnits.MicroInches:
+                    return CadTexts.Get("ui.global-settings.units.microinches");
+                case DxfUnits.Mils:
+                    return CadTexts.Get("ui.global-settings.units.mils");
+                case DxfUnits.Yards:
+                    return CadTexts.Get("ui.global-settings.units.yards");
+                case DxfUnits.Angstroms:
+                    return CadTexts.Get("ui.global-settings.units.angstroms");
+                case DxfUnits.Nanometers:
+                    return CadTexts.Get("ui.global-settings.units.nanometers");
+                case DxfUnits.Microns:
+                    return CadTexts.Get("ui.global-settings.units.microns");
+                case DxfUnits.Decimeters:
+                    return CadTexts.Get("ui.global-settings.units.decimeters");
+                case DxfUnits.Dekameters:
+                    return CadTexts.Get("ui.global-settings.units.dekameters");
+                case DxfUnits.Hectometers:
+                    return CadTexts.Get("ui.global-settings.units.hectometers");
+                case DxfUnits.Gigameters:
+                    return CadTexts.Get("ui.global-settings.units.gigameters");
+                case DxfUnits.Astronomical:
+                    return CadTexts.Get("ui.global-settings.units.astronomical");
+                case DxfUnits.LightYears:
+                    return CadTexts.Get("ui.global-settings.units.light-years");
+                case DxfUnits.Parsecs:
+                    return CadTexts.Get("ui.global-settings.units.parsecs");
+                case DxfUnits.USSurveyFeet:
+                    return CadTexts.Get("ui.global-settings.units.us-survey-feet");
+                case DxfUnits.USSurveyInch:
+                    return CadTexts.Get("ui.global-settings.units.us-survey-inch");
+                case DxfUnits.USSurveyYard:
+                    return CadTexts.Get("ui.global-settings.units.us-survey-yard");
+                case DxfUnits.USSurveyMile:
+                    return CadTexts.Get("ui.global-settings.units.us-survey-mile");
+                default:
+                    return BlockNumbers.UnitName(units);
+            }
+        }
+
         private GlobalSettingRow UnitChoice(string label, string name)
         {
-            IReadOnlyList<string> names = InsertionUnits.Select(BlockNumbers.UnitName).ToList();
+            IReadOnlyList<string> names = InsertionUnits.Select(UnitText).ToList();
             return Choice(
                 label,
                 names,
@@ -310,7 +412,7 @@ namespace OpenCAD2D.Wpf
             }
 
             GlobalSettingRow menus = Toggle(
-                "Shortcut menus in drawing area",
+                CadTexts.Get("ui.global-settings.shortcut-menus-in-drawing-area"),
                 () => s.ShortcutMenu != 0,
                 v =>
                 {
@@ -325,26 +427,36 @@ namespace OpenCAD2D.Wpf
             return new[]
             {
                 Group(
-                    "Windows Standard Behavior",
-                    AppToggle("Double click editing", "DBLCLKEDIT", true),
+                    CadTexts.Get("ui.global-settings.windows-standard-behavior"),
+                    AppToggle(CadTexts.Get("ui.global-settings.double-click-editing"), "DBLCLKEDIT", true),
                     menus,
-                    Buttons("Right-click", Button("Right-click Customization...", RightClickCommand))
+                    Buttons(
+                            CadTexts.Get("ui.global-settings.right-click"),
+                            Button(CadTexts.Get("ui.global-settings.right-click-customization"), RightClickCommand)
+                        )
                         .EnabledWhen(() => s.ShortcutMenu != 0)
                 ),
                 Group(
-                    "Insertion scale",
-                    Caption("Default settings when units are set to unitless:"),
-                    UnitChoice("Source content units", "INSUNITSDEFSOURCE"),
-                    UnitChoice("Target drawing units", "INSUNITSDEFTARGET")
+                    CadTexts.Get("ui.global-settings.insertion-scale"),
+                    Caption(CadTexts.Get("ui.global-settings.default-settings-when-units-are-set")),
+                    UnitChoice(CadTexts.Get("ui.global-settings.source-content-units"), "INSUNITSDEFSOURCE"),
+                    UnitChoice(CadTexts.Get("ui.global-settings.target-drawing-units"), "INSUNITSDEFTARGET")
                 ),
                 Group(
-                    "Hyperlink",
-                    AppToggle("Display hyperlink cursor, tooltip, and shortcut menu", "HYPERLINKOPTIONS", true)
+                    CadTexts.Get("ui.global-settings.title.hyperlink"),
+                    AppToggle(
+                        CadTexts.Get("ui.global-settings.display-hyperlink-cursor-tooltip-and-shortcut"),
+                        "HYPERLINKOPTIONS",
+                        true
+                    )
                 ),
                 Group(
-                    "Fields",
-                    AppToggle("Display background of fields", "FIELDDISPLAY", true),
-                    Buttons("Field update", Button("Field Update Settings...", FieldUpdateCommand))
+                    CadTexts.Get("ui.global-settings.fields"),
+                    AppToggle(CadTexts.Get("ui.global-settings.display-background-of-fields"), "FIELDDISPLAY", true),
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.field-update"),
+                        Button(CadTexts.Get("ui.global-settings.field-update-settings"), FieldUpdateCommand)
+                    )
                 ),
             };
         }
@@ -353,20 +465,20 @@ namespace OpenCAD2D.Wpf
             new[]
             {
                 Group(
-                    "Priority for Coordinate Data Entry",
+                    CadTexts.Get("ui.global-settings.title.priority-for-coordinate-data-entry"),
                     AppRadios(
-                        "Coordinate data entry",
+                        CadTexts.Get("ui.global-settings.coordinate-data-entry"),
                         "OSNAPCOORD",
                         2,
-                        "Running object snap",
-                        "Keyboard entry",
-                        "Keyboard entry except scripts"
+                        CadTexts.Get("ui.global-settings.running-object-snap"),
+                        CadTexts.Get("ui.global-settings.keyboard-entry"),
+                        CadTexts.Get("ui.global-settings.keyboard-entry-except-scripts")
                     )
                 ),
                 Group(
-                    "Associative Dimensioning",
+                    CadTexts.Get("ui.global-settings.title.associative-dimensioning"),
                     Toggle(
-                            "Make new dimensions associative",
+                            CadTexts.Get("ui.global-settings.make-new-dimensions-associative"),
                             () => DrawingWhole("DIMASSOC", 2) == 2,
                             v => _drawingValues["DIMASSOC"] = v ? "2" : "1"
                         )
@@ -374,16 +486,29 @@ namespace OpenCAD2D.Wpf
                         .EnabledWhen(() => _model.Session != null)
                 ),
                 Group(
-                    "Undo/Redo",
-                    UndoToggle("Combine zoom and pan commands", UndoCombineKey),
-                    UndoToggle("Combine layer property change", UndoLayerKey)
+                    CadTexts.Get("ui.global-settings.undo-redo"),
+                    UndoToggle(CadTexts.Get("ui.global-settings.combine-zoom-and-pan-commands"), UndoCombineKey),
+                    UndoToggle(CadTexts.Get("ui.global-settings.combine-layer-property-change"), UndoLayerKey)
                 ),
                 Group(
                     string.Empty,
-                    Buttons("Block Editor", Button("Block Editor Settings...", null)),
-                    Buttons("Lineweights", Button("Lineweight Settings...", LineweightSettingsCommand)),
-                    Buttons("Scale list", Button("Default Scale List...", ScaleListCommand)),
-                    Buttons("Aliases and keys", Button("Command Aliases and Keys...", CommandAliasesCommand)).Own()
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.block-editor"),
+                        Button(CadTexts.Get("ui.global-settings.block-editor-settings"), null)
+                    ),
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.lineweights"),
+                        Button(CadTexts.Get("ui.global-settings.lineweight-settings"), LineweightSettingsCommand)
+                    ),
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.scale-list"),
+                        Button(CadTexts.Get("ui.global-settings.default-scale-list"), ScaleListCommand)
+                    ),
+                    Buttons(
+                            CadTexts.Get("ui.global-settings.aliases-and-keys"),
+                            Button(CadTexts.Get("ui.global-settings.command-aliases-and-keys"), CommandAliasesCommand)
+                        )
+                        .Own()
                 ),
             };
 
@@ -393,17 +518,20 @@ namespace OpenCAD2D.Wpf
             new[]
             {
                 Group(
-                    "AutoSnap Settings",
-                    AppBit("Marker", "AUTOSNAP", 63, 1),
-                    AppBit("Magnet", "AUTOSNAP", 63, 4),
-                    AppBit("Display AutoSnap tooltip", "AUTOSNAP", 63, 2),
-                    AppToggle("Display AutoSnap aperture box", "APBOX", false),
-                    Buttons("AutoSnap colors", Button("Colors...", AutoSnapColorsCommand))
+                    CadTexts.Get("ui.global-settings.autosnap-settings"),
+                    AppBit(CadTexts.Get("ui.global-settings.marker"), "AUTOSNAP", 63, 1),
+                    AppBit(CadTexts.Get("ui.global-settings.magnet"), "AUTOSNAP", 63, 4),
+                    AppBit(CadTexts.Get("ui.global-settings.display-autosnap-tooltip"), "AUTOSNAP", 63, 2),
+                    AppToggle(CadTexts.Get("ui.global-settings.display-autosnap-aperture-box"), "APBOX", false),
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.autosnap-colors"),
+                        Button(CadTexts.Get("ui.global-settings.colors"), AutoSnapColorsCommand)
+                    )
                 ),
                 Group(
-                    "AutoSnap Marker Size",
+                    CadTexts.Get("ui.global-settings.title.autosnap-marker-size"),
                     Number(
-                            "AutoSnap Marker Size",
+                            CadTexts.Get("ui.global-settings.autosnap-marker-size"),
                             null,
                             () => AppWhole("AUTOSNAPSIZE", 5),
                             v => SetApp("AUTOSNAPSIZE", Within(Whole(v), 1, 20))
@@ -412,11 +540,11 @@ namespace OpenCAD2D.Wpf
                         .WithSlider(1, 20)
                 ),
                 Group(
-                    "Object Snap Options",
-                    DrawingBit("Ignore hatch objects", "OSOPTIONS", 3, 1),
-                    DrawingBit("Ignore dimension extension lines", "OSOPTIONS", 3, 4),
-                    GreyToggle("Ignore negative Z object snaps for Dynamic UCS", true),
-                    GreyToggle("Replace Z value with current elevation", false)
+                    CadTexts.Get("ui.global-settings.object-snap-options"),
+                    DrawingBit(CadTexts.Get("ui.global-settings.ignore-hatch-objects"), "OSOPTIONS", 3, 1),
+                    DrawingBit(CadTexts.Get("ui.global-settings.ignore-dimension-extension-lines"), "OSOPTIONS", 3, 4),
+                    GreyToggle(CadTexts.Get("ui.global-settings.ignore-negative-z-object-snaps-for"), true),
+                    GreyToggle(CadTexts.Get("ui.global-settings.replace-z-value-with-current-elevation"), false)
                 ),
             };
 
@@ -426,34 +554,50 @@ namespace OpenCAD2D.Wpf
             return new[]
             {
                 Group(
-                    "AutoTrack Settings",
+                    CadTexts.Get("ui.global-settings.autotrack-settings"),
                     Toggle(
-                        "Display polar tracking vector",
+                        CadTexts.Get("ui.global-settings.display-polar-tracking-vector"),
                         () => (AppWhole("TRACKPATH", 0) & 2) == 0,
                         v => SetApp("TRACKPATH", v ? AppWhole("TRACKPATH", 0) & ~2 : AppWhole("TRACKPATH", 0) | 2)
                     ),
                     Toggle(
-                        "Display full-screen tracking vector",
+                        CadTexts.Get("ui.global-settings.display-full-screen-tracking-vector"),
                         () => (AppWhole("TRACKPATH", 0) & 1) == 0,
                         v => SetApp("TRACKPATH", v ? AppWhole("TRACKPATH", 0) & ~1 : AppWhole("TRACKPATH", 0) | 1)
                     ),
-                    AppBit("Display AutoTrack tooltip", "AUTOSNAP", 63, 32)
+                    AppBit(CadTexts.Get("ui.global-settings.display-autotrack-tooltip"), "AUTOSNAP", 63, 32)
                 ),
                 Group(
-                    "Alignment Point Acquisition",
+                    CadTexts.Get("ui.global-settings.title.alignment-point-acquisition"),
                     Radios(
-                        "Alignment point acquisition",
-                        new[] { "Automatic", "Shift to acquire" },
+                        CadTexts.Get("ui.global-settings.alignment-point-acquisition"),
+                        new[]
+                        {
+                            CadTexts.Get("ui.global-settings.automatic-2"),
+                            CadTexts.Get("ui.global-settings.shift-to-acquire"),
+                        },
                         () => (s.PolarMode & 8) != 0 ? 1 : 0,
                         v => s.PolarMode = v == 1 ? s.PolarMode | 8 : s.PolarMode & ~8
                     )
                 ),
-                Group("Aperture Size", aperture.WithCaption(string.Empty).WithSlider(1, 50)),
+                Group(
+                    CadTexts.Get("ui.global-settings.title.aperture-size"),
+                    aperture.WithCaption(string.Empty).WithSlider(1, 50)
+                ),
                 Group(
                     string.Empty,
-                    Buttons("Drafting tooltip", Button("Drafting Tooltip Settings...", null)),
-                    Buttons("Lights glyph", Button("Lights Glyph Settings...", null)),
-                    Buttons("Cameras glyph", Button("Cameras Glyph Settings...", null))
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.drafting-tooltip"),
+                        Button(CadTexts.Get("ui.global-settings.drafting-tooltip-settings"), null)
+                    ),
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.lights-glyph"),
+                        Button(CadTexts.Get("ui.global-settings.lights-glyph-settings"), null)
+                    ),
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.cameras-glyph"),
+                        Button(CadTexts.Get("ui.global-settings.cameras-glyph-settings"), null)
+                    )
                 ),
             };
         }
@@ -462,90 +606,121 @@ namespace OpenCAD2D.Wpf
 
         private IReadOnlyList<GlobalSettingSection> SelectionLeft()
         {
-            const string appearance = "Appearance";
-            const string canvas = "Canvas and cursor";
+            var appearance = CadTexts.Get("ui.global-settings.appearance");
+            var canvas = CadTexts.Get("ui.global-settings.canvas-and-cursor");
             return new[]
             {
-                Group("Pickbox size", Row(appearance, "Pickbox").WithCaption(string.Empty).WithSlider(0, 50)),
                 Group(
-                    "Selection modes",
-                    Row(canvas, "Select first, then command").WithCaption("Noun/verb selection"),
+                    CadTexts.Get("ui.global-settings.title.pickbox-size"),
+                    Row(appearance, CadTexts.Get("ui.global-settings.pickbox"))
+                        .WithCaption(string.Empty)
+                        .WithSlider(0, 50)
+                ),
+                Group(
+                    CadTexts.Get("ui.global-settings.selection-modes"),
+                    Row(canvas, CadTexts.Get("ui.global-settings.select-first-then-command"))
+                        .WithCaption(CadTexts.Get("ui.global-settings.noun-verb-selection")),
                     Toggle(
-                        "Use Shift to add to selection",
+                        CadTexts.Get("ui.global-settings.use-shift-to-add-to-selection"),
                         () => AppWhole("PICKADD", 2) == 0,
                         v => SetApp("PICKADD", v ? 0 : 2)
                     ),
-                    AppBit("Object grouping", "PICKSTYLE", 1, 1),
-                    AppBit("Associative Hatch", "PICKSTYLE", 1, 2),
-                    Row(canvas, "Window, left to right").WithCaption("Implied windowing"),
-                    AppBit("Allow press and drag on object", "PICKAUTO", 5, 2),
-                    AppBit("Allow press and drag for Lasso", "PICKAUTO", 5, 4),
-                    Caption("Window selection method:"),
-                    AppChoice("Window selection method", "PICKDRAG", 2, WindowSelectionChoices)
+                    AppBit(CadTexts.Get("ui.global-settings.object-grouping"), "PICKSTYLE", 1, 1),
+                    AppBit(CadTexts.Get("ui.global-settings.associative-hatch"), "PICKSTYLE", 1, 2),
+                    Row(canvas, CadTexts.Get("ui.global-settings.window-left-to-right"))
+                        .WithCaption(CadTexts.Get("ui.global-settings.implied-windowing")),
+                    AppBit(CadTexts.Get("ui.global-settings.allow-press-and-drag-on-object"), "PICKAUTO", 5, 2),
+                    AppBit(CadTexts.Get("ui.global-settings.allow-press-and-drag-for-lasso"), "PICKAUTO", 5, 4),
+                    Caption(CadTexts.Get("ui.global-settings.window-selection-method")),
+                    AppChoice(
+                            CadTexts.Get("ui.global-settings.window-selection-method-2"),
+                            "PICKDRAG",
+                            2,
+                            WindowSelectionChoices
+                        )
                         .WithCaption(string.Empty),
                     Number(
-                            "Object limit for Properties palette",
+                            CadTexts.Get("ui.global-settings.object-limit-for-properties-palette"),
                             null,
                             () => AppWhole("PROPOBJLIMIT", 25000),
                             v => SetApp("PROPOBJLIMIT", Within(Whole(v), 0, 32767))
                         )
-                        .WithCaption("Object limit for Properties palette")
+                        .WithCaption(CadTexts.Get("ui.global-settings.object-limit-for-properties-palette"))
                 ),
                 Group(
-                    "Selection effect color",
-                    Row(appearance, "Selected objects").WithCaption("Selection effect color")
+                    CadTexts.Get("ui.global-settings.title.selection-effect-color"),
+                    Row(appearance, CadTexts.Get("ui.global-settings.selected-objects"))
+                        .WithCaption(CadTexts.Get("ui.global-settings.selection-effect-color"))
                 ),
-                Group("Ribbon options", Buttons("Contextual tab states", Button("Contextual Tab States...", null))),
+                Group(
+                    CadTexts.Get("ui.global-settings.title.ribbon-options"),
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.contextual-tab-states"),
+                        Button(CadTexts.Get("ui.global-settings.contextual-tab-states-2"), null)
+                    )
+                ),
             };
         }
 
         private IReadOnlyList<GlobalSettingSection> SelectionRight()
         {
-            const string appearance = "Appearance";
-            const string canvas = "Canvas and cursor";
+            var appearance = CadTexts.Get("ui.global-settings.appearance");
+            var canvas = CadTexts.Get("ui.global-settings.canvas-and-cursor");
             GlobalSettings s = _working;
             return new[]
             {
-                Group("Grip size", Row(appearance, "Grip size").WithCaption(string.Empty).WithSlider(1, 20)),
                 Group(
-                    "Grips",
-                    Buttons("Grip colors", Button("Grip Colors...", GripColorsCommand)),
+                    CadTexts.Get("ui.global-settings.title.grip-size"),
+                    Row(appearance, CadTexts.Get("ui.global-settings.grip-size"))
+                        .WithCaption(string.Empty)
+                        .WithSlider(1, 20)
+                ),
+                Group(
+                    CadTexts.Get("ui.global-settings.grips"),
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.grip-colors"),
+                        Button(CadTexts.Get("ui.global-settings.grip-colors-2"), GripColorsCommand)
+                    ),
                     Toggle(
-                        "Show grips",
+                        CadTexts.Get("ui.global-settings.show-grips"),
                         () => AppWhole("GRIPS", 2) != 0,
                         v => SetApp("GRIPS", v ? (AppWhole("GRIPS", 2) != 0 ? AppWhole("GRIPS", 2) : 2) : 0)
                     ),
-                    AppToggle("Show grips within blocks", "GRIPBLOCK", false),
-                    AppToggle("Show grip tips", "GRIPTIPS", true),
+                    AppToggle(CadTexts.Get("ui.global-settings.show-grips-within-blocks"), "GRIPBLOCK", false),
+                    AppToggle(CadTexts.Get("ui.global-settings.show-grip-tips"), "GRIPTIPS", true),
                     Toggle(
-                        "Show dynamic grip menu",
+                        CadTexts.Get("ui.global-settings.show-dynamic-grip-menu"),
                         () => (s.GripMultifunctional & 2) != 0,
                         v => s.GripMultifunctional = v ? s.GripMultifunctional | 2 : s.GripMultifunctional & ~2
                     ),
                     Toggle(
-                        "Allow Ctrl+cycling behavior",
+                        CadTexts.Get("ui.global-settings.allow-ctrl-cycling-behavior"),
                         () => (s.GripMultifunctional & 1) != 0,
                         v => s.GripMultifunctional = v ? s.GripMultifunctional | 1 : s.GripMultifunctional & ~1
                     ),
-                    GreyToggle("Show single grip on groups", true),
-                    GreyToggle("Show bounding box on groups", true),
+                    GreyToggle(CadTexts.Get("ui.global-settings.show-single-grip-on-groups"), true),
+                    GreyToggle(CadTexts.Get("ui.global-settings.show-bounding-box-on-groups"), true),
                     Number(
-                            "Object selection limit for display of grips",
+                            CadTexts.Get("ui.global-settings.object-selection-limit-for-display-of"),
                             null,
                             () => AppWhole("GRIPOBJLIMIT", 100),
                             v => SetApp("GRIPOBJLIMIT", Within(Whole(v), 0, 32767))
                         )
-                        .WithCaption("Object selection limit for display of grips")
+                        .WithCaption(CadTexts.Get("ui.global-settings.object-selection-limit-for-display-of"))
                 ),
                 Group(
-                    "Preview",
-                    Caption("Selection preview"),
-                    Row(canvas, "Selection preview: when a command is active").WithCaption("When a command is active"),
-                    Row(canvas, "Selection preview: when no command is active")
-                        .WithCaption("When no command is active"),
-                    Buttons("Visual effect", Button("Visual Effect Settings...", null)),
-                    AppToggle("Command preview", "COMMANDPREVIEW", true),
-                    GreyToggle("Property preview", false)
+                    CadTexts.Get("ui.global-settings.preview"),
+                    Caption(CadTexts.Get("ui.global-settings.selection-preview")),
+                    Row(canvas, CadTexts.Get("ui.global-settings.selection-preview-when-a-command-is"))
+                        .WithCaption(CadTexts.Get("ui.global-settings.when-a-command-is-active")),
+                    Row(canvas, CadTexts.Get("ui.global-settings.selection-preview-when-no-command-is"))
+                        .WithCaption(CadTexts.Get("ui.global-settings.when-no-command-is-active")),
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.visual-effect"),
+                        Button(CadTexts.Get("ui.global-settings.visual-effect-settings"), null)
+                    ),
+                    AppToggle(CadTexts.Get("ui.global-settings.command-preview"), "COMMANDPREVIEW", true),
+                    GreyToggle(CadTexts.Get("ui.global-settings.property-preview"), false)
                 ),
             };
         }

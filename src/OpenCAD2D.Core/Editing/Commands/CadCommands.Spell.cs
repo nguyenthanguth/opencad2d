@@ -56,7 +56,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                yield return CadPrompt.ForSelection("Select objects");
+                yield return CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects"));
 
                 if (c.Input.Kind == CadInputKind.Selection)
                 {
@@ -199,11 +199,17 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForSelection("Select objects", new[] { "All", "Dictionary" });
+                yield return CadPrompt.ForSelection(
+                    CadTexts.Get("cmd.common.select-objects"),
+                    new[] { "All", "Dictionary" }
+                );
 
                 if (c.Input.Is("Dictionary"))
                 {
-                    yield return CadPrompt.ForString("Enter custom dictionary file", customFile ?? "none");
+                    yield return CadPrompt.ForString(
+                        CadTexts.Get("cmd.spell.enter-custom-dictionary-file"),
+                        customFile ?? "none"
+                    );
 
                     if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
                     {
@@ -226,7 +232,7 @@ namespace OpenCAD2D
                         )
                     {
                         GeometryHelperLog.Warn("SPELL: the custom dictionary " + path + " was not read.", e);
-                        c.Write("Cannot read custom dictionary.");
+                        c.Write(CadTexts.Get("cmd.spell.cannot-read-custom-dictionary"));
                     }
 
                     continue;
@@ -254,11 +260,7 @@ namespace OpenCAD2D
 
             if (locked > 0)
             {
-                c.Write(
-                    locked.ToString(CultureInfo.InvariantCulture)
-                        + (locked == 1 ? " was" : " were")
-                        + " on a locked layer."
-                );
+                c.Write(CadCommandContext.LockedLine(locked));
             }
 
             foreach (SpellItem item in items)
@@ -282,17 +284,16 @@ namespace OpenCAD2D
                     while (true)
                     {
                         c.Write(
-                            "Not in dictionary: \""
-                                + word.Text
-                                + "\". "
-                                + (
-                                    suggestions.Count == 0
-                                        ? "No suggestions."
-                                        : "Suggestions: " + string.Join(", ", suggestions)
+                            suggestions.Count == 0
+                                ? CadTexts.Format("cmd.spell.not-in-dictionary-no-suggestions", word.Text)
+                                : CadTexts.Format(
+                                    "cmd.spell.not-in-dictionary-suggestions",
+                                    word.Text,
+                                    string.Join(", ", suggestions)
                                 )
                         );
                         yield return CadPrompt.ForKeywordOrText(
-                            "Enter replacement or",
+                            CadTexts.Get("cmd.spell.enter-replacement-or"),
                             new[] { "Ignore", "ignore aLl", "Add", "Change", "Stop" },
                             "Ignore"
                         );
@@ -301,7 +302,7 @@ namespace OpenCAD2D
                         {
                             if (suggestions.Count == 0)
                             {
-                                c.Write("No suggestions.");
+                                c.Write(CadTexts.Get("cmd.spell.no-suggestions"));
                                 continue;
                             }
 
@@ -346,7 +347,7 @@ namespace OpenCAD2D
                 }
             }
 
-            c.Write("Spelling check complete.");
+            c.Write(CadTexts.Get("cmd.spell.spelling-check-complete"));
         }
 
         /// <summary>A text to check: the object (an INSERT for one of its attributes), the attribute, the words as written, and whether they are an MTEXT's.</summary>
@@ -405,6 +406,7 @@ namespace OpenCAD2D
                     values.Add(new KeyValuePair<string, string>(text.Key.Handle, Spelt(text.Key, text.Value)));
                 }
 
+                // not translated: the name of a property
                 if (CadPropertyEditor.SetEach(c.Document, "Contents", values).Succeeded)
                 {
                     return;
@@ -434,6 +436,7 @@ namespace OpenCAD2D
 
             if (item.Attribute == null)
             {
+                // not translated: the name of a property
                 CadEditResult result = CadPropertyEditor.Set(c.Document, new[] { item.Handle }, "Contents", value);
 
                 if (!result.Succeeded)
@@ -481,7 +484,7 @@ namespace OpenCAD2D
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
                 GeometryHelperLog.Warn("SPELL: the word " + word + " was not added to " + path + ".", e);
-                c.Write("Cannot update custom dictionary.");
+                c.Write(CadTexts.Get("cmd.spell.cannot-update-custom-dictionary"));
             }
         }
     }

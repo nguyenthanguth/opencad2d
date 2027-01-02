@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.AddPropertiesWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Add Parameter Properties"
+    Title="{local:T ui.add-properties.title.add-parameter-properties}"
     Width="400"
     Height="330"
     WindowStyle="None"
@@ -31,8 +32,8 @@
         <Border.Resources>
             <DataTemplate x:Key="BlockTableProperty">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{Binding Name}" Width="120" />
-                    <TextBlock Text="{Binding Type}" Width="100" />
+                    <TextBlock Text="{Binding Name}" MinWidth="120" />
+                    <TextBlock Text="{local:Shown Type}" MinWidth="100" />
                     <TextBlock Text="{Binding Value}" />
                 </StackPanel>
             </DataTemplate>
@@ -50,10 +51,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.add-properties.tip.close}"
                     />
                     <TextBlock
-                        Text="Add Parameter Properties"
+                        Text="{local:T ui.add-properties.add-parameter-properties}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -70,7 +71,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.add-properties.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -79,7 +80,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.add-properties.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnClose"
@@ -90,26 +91,37 @@
 
             <DockPanel Margin="16,12">
                 <StackPanel x:Name="ActionLine" DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
-                    <TextBlock Text="Lookup action name" Foreground="{StaticResource GhTextMuted}" />
-                    <TextBlock Text="{Binding ActionName}" Margin="8,0,0,0" />
+                    <TextBlock
+                        Text="{local:T ui.add-properties.lookup-action-name}"
+                        Foreground="{StaticResource GhTextMuted}"
+                    />
+                    <TextBlock Text="{local:Shown ActionName}" Margin="8,0,0,0" />
                 </StackPanel>
                 <StackPanel x:Name="KindPanel" DockPanel.Dock="Bottom" Margin="0,10,0,0">
-                    <TextBlock Text="Property type" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <TextBlock
+                        Text="{local:T ui.add-properties.property-type}"
+                        FontWeight="SemiBold"
+                        Margin="0,0,0,4"
+                    />
                     <RadioButton
                         x:Name="InputKind"
                         Style="{StaticResource BlockRadio}"
-                        Content="Add input properties"
+                        Content="{local:T ui.add-properties.add-input-properties}"
                         IsChecked="True"
                         Checked="OnKind"
                     />
                     <RadioButton
                         x:Name="LookupKind"
                         Style="{StaticResource BlockRadio}"
-                        Content="Add lookup properties"
+                        Content="{local:T ui.add-properties.add-lookup-properties}"
                         Checked="OnKind"
                     />
                 </StackPanel>
-                <TextBlock DockPanel.Dock="Top" Text="Parameter properties" Margin="0,0,0,3" />
+                <TextBlock
+                    DockPanel.Dock="Top"
+                    Text="{local:T ui.add-properties.parameter-properties}"
+                    Margin="0,0,0,3"
+                />
                 <Border
                     DockPanel.Dock="Top"
                     Background="{StaticResource GhHeader}"
@@ -118,9 +130,9 @@
                     Padding="10,3"
                 >
                     <StackPanel Orientation="Horizontal" TextElement.FontWeight="SemiBold">
-                        <TextBlock Text="Name" Width="120" />
-                        <TextBlock Text="Type" Width="100" />
-                        <TextBlock x:Name="ThirdHeading" Text="Parameter name" />
+                        <TextBlock Text="{local:T ui.add-properties.name}" MinWidth="120" />
+                        <TextBlock Text="{local:T ui.add-properties.type}" MinWidth="100" />
+                        <TextBlock x:Name="ThirdHeading" Text="{local:T ui.add-properties.parameter-name}" />
                     </StackPanel>
                 </Border>
                 <ListBox
@@ -132,13 +144,13 @@
                     BorderThickness="1"
                     Padding="0,2"
                     ItemContainerStyle="{StaticResource StyleListItem}"
-                    AutomationProperties.Name="Parameter properties"
+                    AutomationProperties.Name="{local:T ui.add-properties.reader.parameter-properties}"
                 >
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding Name}" Width="120" />
-                                <TextBlock Text="{Binding Type}" Width="100" />
+                                <TextBlock Text="{Binding Name}" MinWidth="120" />
+                                <TextBlock Text="{local:Shown Type}" MinWidth="100" />
                                 <TextBlock Text="{Binding Parameter}" />
                             </StackPanel>
                         </DataTemplate>

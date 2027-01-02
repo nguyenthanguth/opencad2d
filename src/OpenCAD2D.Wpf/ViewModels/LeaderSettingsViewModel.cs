@@ -119,13 +119,13 @@ namespace OpenCAD2D.Wpf
     public sealed class LeaderSettingsViewModel : ObservableObject
     {
         /// <summary>The Annotation tab.</summary>
-        public const string AnnotationTab = "Annotation";
+        public static readonly string AnnotationTab = CadTexts.Get("ui.leader-settings.annotation");
 
         /// <summary>The Leader Line &amp; Arrow tab.</summary>
-        public const string LineTab = "Leader Line & Arrow";
+        public static readonly string LineTab = CadTexts.Get("ui.leader-settings.leader-line-arrow");
 
         /// <summary>The Attachment tab.</summary>
-        public const string AttachmentTab = "Attachment";
+        public static readonly string AttachmentTab = CadTexts.Get("ui.leader-settings.attachment");
 
         /// <summary>The last entry of the arrowhead list, which asks for a block of the drawing as the arrow.</summary>
         public const string UserArrowEntry = UserArrowChooser.UserArrowEntry;
@@ -133,7 +133,15 @@ namespace OpenCAD2D.Wpf
         /// <summary>The line of Select Custom Arrow Block in a drawing of no block, as board QLeaderUserArrowNoBlocks says it.</summary>
         public const string NoBlocks = UserArrowChooser.NoBlocks;
 
-        private static readonly string[] AngleNames = { "Any angle", "Horizontal", "90°", "45°", "30°", "15°" };
+        private static readonly string[] AngleNames =
+        {
+            CadTexts.Get("ui.leader-settings.any-angle"),
+            CadTexts.Get("ui.leader-settings.horizontal"),
+            "90°",
+            "45°",
+            "30°",
+            "15°",
+        };
 
         private readonly CadQLeaderSettings _settings;
         private readonly System.Collections.ObjectModel.ObservableCollection<LeaderArrowChoiceViewModel> _choices =
@@ -174,25 +182,37 @@ namespace OpenCAD2D.Wpf
                 }
             };
 
-            foreach (string name in request.Arrows.Concat(new[] { UserArrowEntry }))
+            foreach (string name in request.Arrows.Concat(new[] { UserArrowChooser.UserArrowText }))
             {
                 _choices.Add(new LeaderArrowChoiceViewModel(name, PictureOf));
             }
 
             AttachmentRows = new[]
             {
-                new LeaderAttachmentRowViewModel(this, CadQLeaderAttachment.TopOfTopLine, "Top of top line"),
-                new LeaderAttachmentRowViewModel(this, CadQLeaderAttachment.MiddleOfTopLine, "Middle of top line"),
-                new LeaderAttachmentRowViewModel(this, CadQLeaderAttachment.MiddleOfText, "Middle of multi-line text"),
+                new LeaderAttachmentRowViewModel(
+                    this,
+                    CadQLeaderAttachment.TopOfTopLine,
+                    CadTexts.Get("ui.leader-settings.top-of-top-line")
+                ),
+                new LeaderAttachmentRowViewModel(
+                    this,
+                    CadQLeaderAttachment.MiddleOfTopLine,
+                    CadTexts.Get("ui.leader-settings.middle-of-top-line")
+                ),
+                new LeaderAttachmentRowViewModel(
+                    this,
+                    CadQLeaderAttachment.MiddleOfText,
+                    CadTexts.Get("ui.leader-settings.middle-of-multi-line-text")
+                ),
                 new LeaderAttachmentRowViewModel(
                     this,
                     CadQLeaderAttachment.MiddleOfBottomLine,
-                    "Middle of bottom line"
+                    CadTexts.Get("ui.leader-settings.middle-of-bottom-line")
                 ),
                 new LeaderAttachmentRowViewModel(
                     this,
                     CadQLeaderAttachment.BottomOfBottomLine,
-                    "Bottom of bottom line"
+                    CadTexts.Get("ui.leader-settings.bottom-of-bottom-line")
                 ),
             };
         }
@@ -536,7 +556,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (!TryPoints(_maxPoints, out int points))
                 {
-                    Notice = "The maximum number of points must be a whole number, 2 at least.";
+                    Notice = CadTexts.Get("ui.leader-settings.the-maximum-number-of-points-must");
                     return false;
                 }
 

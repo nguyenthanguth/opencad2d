@@ -359,18 +359,18 @@ namespace OpenCAD2D
             Array.AsReadOnly(
                 new[]
                 {
-                    "Single",
-                    "Two: Vertical",
-                    "Two: Horizontal",
-                    "Three: Right",
-                    "Three: Left",
-                    "Three: Above",
-                    "Three: Below",
-                    "Three: Vertical",
-                    "Three: Horizontal",
-                    "Four: Equal",
-                    "Four: Right",
-                    "Four: Left",
+                    CadTexts.Get("cmd.tiled-viewports.single"),
+                    CadTexts.Get("cmd.tiled-viewports.two-vertical"),
+                    CadTexts.Get("cmd.tiled-viewports.two-horizontal"),
+                    CadTexts.Get("cmd.tiled-viewports.three-right"),
+                    CadTexts.Get("cmd.tiled-viewports.three-left"),
+                    CadTexts.Get("cmd.tiled-viewports.three-above"),
+                    CadTexts.Get("cmd.tiled-viewports.three-below"),
+                    CadTexts.Get("cmd.tiled-viewports.three-vertical"),
+                    CadTexts.Get("cmd.tiled-viewports.three-horizontal"),
+                    CadTexts.Get("cmd.tiled-viewports.four-equal"),
+                    CadTexts.Get("cmd.tiled-viewports.four-right"),
+                    CadTexts.Get("cmd.tiled-viewports.four-left"),
                 }
             );
 
@@ -551,7 +551,7 @@ namespace OpenCAD2D
 
             if (!CadLayerEditor.IsLayerName(wanted))
             {
-                return "Invalid viewport configuration name.";
+                return CadTexts.Get("cmd.tiled-viewports.invalid-viewport-configuration-name");
             }
 
             string other = Names.FirstOrDefault(n =>
@@ -561,7 +561,7 @@ namespace OpenCAD2D
 
             if (other != null)
             {
-                return "Viewport configuration \"" + other + "\" already exists.";
+                return CadTexts.Format("cmd.tiled-viewports.viewport-configuration-already-exists", other);
             }
 
             if (string.Equals(wanted, was, StringComparison.Ordinal))
@@ -629,7 +629,7 @@ namespace OpenCAD2D
 
             if (kept + pieces.Count > MaxTiles)
             {
-                return "The specified division would create too many viewports.";
+                return CadTexts.Get("cmd.tiled-viewports.the-specified-division-would-create-too");
             }
 
             CadTiledViewport current = Current;
@@ -785,7 +785,7 @@ namespace OpenCAD2D
 
             if (a == null || b == null || a == b)
             {
-                return "The selected viewports must be distinct.";
+                return CadTexts.Get("cmd.tiled-viewports.the-selected-viewports-must-be-distinct");
             }
 
             bool sideBySide =
@@ -795,7 +795,7 @@ namespace OpenCAD2D
 
             if (!sideBySide && !stacked)
             {
-                return "The selected viewports do not form a rectangle.";
+                return CadTexts.Get("cmd.tiled-viewports.the-selected-viewports-do-not-form");
             }
 
             Change(() =>
@@ -826,12 +826,12 @@ namespace OpenCAD2D
         /// <returns>The lines.</returns>
         public IReadOnlyList<string> List(string pattern)
         {
-            var lines = new List<string> { "Current configuration:" };
+            var lines = new List<string> { CadTexts.Get("cmd.tiled-viewports.current-configuration") };
 
             foreach (CadTiledViewport tile in _tiles)
             {
-                lines.Add("id# " + tile.Id.ToString(CultureInfo.InvariantCulture));
-                lines.Add("   corners: " + tile.Corners);
+                lines.Add(CadTexts.Line("cmd.tiled-viewports.id", tile.Id.ToString(CultureInfo.InvariantCulture)));
+                lines.Add(CadTexts.Line("cmd.tiled-viewports.corners", tile.Corners));
             }
 
             // The configurations in the order of their names, AutoCAD's own *Multiple first of them, as AutoCAD 2021 lists
@@ -841,13 +841,13 @@ namespace OpenCAD2D
             foreach (string name in _saved.Keys.Where(n => CadWildcard.IsMatch(n, pattern ?? "*", true)))
             {
                 any = true;
-                lines.Add("Configuration \"" + name + "\":");
+                lines.Add(CadTexts.Line("cmd.tiled-viewports.configuration", name));
                 lines.AddRange(_saved[name].Select(t => "    " + t.Corners));
             }
 
             if (!any)
             {
-                lines.Add("No matching viewport configurations found.");
+                lines.Add(CadTexts.Get("cmd.tiled-viewports.no-matching-viewport-configurations-found"));
             }
 
             return lines;

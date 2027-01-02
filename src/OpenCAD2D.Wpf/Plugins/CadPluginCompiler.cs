@@ -228,15 +228,13 @@ namespace OpenCAD2D.Wpf.Plugins
             {
                 AssemblyName own = AssemblyName.GetAssemblyName(asset.Value);
                 Version app = CadPluginAssemblyLoader.SharedVersion(own);
-                string line =
-                    name
-                    + " asks "
-                    + asset.Key.Id
-                    + " "
-                    + asset.Key.Version
-                    + "; the app runs "
-                    + app?.ToString(3)
-                    + ".";
+                string line = CadTexts.Format(
+                    "ui.plugin-compiler.asks-the-app-runs",
+                    name,
+                    asset.Key.Id,
+                    asset.Key.Version,
+                    app?.ToString(3)
+                );
 
                 if (app != null && own.Version > app && !lines.Contains(line))
                 {
@@ -320,7 +318,7 @@ namespace OpenCAD2D.Wpf.Plugins
             {
                 throw new CadPluginException(
                     name,
-                    "Plugin " + name + " was not loaded: its name cannot be used as a cache folder."
+                    CadTexts.Format("ui.plugin-compiler.plugin-was-not-loaded-its-name", name)
                 );
             }
 
@@ -409,6 +407,7 @@ namespace OpenCAD2D.Wpf.Plugins
                         + Column.ToString(CultureInfo.InvariantCulture)
                         + "): "
                 : File + ": ";
+            // not translated: the form of a compiler's diagnostic
             return where + "error " + Id + ": " + Message;
         }
     }

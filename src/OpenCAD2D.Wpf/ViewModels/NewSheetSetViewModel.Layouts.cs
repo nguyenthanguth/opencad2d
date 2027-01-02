@@ -53,7 +53,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception ex) when (IsProblem(ex))
             {
-                return Say("\"" + folder + "\" is not the path of a folder.");
+                return Say(CadTexts.Format("ui.new-sheet-set.is-not-the-path-of-a", folder));
             }
 
             if (!CadShareProbe.Shared.Answers(full))
@@ -63,7 +63,7 @@ namespace OpenCAD2D.Wpf
 
             if (!Directory.Exists(full))
             {
-                return Say("The folder " + full + " is not there.");
+                return Say(CadTexts.Format("ui.new-sheet-set.the-folder-is-not-there", full));
             }
 
             if (_roots.Any(r => SamePath(r.Path, full)))
@@ -84,8 +84,8 @@ namespace OpenCAD2D.Wpf
             {
                 return Say(
                     unreadable.Count > 0
-                        ? "No drawing in " + full + " could be read. " + unreadable[0]
-                        : "There is no drawing (DWG) in " + full + " or the folders below it."
+                        ? CadTexts.Format("ui.new-sheet-set.no-drawing-in-could-be-read", full, unreadable[0])
+                        : CadTexts.Format("ui.new-sheet-set.there-is-no-drawing-dwg-in", full)
                 );
             }
 
@@ -97,10 +97,11 @@ namespace OpenCAD2D.Wpf
 
             if (unreadable.Count > 0)
             {
-                _notice =
-                    unreadable.Count == 1
-                        ? "A drawing could not be read and is left out. " + unreadable[0]
-                        : unreadable.Count + " drawings could not be read and are left out. " + unreadable[0];
+                _notice = CadTexts.Plural(
+                    "ui.new-sheet-set.drawings-could-not-be-read-and",
+                    unreadable.Count,
+                    unreadable[0]
+                );
                 RaiseMessage();
             }
 
@@ -364,10 +365,10 @@ namespace OpenCAD2D.Wpf
         {
             if (_roots.Count == 0)
             {
-                return "Pick a folder of drawings with Browse….";
+                return CadTexts.Get("ui.new-sheet-set.pick-a-folder-of-drawings-with");
             }
 
-            return TickedLayoutCount == 0 ? "Check the layouts that are to become sheets." : null;
+            return TickedLayoutCount == 0 ? CadTexts.Get("ui.new-sheet-set.check-the-layouts-that-are-to") : null;
         }
 
         /// <summary>The drawings ticked, each with its ticked layouts in tab order, as <see cref="CadSheetSetFile.CreateFromDrawings(string, string, string, IEnumerable{CadSheetImportSource}, CadSheetImportOptions)"/> takes them.</summary>
@@ -411,42 +412,53 @@ namespace OpenCAD2D.Wpf
             CadSheetSet from = _example.SheetSet;
             string dst = DstPath;
             string folder = Path.GetDirectoryName(dst);
-            var text = new StringBuilder();
-            text.AppendLine("Sheet set data file: " + dst);
-            text.AppendLine("Example: " + from.Name);
+            var text = new Preview();
+            text.AppendLine(CadTexts.Format("ui.new-sheet-set.sheet-set-data-file", dst));
+            text.AppendLine(CadTexts.Format("ui.new-sheet-set.example", from.Name));
 
             if (_description.Trim().Length > 0)
             {
-                text.AppendLine("Description: " + _description.Trim());
+                text.AppendLine(CadTexts.Format("ui.new-sheet-set.description", _description.Trim()));
             }
 
             CadFileReference location = from.NewSheetLocation;
             string where = location?.Resolve(_example.Folder) ?? location?.FileName;
             text.AppendLine(
-                "Sheet storage location: " + (where == null || SamePath(where, _example.Folder) ? folder : where)
+                CadTexts.Format(
+                    "ui.new-sheet-set.sheet-storage-location",
+                    (where == null || SamePath(where, _example.Folder) ? folder : where)
+                )
             );
             CadDrawingReference template = from.Template;
+            string none = CadTexts.Get("ui.new-sheet-set.none");
             text.AppendLine(
-                "Sheet creation template: "
-                    + (
-                        template == null
-                            ? "none"
-                            : (template.Name ?? "(first layout)")
-                                + " ("
-                                + (template.File.Resolve(_example.Folder) ?? template.File.FileName)
-                                + ")"
-                    )
+                CadTexts.Format(
+                    "ui.new-sheet-set.sheet-creation-template",
+                    template == null
+                        ? none
+                        : CadTexts.Join(
+                            template.Name ?? CadTexts.Get("ui.new-sheet-set.first-layout"),
+                            " (" + (template.File.Resolve(_example.Folder) ?? template.File.FileName) + ")"
+                        )
+                )
             );
-            text.AppendLine("Prompt for template: " + (from.PromptForTemplate ? "Yes" : "No"));
+            text.AppendLine(
+                CadTexts.Format(
+                    "ui.new-sheet-set.prompt-for-template",
+                    from.PromptForTemplate ? CadTexts.Get("ui.common.yes") : CadTexts.Get("ui.common.no")
+                )
+            );
 
             if (_createFolderHierarchy)
             {
                 List<string> made = FolderPaths(from, string.Empty).ToList();
-                text.AppendLine("Folders made: " + (made.Count == 0 ? "none" : string.Join(", ", made)));
+                text.AppendLine(
+                    CadTexts.Format("ui.new-sheet-set.folders-made", made.Count == 0 ? none : string.Join(", ", made))
+                );
             }
 
             text.AppendLine();
-            text.AppendLine("Subsets:");
+            text.AppendLine(CadTexts.Get("ui.new-sheet-set.subsets"));
             int subsets = 0;
 
             foreach (string line in SubsetLines(from, 1))
@@ -457,19 +469,23 @@ namespace OpenCAD2D.Wpf
 
             if (subsets == 0)
             {
-                text.AppendLine("  none");
+                text.AppendLine(CadTexts.Join("  ", none));
             }
 
-            AppendProperties(text, "Sheet set custom properties:", from.CustomProperties.Where(p => p.IsSetProperty));
-            AppendProperties(text, "Sheet custom properties:", from.CustomProperties.Where(p => p.IsSheetProperty));
-            return text.ToString().TrimEnd();
+            AppendProperties(
+                text,
+                CadTexts.Get("ui.new-sheet-set.sheet-set-custom-properties"),
+                from.CustomProperties.Where(p => p.IsSetProperty)
+            );
+            AppendProperties(
+                text,
+                CadTexts.Get("ui.new-sheet-set.sheet-custom-properties"),
+                from.CustomProperties.Where(p => p.IsSheetProperty)
+            );
+            return text.ToString();
         }
 
-        private static void AppendProperties(
-            StringBuilder text,
-            string heading,
-            IEnumerable<CadSheetSetProperty> properties
-        )
+        private static void AppendProperties(Preview text, string heading, IEnumerable<CadSheetSetProperty> properties)
         {
             List<string> names = properties.Select(p => p.Name).ToList();
 
@@ -516,6 +532,37 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // The words of a preview as they are added: a line that has a source keeps it, so that it is shown in the language
+        // chosen; what has none (names, paths) is gathered and joined on in one piece. Lines are parted as AppendLine parts
+        // them, and no line end follows the last.
+        private sealed class Preview
+        {
+            private readonly StringBuilder _plain = new StringBuilder();
+            private string _text = string.Empty;
+
+            public void Append(string words)
+            {
+                if (!CadTexts.HasSource(words))
+                {
+                    _plain.Append(words);
+                    return;
+                }
+
+                _text = CadTexts.Join(_text, _plain.ToString(), words);
+                _plain.Clear();
+            }
+
+            public void AppendLine(string line)
+            {
+                Append(line);
+                _plain.Append(Environment.NewLine);
+            }
+
+            public void AppendLine() => _plain.Append(Environment.NewLine);
+
+            public override string ToString() => CadTexts.Join(_text, _plain.ToString().TrimEnd());
+        }
+
         /// <summary>A subset or a sheet of the preview of the existing drawings route.</summary>
         private sealed class PreviewGroup
         {
@@ -547,12 +594,12 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            var text = new StringBuilder();
-            text.AppendLine("Sheet set data file: " + DstPath);
+            var text = new Preview();
+            text.AppendLine(CadTexts.Format("ui.new-sheet-set.sheet-set-data-file", DstPath));
 
             if (_description.Trim().Length > 0)
             {
-                text.AppendLine("Description: " + _description.Trim());
+                text.AppendLine(CadTexts.Format("ui.new-sheet-set.description", _description.Trim()));
             }
 
             text.AppendLine();
@@ -560,32 +607,43 @@ namespace OpenCAD2D.Wpf
             int subsets = 0;
             Write(top, 0, text, ref sheets, ref subsets);
             text.AppendLine();
+            string counted = CadTexts.Plural("ui.new-sheet-set.count-sheets", sheets);
             text.Append(
-                sheets
-                    + (sheets == 1 ? " sheet" : " sheets")
-                    + (subsets > 0 ? " in " + subsets + (subsets == 1 ? " subset." : " subsets.") : ".")
+                subsets > 0
+                    ? CadTexts.Format(
+                        "ui.new-sheet-set.sheets-in-subsets",
+                        counted,
+                        CadTexts.Plural("ui.new-sheet-set.count-subsets", subsets)
+                    )
+                    : CadTexts.Join(counted, ".")
             );
             List<string> refused = _roots
                 .SelectMany(r => Drawings(r))
                 .SelectMany(d => d.Children)
                 .Where(l => l.IsRefused)
-                .Select(l => l.Text + " (" + RefusedBecause(l) + ")")
+                .Select(l => CadTexts.Join(l.Text + " (", RefusedBecause(l), ")"))
                 .ToList();
 
             if (refused.Count > 0)
             {
-                text.Append(" Not imported: " + string.Join(", ", refused) + ".");
+                text.Append(
+                    CadTexts.Format(
+                        "ui.new-sheet-set.not-imported",
+                        refused.Aggregate((all, one) => CadTexts.Join(all, ", ", one))
+                    )
+                );
             }
 
-            return text.ToString().TrimEnd();
+            return text.ToString();
         }
 
         private static string RefusedBecause(NewSheetSetLayoutNode layout) =>
-            layout.LayoutName.IndexOf('#') >= 0 ? "its name holds #"
-            : layout.Note.StartsWith("in ", StringComparison.Ordinal) ? "a sheet of " + layout.Note.Substring(3)
-            : "not a sheet";
+            layout.LayoutName.IndexOf('#') >= 0 ? CadTexts.Get("ui.new-sheet-set.its-name-holds")
+            : layout.Note.StartsWith("in ", StringComparison.Ordinal)
+                ? CadTexts.Format("ui.new-sheet-set.a-sheet-of", layout.Note.Substring(3))
+            : CadTexts.Get("ui.new-sheet-set.not-a-sheet");
 
-        private static void Write(PreviewGroup group, int depth, StringBuilder text, ref int sheets, ref int subsets)
+        private static void Write(PreviewGroup group, int depth, Preview text, ref int sheets, ref int subsets)
         {
             foreach (object item in group.Items)
             {

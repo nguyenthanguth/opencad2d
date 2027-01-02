@@ -107,7 +107,11 @@ namespace OpenCAD2D.Wpf
         public ObservableCollection<ViewPropertyViewModel> Properties => _properties;
 
         /// <summary>Gets the heading of the properties, as Properties of Stair core.</summary>
-        public string PropertiesTitle => "Properties of " + (_selected?.Name ?? "Current");
+        public string PropertiesTitle =>
+            CadTexts.Format(
+                "ui.view-manager.properties-of",
+                _selected?.Name ?? CadTexts.Get("ui.view-manager.current")
+            );
 
         /// <summary>Gets or sets the node chosen; a heading or Preset Views is not taken.</summary>
         public ViewNodeViewModel Selected
@@ -302,22 +306,24 @@ namespace OpenCAD2D.Wpf
         {
             string chosen = Request.Selected;
             _nodes.Clear();
-            _nodes.Add(new ViewNodeViewModel("Current", 0, Request.CurrentView, false, true));
-            _nodes.Add(new ViewNodeViewModel("Model Views", 0, null, true, true));
+            _nodes.Add(
+                new ViewNodeViewModel(CadTexts.Get("ui.view-manager.current"), 0, Request.CurrentView, false, true)
+            );
+            _nodes.Add(new ViewNodeViewModel(CadTexts.Get("ui.view-manager.model-views"), 0, null, true, true));
 
             foreach (CadViewRow row in Request.Views.Where(v => !v.IsPaperspace))
             {
                 _nodes.Add(new ViewNodeViewModel(row.Name, 1, row, false, true));
             }
 
-            _nodes.Add(new ViewNodeViewModel("Layout Views", 0, null, true, true));
+            _nodes.Add(new ViewNodeViewModel(CadTexts.Get("ui.view-manager.layout-views"), 0, null, true, true));
 
             foreach (CadViewRow row in Request.Views.Where(v => v.IsPaperspace))
             {
                 _nodes.Add(new ViewNodeViewModel(row.Name, 1, row, false, true));
             }
 
-            _nodes.Add(new ViewNodeViewModel("Preset Views", 0, null, true, false));
+            _nodes.Add(new ViewNodeViewModel(CadTexts.Get("ui.view-manager.preset-views"), 0, null, true, false));
             _selected = _nodes.FirstOrDefault(n =>
                 n.IsNamed && string.Equals(n.Name, chosen, StringComparison.OrdinalIgnoreCase)
             ) ?? _nodes[0];
@@ -332,29 +338,41 @@ namespace OpenCAD2D.Wpf
             CadViewRow row = _selected?.Row;
             var list = new List<ViewPropertyViewModel>
             {
-                Heading("General"),
-                Row("Name", _selected?.Name ?? "Current", !IsNamedChosen),
-                Row("Category", "<None>", true),
+                Heading(CadTexts.Get("ui.view-manager.general")),
+                Row(
+                    CadTexts.Get("ui.view-manager.name-2"),
+                    _selected?.Name ?? CadTexts.Get("ui.view-manager.current"),
+                    !IsNamedChosen
+                ),
+                Row(CadTexts.Get("ui.view-manager.category"), CadTexts.Get("ui.view-manager.none-in-brackets"), true),
                 Row("UCS", "World", true),
-                Row("Layer snapshot", row != null && row.HasLayerSnapshot ? "Yes" : "No", true),
-                Row("Annotation scale", "1:1", true),
-                Row("Visual Style", "2D Wireframe", true),
-                Row("Background", "<None>", true),
-                Row("Live Section", "<None>", true),
-                Heading("View"),
-                Row("Camera X", "0.00", true),
-                Row("Camera Y", "0.00", true),
-                Row("Camera Z", "1.00", true),
-                Row("Target X", Number(row?.CenterX ?? 0.0), true),
-                Row("Target Y", Number(row?.CenterY ?? 0.0), true),
-                Row("Height", Number(row?.Height ?? 0.0), !IsNamedChosen),
-                Row("Width", Number(row?.Width ?? 0.0), !IsNamedChosen),
-                Row("Perspective", "Off", true),
-                Row("Twist", Number(row?.Twist ?? 0.0), true),
-                Heading("Clipping"),
-                Row("Front plane", "0.00", true),
-                Row("Back plane", "0.00", true),
-                Row("Clipping", "Off", true),
+                Row(
+                    CadTexts.Get("ui.view-manager.layer-snapshot"),
+                    row != null && row.HasLayerSnapshot ? CadTexts.Get("ui.common.yes") : CadTexts.Get("ui.common.no"),
+                    true
+                ),
+                Row(CadTexts.Get("ui.view-manager.annotation-scale"), "1:1", true),
+                Row(CadTexts.Get("ui.view-manager.visual-style"), CadTexts.Get("ui.new-view.2d-wireframe"), true),
+                Row(CadTexts.Get("ui.view-manager.background"), CadTexts.Get("ui.view-manager.none-in-brackets"), true),
+                Row(
+                    CadTexts.Get("ui.view-manager.live-section"),
+                    CadTexts.Get("ui.view-manager.none-in-brackets"),
+                    true
+                ),
+                Heading(CadTexts.Get("ui.view-manager.view")),
+                Row(CadTexts.Get("ui.view-manager.camera-x"), "0.00", true),
+                Row(CadTexts.Get("ui.view-manager.camera-y"), "0.00", true),
+                Row(CadTexts.Get("ui.view-manager.camera-z"), "1.00", true),
+                Row(CadTexts.Get("ui.view-manager.target-x"), Number(row?.CenterX ?? 0.0), true),
+                Row(CadTexts.Get("ui.view-manager.target-y"), Number(row?.CenterY ?? 0.0), true),
+                Row(CadTexts.Get("ui.view-manager.height-2"), Number(row?.Height ?? 0.0), !IsNamedChosen),
+                Row(CadTexts.Get("ui.view-manager.width-2"), Number(row?.Width ?? 0.0), !IsNamedChosen),
+                Row(CadTexts.Get("ui.view-manager.perspective"), CadTexts.Get("ui.view-manager.off"), true),
+                Row(CadTexts.Get("ui.view-manager.twist"), Number(row?.Twist ?? 0.0), true),
+                Heading(CadTexts.Get("ui.view-manager.clipping")),
+                Row(CadTexts.Get("ui.view-manager.front-plane"), "0.00", true),
+                Row(CadTexts.Get("ui.view-manager.back-plane"), "0.00", true),
+                Row(CadTexts.Get("ui.view-manager.clipping"), CadTexts.Get("ui.view-manager.off"), true),
             };
 
             _properties = new ObservableCollection<ViewPropertyViewModel>(list);
@@ -449,10 +467,11 @@ namespace OpenCAD2D.Wpf
         public string WindowText =>
             Request.NewWindow == null
                 ? string.Empty
-                : "Window "
-                    + Request.NewWindow.Value.Width.ToString("#,0.##", Spaced)
-                    + " × "
-                    + Request.NewWindow.Value.Height.ToString("#,0.##", Spaced);
+                : CadTexts.Format(
+                    "ui.view-manager.window",
+                    Request.NewWindow.Value.Width.ToString("#,0.##", Spaced),
+                    Request.NewWindow.Value.Height.ToString("#,0.##", Spaced)
+                );
 
         /// <summary>Gets or sets whether a layer snapshot is saved with the view.</summary>
         public bool SaveLayerSnapshot

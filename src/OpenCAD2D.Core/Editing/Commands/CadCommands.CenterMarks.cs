@@ -42,8 +42,11 @@ namespace OpenCAD2D
                 CadSystemVariable
                     .Optional(
                         "CENTERLTYPE",
-                        "use current",
-                        s => s.Document.Database.CenterLtype == "." ? "use current" : s.Document.Database.CenterLtype,
+                        CadTexts.Get("cmd.center-marks.use-current"),
+                        s =>
+                            s.Document.Database.CenterLtype == "."
+                                ? CadTexts.Get("cmd.center-marks.use-current")
+                                : s.Document.Database.CenterLtype,
                         (c, typed) =>
                         {
                             string value = typed.Length == 0 ? "." : typed.Trim();
@@ -51,7 +54,7 @@ namespace OpenCAD2D
                                 ? SetCenter(c, "CENTERLTYPE", c.Database.CenterLtype, value, (d, v) =>
                                     d.CenterLtype = v
                                 )
-                                : "Invalid input for CENTERLTYPE";
+                                : CadTexts.Get("cmd.center-marks.invalid-input-for-centerltype");
                         },
                         true,
                         lispNone: ".",
@@ -71,7 +74,7 @@ namespace OpenCAD2D
                         c.Database.CenterLtScale = v;
                         c.Document.KeptReals.CenterLtScale.Keep(v, c.Database.CenterLtScale);
                     },
-                    check: v => v > 0.0 ? null : "Invalid input for CENTERLTSCALE",
+                    check: v => v > 0.0 ? null : CadTexts.Get("cmd.center-marks.invalid-input-for-centerltscale"),
                     reprompt: true
                 )
             );
@@ -85,7 +88,7 @@ namespace OpenCAD2D
                             ? SetCenter(c, "CENTERCROSSSIZE", c.Database.CenterCrossSize, typed.Trim(), (d, v) =>
                                 d.CenterCrossSize = v
                             )
-                            : "Invalid format",
+                            : CadTexts.Get("cmd.center-marks.invalid-format"),
                     reprompt: true
                 )
             );
@@ -99,7 +102,7 @@ namespace OpenCAD2D
                             ? SetCenter(c, "CENTERCROSSGAP", c.Database.CenterCrossGap, typed.Trim(), (d, v) =>
                                 d.CenterCrossGap = v
                             )
-                            : "Invalid format",
+                            : CadTexts.Get("cmd.center-marks.invalid-format"),
                     reprompt: true
                 )
             );
@@ -107,8 +110,11 @@ namespace OpenCAD2D
                 CadSystemVariable
                     .Optional(
                         "CENTERLAYER",
-                        "use current",
-                        s => s.Document.Database.CenterLayer == "." ? "use current" : s.Document.Database.CenterLayer,
+                        CadTexts.Get("cmd.center-marks.use-current"),
+                        s =>
+                            s.Document.Database.CenterLayer == "."
+                                ? CadTexts.Get("cmd.center-marks.use-current")
+                                : s.Document.Database.CenterLayer,
                         (c, typed) =>
                         {
                             string value = typed.Length == 0 ? "." : typed.Trim();
@@ -116,7 +122,7 @@ namespace OpenCAD2D
                                 ? SetCenter(c, "CENTERLAYER", c.Database.CenterLayer, value, (d, v) =>
                                     d.CenterLayer = v
                                 )
-                                : "Cannot set CENTERLAYER to that value.";
+                                : CadTexts.Get("cmd.center-marks.cannot-set-centerlayer-to-that-value");
                         },
                         true,
                         lispNone: ".",
@@ -190,13 +196,13 @@ namespace OpenCAD2D
         {
             if (string.Equals(c.Database.Version, "AC1009", StringComparison.OrdinalIgnoreCase))
             {
-                c.Write("A drawing of R12 cannot hold a center mark: save it in a later version first.");
+                c.Write(CadTexts.Get("cmd.center-marks.a-drawing-of-r12-cannot-hold"));
                 yield break;
             }
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select circle or arc to add center mark");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.center-marks.select-circle-or-arc-to-add"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -207,7 +213,7 @@ namespace OpenCAD2D
 
                 if (!(entity is DxfCircle) && !(entity is DxfArc))
                 {
-                    c.Write("Object selected is not a circle or arc.");
+                    c.Write(CadTexts.Get("cmd.center-marks.object-selected-is-not-a-circle"));
                     continue;
                 }
 
@@ -226,7 +232,7 @@ namespace OpenCAD2D
         {
             if (string.Equals(c.Database.Version, "AC1009", StringComparison.OrdinalIgnoreCase))
             {
-                c.Write("A drawing of R12 cannot hold a center line: save it in a later version first.");
+                c.Write(CadTexts.Get("cmd.center-marks.a-drawing-of-r12-cannot-hold-2"));
                 yield break;
             }
 
@@ -234,7 +240,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select first line");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-first-line"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -246,12 +252,12 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Object selected is not a line.");
+                c.Write(CadTexts.Get("cmd.center-marks.object-selected-is-not-a-line"));
             }
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select second line");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-second-line"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -266,19 +272,19 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    c.Write("Object selected is not a line.");
+                    c.Write(CadTexts.Get("cmd.center-marks.object-selected-is-not-a-line"));
                     continue;
                 }
 
                 if (CadCenterMarks.Same(one, two))
                 {
-                    c.Write("Invalid. Select another line.");
+                    c.Write(CadTexts.Get("cmd.center-marks.invalid-select-another-line"));
                     continue;
                 }
 
                 if (!CadCenterMarks.HasWayBetween(one, two))
                 {
-                    c.Write("Invalid. Select another line.");
+                    c.Write(CadTexts.Get("cmd.center-marks.invalid-select-another-line"));
                     continue;
                 }
 

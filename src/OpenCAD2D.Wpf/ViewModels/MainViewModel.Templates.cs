@@ -47,8 +47,7 @@ namespace OpenCAD2D.Wpf
 
             if (!answers)
             {
-                dialog.EmptyText =
-                    "The template folder has not answered yet. Close this dialog and open it again, browse for a template, or open with no template.";
+                dialog.EmptyText = CadTexts.Get("ui.main.the-template-folder-has-not-answered");
             }
 
             if (!ShowSelectTemplate(dialog))
@@ -147,7 +146,7 @@ namespace OpenCAD2D.Wpf
 
             if (silent != null)
             {
-                Say("Cannot read the template " + template + ": " + silent);
+                Say(CadTexts.Format("ui.main.cannot-read-the-template", template, silent));
                 return null;
             }
 
@@ -155,12 +154,12 @@ namespace OpenCAD2D.Wpf
 
             if (document == null)
             {
-                Say("Cannot read the template " + template + ": " + failure.Message);
+                Say(CadTexts.Format("ui.main.cannot-read-the-template", template, failure.Message));
                 return null;
             }
 
             OpenDocument(document, document.FileName);
-            Say("Started from the template " + Path.GetFileName(template) + ".");
+            Say(CadTexts.Format("ui.main.started-from-the-template", Path.GetFileName(template)));
             SayReadLosses(document);
             return document;
         }
@@ -230,8 +229,7 @@ namespace OpenCAD2D.Wpf
 
             if (silent != null)
             {
-                missing =
-                    "The default template " + named + " for QNEW is not read; the built-in template is used. " + silent;
+                missing = CadTexts.Format("ui.main.the-default-template-for-qnew-is", named, silent);
                 return null;
             }
 
@@ -239,7 +237,7 @@ namespace OpenCAD2D.Wpf
 
             if (file == null)
             {
-                missing = "The default template " + named + " for QNEW is not found; the built-in template is used.";
+                missing = CadTexts.Format("ui.main.the-default-template-for-qnew-is-2", named);
             }
 
             return file;
@@ -282,14 +280,18 @@ namespace OpenCAD2D.Wpf
 
             string qnew = _settings.QnewTemplate;
             yield return CadPrompt.ForString(
-                "Enter template file name or [. (for none)]",
+                CadTexts.Prompt("ui.main.enter-template-file-name-or", "[. (for none)]", null),
                 qnew.Length > 0 ? Path.GetFileName(qnew) : MetricTemplateName + ".dwt"
             );
             string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
             if (typed == ".")
             {
-                yield return CadPrompt.ForKeyword("Enter measurement", new[] { "English", "Metric" }, "Metric");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("ui.main.enter-measurement"),
+                    new[] { "English", "Metric" },
+                    "Metric"
+                );
                 bool metric = !c.Input.Is("English");
                 _afterCommand = () => NewDrawingWithNoTemplate(metric);
                 yield break;
@@ -355,7 +357,7 @@ namespace OpenCAD2D.Wpf
                         // A name that is no valid path is echoed as typed.
                     }
 
-                    c.Write("\"" + display + "\": Can't find file.");
+                    c.Write(CadTexts.Format("ui.main.cant-find-file", display));
                 }
 
                 yield break;

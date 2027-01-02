@@ -263,7 +263,7 @@ namespace OpenCAD2D.SheetSets
                 if (template != null)
                 {
                     string user =
-                        "the sheet creation template of " + (subset.Element == set.Element ? set.Name : subset.Name);
+                        "the sheet creation template of " + (subset.Element == set.Element ? set.Name : subset.Name); // not translated: written into the transmittal report
                     string found = template.File.Resolve(folder);
                     if (found != null && IoFile.Exists(found))
                     {
@@ -289,7 +289,7 @@ namespace OpenCAD2D.SheetSets
             CadFileReference overrides = set.PageSetupOverrides;
             if (overrides != null)
             {
-                string user = "the page setup overrides of " + set.Name;
+                string user = "the page setup overrides of " + set.Name; // not translated: written into the transmittal report
                 string found = overrides.Resolve(folder);
                 if (found != null && IoFile.Exists(found))
                 {
@@ -588,7 +588,7 @@ namespace OpenCAD2D.SheetSets
                     );
                     if (source == null)
                     {
-                        file.Note = "not found";
+                        file.Note = CadTexts.Get("cmd.transmittal.not-found-2");
                     }
 
                     _byKey[key] = file;
@@ -722,7 +722,7 @@ namespace OpenCAD2D.SheetSets
 
             if (result.Error != null)
             {
-                file.Note = "its references could not be listed: " + result.Error;
+                file.Note = CadTexts.Format("cmd.transmittal.its-references-could-not-be-listed", result.Error);
             }
 
             return result.Scan;
@@ -899,7 +899,7 @@ namespace OpenCAD2D.SheetSets
                 {
                     GeometryHelperLog.Warn("CadTransmittal: " + overrides.Source + " was not read.", e);
                     tables = new List<string>();
-                    overrides.Note = "its page setups could not be listed: " + e.Message;
+                    overrides.Note = CadTexts.Format("cmd.transmittal.its-page-setups-could-not-be", e.Message);
                 }
 
                 _setupTables[overrides.Source] = tables;
@@ -1063,21 +1063,21 @@ namespace OpenCAD2D.SheetSets
             catch (Exception e) when (CadTransmittalScan.IsReadFailure(e))
             {
                 GeometryHelperLog.Warn("CadTransmittal: " + file.Source + " was not written again.", e);
-                changes.Add(file.Name + ": left as it is, it could not be changed (" + e.Message + ").");
+                changes.Add(file.Name + ": left as it is, it could not be changed (" + e.Message + ")."); // not translated: written into the transmittal report
                 return file.Source;
             }
 
             if (!string.IsNullOrEmpty(left))
             {
                 changes.Add(
-                    file.Name + ": left as it is, a copy with its paths or fields changed would have lost " + left + "."
+                    file.Name + ": left as it is, a copy with its paths or fields changed would have lost " + left + "." // not translated: written into the transmittal report
                 );
                 return file.Source;
             }
 
             if (fields)
             {
-                changes.Add(file.Name + ": its fields were updated.");
+                changes.Add(file.Name + ": its fields were updated."); // not translated: written into the transmittal report
             }
 
             changes.AddRange(repoints.Select(r => Describe(file, r)));
@@ -1267,9 +1267,9 @@ namespace OpenCAD2D.SheetSets
         {
             string what =
                 repoint.Reference.Kind == CadTransmittalFileKind.Image ? "image"
-                : repoint.Reference.Kind == CadTransmittalFileKind.PdfUnderlay ? "PDF underlay"
-                : "external reference";
-            return file.Name
+                : repoint.Reference.Kind == CadTransmittalFileKind.PdfUnderlay ? "PDF underlay" // not translated: written into the transmittal report
+                : "external reference"; // not translated: written into the transmittal report
+            return file.Name // not translated: written into the transmittal report
                 + ": the path of the "
                 + what
                 + " "
@@ -1316,7 +1316,7 @@ namespace OpenCAD2D.SheetSets
                     string id = sheet.Id;
                     string want = Want(sent);
                     rewrites.Add(
-                        new SetRewrite("the drawing of the sheet " + Label(sheet) + " is now " + want + ".", s =>
+                        new SetRewrite("the drawing of the sheet " + Label(sheet) + " is now " + want + ".", s => // not translated: written into the transmittal report
                         {
                             if (s.Find(id) is CadSheetSetSheet target)
                             {
@@ -1357,7 +1357,7 @@ namespace OpenCAD2D.SheetSets
 
                         rewrites.Add(
                             new SetRewrite(
-                                "the drawing of the view "
+                                "the drawing of the view " // not translated: written into the transmittal report
                                     + viewLabel
                                     + " on "
                                     + Label(sheet)
@@ -1401,7 +1401,7 @@ namespace OpenCAD2D.SheetSets
                     string want = Want(sent);
                     rewrites.Add(
                         new SetRewrite(
-                            "the sheet creation template of "
+                            "the sheet creation template of " // not translated: written into the transmittal report
                                 + (group.Element == set.Element ? set.Name : group.Name)
                                 + " is now "
                                 + want
@@ -1432,7 +1432,7 @@ namespace OpenCAD2D.SheetSets
             {
                 string want = Want(sentOverrides);
                 rewrites.Add(
-                    new SetRewrite("the page setup overrides file is now " + want + ".", s =>
+                    new SetRewrite("the page setup overrides file is now " + want + ".", s => // not translated: written into the transmittal report
                         s.PageSetupOverrides = new CadFileReference(null, want, null, null)
                     )
                 );
@@ -1504,30 +1504,30 @@ namespace OpenCAD2D.SheetSets
             List<CadTransmittalFile> sent = files.Where(f => f.IsIncluded).ToList();
             long size = sent.Sum(f => f.Size);
 
-            Line("Transmittal report");
+            Line("Transmittal report"); // not translated: written into the transmittal report
             Line("==================");
             Line();
             if (_file != null)
             {
                 CadSheetSet set = _file.SheetSet;
-                Line("Sheet set:   " + set.Name);
-                Line("Data file:   " + _file.Path);
+                Line("Sheet set:   " + set.Name); // not translated: written into the transmittal report
+                Line("Data file:   " + _file.Path); // not translated: written into the transmittal report
             }
             else
             {
-                Line("Drawing:     " + _drawingPath);
+                Line("Drawing:     " + _drawingPath); // not translated: written into the transmittal report
             }
 
-            Line("Package:     " + zipPath);
+            Line("Package:     " + zipPath); // not translated: written into the transmittal report
             Line(
-                "Date:        "
+                "Date:        " // not translated: written into the transmittal report
                     + (
                         written.HasValue
                             ? written.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC"
                             : "(not written yet)"
                     )
             );
-            Line("Written by:  OpenCAD2D");
+            Line("Written by:  OpenCAD2D"); // not translated: written into the transmittal report
             Line();
             Line("Notes");
             Line("-----");
@@ -1552,7 +1552,7 @@ namespace OpenCAD2D.SheetSets
 
             Line();
             Line(
-                "Files in the package ("
+                "Files in the package (" // not translated: written into the transmittal report
                     + sent.Count.ToString(CultureInfo.InvariantCulture)
                     + (sent.Count == 1 ? " file, " : " files, ")
                     + CadTransmittalFile.SizeOf(size)
@@ -1565,14 +1565,14 @@ namespace OpenCAD2D.SheetSets
             )
             {
                 Line(file.PathInZip + "  (" + KindWords(file.Kind) + ", " + file.SizeText + ")");
-                Line("    from " + file.Source);
+                Line("    from " + file.Source); // not translated: written into the transmittal report
             }
 
             Line();
             List<CadTransmittalFile> left = files.Where(f => f.IsFound && !f.IsIncluded).ToList();
             if (left.Count > 0)
             {
-                Line("Files left out by the sender");
+                Line("Files left out by the sender"); // not translated: written into the transmittal report
                 Line("----------------------------");
                 foreach (CadTransmittalFile file in left)
                 {
@@ -1585,12 +1585,12 @@ namespace OpenCAD2D.SheetSets
             List<CadTransmittalFile> missing = files.Where(f => !f.IsFound).ToList();
             if (missing.Count > 0)
             {
-                Line("Files not found");
+                Line("Files not found"); // not translated: written into the transmittal report
                 Line("---------------");
                 foreach (CadTransmittalFile file in missing)
                 {
                     Line(
-                        file.Reference
+                        file.Reference // not translated: written into the transmittal report
                             + "  ("
                             + KindWords(file.Kind)
                             + "; needed by "
@@ -1602,7 +1602,7 @@ namespace OpenCAD2D.SheetSets
                 Line();
             }
 
-            Line("Changes made in the copies");
+            Line("Changes made in the copies"); // not translated: written into the transmittal report
             Line("--------------------------");
             if (changes.Count == 0)
             {
@@ -1617,12 +1617,12 @@ namespace OpenCAD2D.SheetSets
             Line();
             Line(
                 _file != null
-                    ? "Fonts: only font files found beside the drawings, beside the data file or in the support folders are sent;"
-                    : "Fonts: only font files found beside the drawings or in the support folders are sent;"
+                    ? "Fonts: only font files found beside the drawings, beside the data file or in the support folders are sent;" // not translated: written into the transmittal report
+                    : "Fonts: only font files found beside the drawings or in the support folders are sent;" // not translated: written into the transmittal report
             );
-            Line("the fonts Windows has and the ones OpenCAD2D carries are not.");
+            Line("the fonts Windows has and the ones OpenCAD2D carries are not."); // not translated: written into the transmittal report
             Line(
-                "Plot style tables are found by name: put the tables of this package in the plot style folder of the program."
+                "Plot style tables are found by name: put the tables of this package in the plot style folder of the program." // not translated: written into the transmittal report
             );
             return text.ToString();
         }
@@ -1632,25 +1632,25 @@ namespace OpenCAD2D.SheetSets
             switch (kind)
             {
                 case CadTransmittalFileKind.SheetSet:
-                    return "sheet set data file";
+                    return "sheet set data file"; // not translated: written into the transmittal report
                 case CadTransmittalFileKind.Sheet:
-                    return _file != null ? "drawing of a sheet" : "drawing";
+                    return _file != null ? "drawing of a sheet" : "drawing"; // not translated: written into the transmittal report
                 case CadTransmittalFileKind.ExternalReference:
-                    return "external reference";
+                    return "external reference"; // not translated: written into the transmittal report
                 case CadTransmittalFileKind.Template:
-                    return "sheet creation template";
+                    return "sheet creation template"; // not translated: written into the transmittal report
                 case CadTransmittalFileKind.PageSetupOverrides:
-                    return "page setup overrides";
+                    return "page setup overrides"; // not translated: written into the transmittal report
                 case CadTransmittalFileKind.Image:
                     return "image";
                 case CadTransmittalFileKind.PdfUnderlay:
-                    return "PDF underlay";
+                    return "PDF underlay"; // not translated: written into the transmittal report
                 case CadTransmittalFileKind.DataLink:
-                    return "data link file";
+                    return "data link file"; // not translated: written into the transmittal report
                 case CadTransmittalFileKind.PlotStyleTable:
-                    return "plot style table";
+                    return "plot style table"; // not translated: written into the transmittal report
                 case CadTransmittalFileKind.Other:
-                    return "file added by the sender";
+                    return "file added by the sender"; // not translated: written into the transmittal report
                 default:
                     return "font";
             }

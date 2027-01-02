@@ -51,7 +51,7 @@ namespace OpenCAD2D
         {
             if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int vertex) || vertex < 1)
             {
-                return CadEditResult.Refuse("Current vertex is a whole number from 1.");
+                return CadEditResult.Refuse(CadTexts.Get("error.property-editor.current-vertex-is-a-whole-number"));
             }
 
             int most = 1;
@@ -80,9 +80,9 @@ namespace OpenCAD2D
             write = null;
             DxfDatabase db = document.Database;
             bool number = Number(label, text, out double v);
-            string notNumber = label + " is a number.";
-            string notPositive = label + " is a number above nought.";
-            string notNegative = label + " is a number, nought or more.";
+            string notNumber = CadTexts.Format("cmd.property-editor.is-a-number", label);
+            string notPositive = CadTexts.Format("cmd.property-editor.is-a-number-above-nought", label);
+            string notNegative = CadTexts.Format("cmd.property-editor.is-a-number-nought-or-more", label);
 
             if (
                 Shapes(db, label, text, vertex, entity, number, v, out write, out error)
@@ -233,7 +233,7 @@ namespace OpenCAD2D
                             error =
                                 !(number && v > 0.0) ? notPositive
                                 : v < minorNow - Tolerance.Default.EqualPoint
-                                    ? "Major radius is not less than the minor radius."
+                                    ? CadTexts.Get("error.property-editor.major-radius-is-not-less-than")
                                 : !(Guard.IsFinite(grown) && grown > 0.0 && minorNow / v > 0.0) ? notPositive
                                 : null;
                             return true;
@@ -249,14 +249,14 @@ namespace OpenCAD2D
                                 && ((DxfEllipse)entity).MajorRadius > 0.0
                                 && v <= ((DxfEllipse)entity).MajorRadius * (1.0 + 1E-12)
                                     ? null
-                                    : "Minor radius is a number above nought and no more than the major radius.";
+                                    : CadTexts.Get("error.property-editor.minor-radius-is-a-number-above");
                             return true;
                         case "Radius ratio":
                             write = e => ((DxfEllipse)e).RadiusRatio = v;
                             error =
                                 number && v > 0.0 && v <= 1.0
                                     ? null
-                                    : "Radius ratio is a number above nought and up to 1.";
+                                    : CadTexts.Get("error.property-editor.radius-ratio-is-a-number-above");
                             return true;
                         case "Start angle":
                             write = e => ((DxfEllipse)e).StartAngle = Direction(db, v);
@@ -317,7 +317,7 @@ namespace OpenCAD2D
             bool gradient = hatch.IsGradient;
             bool solid = gradient || hatch.IsSolidFill;
             bool user = !solid && hatch.PatternType == DxfHatchPatternType.UserDefined;
-            string notPositive = label + " is a number above nought.";
+            string notPositive = CadTexts.Format("cmd.property-editor.is-a-number-above-nought", label);
 
             switch (label)
             {
@@ -327,8 +327,8 @@ namespace OpenCAD2D
                         string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
                     );
                     error =
-                        gradient ? "A gradient has no pattern type."
-                        : index < 0 ? "Type is User defined, Predefined or Custom."
+                        gradient ? CadTexts.Get("error.property-editor.a-gradient-has-no-pattern-type")
+                        : index < 0 ? CadTexts.Get("error.property-editor.type-is-user-defined-predefined-or")
                         : null;
                     var type = (DxfHatchPatternType)Math.Max(0, index);
 
@@ -351,9 +351,11 @@ namespace OpenCAD2D
 
                 case "Pattern name":
                     error =
-                        gradient ? "The pattern of a gradient is set in the Hatch Editor."
-                        : text.Length == 0 || text.IndexOfAny(LineBreaks) >= 0 ? "A pattern has a name, on one line."
-                        : !KnowsPattern(document, hatch, text) ? "Unknown pattern name."
+                        gradient ? CadTexts.Get("error.property-editor.the-pattern-of-a-gradient-is")
+                        : text.Length == 0 || text.IndexOfAny(LineBreaks) >= 0
+                            ? CadTexts.Get("error.property-editor.a-pattern-has-a-name-on")
+                        : !KnowsPattern(document, hatch, text)
+                            ? CadTexts.Get("error.property-editor.unknown-pattern-name")
                         : null;
                     write = e =>
                     {
@@ -381,14 +383,14 @@ namespace OpenCAD2D
                     return true;
                 case "Angle" when gradient:
                     write = e => ((DxfHatch)e).GradientAngle = Direction(db, v);
-                    error = number ? null : label + " is a number.";
+                    error = number ? null : CadTexts.Format("error.property-editor.is-a-number", label);
                     return true;
                 case "Angle":
                     write = e => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternAngle = Direction(db, v), document);
                     error =
-                        solid ? "A solid fill has no angle."
+                        solid ? CadTexts.Get("error.property-editor.a-solid-fill-has-no-angle")
                         : number ? null
-                        : label + " is a number.";
+                        : CadTexts.Format("error.property-editor.is-a-number", label);
                     return true;
                 case "Color 1":
                 case "Color 2":
@@ -396,11 +398,11 @@ namespace OpenCAD2D
                     int at = label == "Color 1" ? 0 : 1;
                     error =
                         !gradient || hatch.GetGradientColors().Length <= at
-                            ? "The hatch has no " + label + "."
+                            ? CadTexts.Format("error.property-editor.the-hatch-has-no", label)
                             : ParseColor(text, out DxfColor shade)
                                 ?? (
                                     shade.IsByLayer || shade.IsByBlock
-                                        ? "A gradient takes no ByLayer or ByBlock."
+                                        ? CadTexts.Get("error.property-editor.a-gradient-takes-no-bylayer-or")
                                         : null
                                 );
 
@@ -426,9 +428,9 @@ namespace OpenCAD2D
                 {
                     bool yes = string.Equals(text, "Yes", StringComparison.OrdinalIgnoreCase);
                     error =
-                        !gradient ? "The hatch is no gradient."
+                        !gradient ? CadTexts.Get("error.property-editor.the-hatch-is-no-gradient")
                         : yes || string.Equals(text, "No", StringComparison.OrdinalIgnoreCase) ? null
-                        : label + " is Yes or No.";
+                        : CadTexts.Format("error.property-editor.is-yes-or-no", label);
                     write = e => ((DxfHatch)e).GradientShift = yes ? 0.0f : 1.0f;
                     return true;
                 }
@@ -438,9 +440,12 @@ namespace OpenCAD2D
                         string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
                     );
                     error =
-                        !gradient ? "The hatch is no gradient."
+                        !gradient ? CadTexts.Get("error.property-editor.the-hatch-is-no-gradient")
                         : index < 0
-                            ? "Gradient name is one of " + string.Join(", ", CadProperties.GradientChoices) + "."
+                            ? CadTexts.Format(
+                                "error.property-editor.gradient-name-is-one-of",
+                                string.Join(", ", CadProperties.GradientChoices)
+                            )
                         : null;
                     write = e =>
                         ((DxfHatch)e).SetGradient(
@@ -452,7 +457,7 @@ namespace OpenCAD2D
                 case "Scale":
                     write = e => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternScale = v, document);
                     error =
-                        solid || user ? "A solid fill and a pattern made by the user have no scale."
+                        solid || user ? CadTexts.Get("error.property-editor.a-solid-fill-and-a-pattern")
                         : number && v > 0.0 ? null
                         : notPositive;
                     return true;
@@ -462,9 +467,13 @@ namespace OpenCAD2D
                         string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
                     );
                     error =
-                        solid || user || !CadProperties.IsIsoPattern(hatch) ? "Only an ISO pattern has a pen width."
+                        solid || user || !CadProperties.IsIsoPattern(hatch)
+                            ? CadTexts.Get("error.property-editor.only-an-iso-pattern-has-a")
                         : index < 0
-                            ? "ISO pen width is one of " + string.Join(", ", CadProperties.IsoPenWidthChoices) + "."
+                            ? CadTexts.Format(
+                                "error.property-editor.iso-pen-width-is-one-of",
+                                string.Join(", ", CadProperties.IsoPenWidthChoices)
+                            )
                         : null;
 
                     if (error == null)
@@ -478,7 +487,7 @@ namespace OpenCAD2D
                 case "Spacing":
                     write = e => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternSpace = v, document);
                     error =
-                        !user ? "Only a pattern made by the user has a spacing."
+                        !user ? CadTexts.Get("error.property-editor.only-a-pattern-made-by-the")
                         : number && v > 0.0 ? null
                         : notPositive;
                     return true;
@@ -492,7 +501,7 @@ namespace OpenCAD2D
                         out write,
                         out string flag
                     );
-                    error = user ? flag : "Only a pattern made by the user is doubled.";
+                    error = user ? flag : CadTexts.Get("error.property-editor.only-a-pattern-made-by-the-2");
                     return true;
                 }
                 case "Origin X":
@@ -500,9 +509,9 @@ namespace OpenCAD2D
                 {
                     bool x = label == "Origin X";
                     error =
-                        solid ? "A solid fill has no origin."
+                        solid ? CadTexts.Get("error.property-editor.a-solid-fill-has-no-origin")
                         : number ? null
-                        : label + " is a number.";
+                        : CadTexts.Format("error.property-editor.is-a-number", label);
 
                     // The pattern's lines moved by as much as its origin moves.
                     write = e =>
@@ -528,7 +537,7 @@ namespace OpenCAD2D
 
                 case "Elevation":
                     write = e => ((DxfHatch)e).Elevation = v;
-                    error = number ? null : label + " is a number.";
+                    error = number ? null : CadTexts.Format("error.property-editor.is-a-number", label);
                     return true;
                 case "Island detection":
                 {
@@ -536,7 +545,8 @@ namespace OpenCAD2D
                         string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
                     );
                     write = e => ((DxfHatch)e).HatchStyle = (DxfHatchStyle)index;
-                    error = index < 0 ? "Island detection is Normal, Outer or Ignore." : null;
+                    error =
+                        index < 0 ? CadTexts.Get("error.property-editor.island-detection-is-normal-outer-or") : null;
                     return true;
                 }
 
@@ -622,13 +632,13 @@ namespace OpenCAD2D
 
                 if (label == "Dim scale overall" && dimension.Annotative == DxfAnnotativeStates.True)
                 {
-                    error = "The overall scale of an annotative dimension is that of its annotation scale.";
+                    error = CadTexts.Get("error.property-editor.the-overall-scale-of-an-annotative");
                     return true;
                 }
 
                 if (!row.CanWrite(dimension))
                 {
-                    error = label + " is read only as this dimension is set.";
+                    error = CadTexts.Format("error.property-editor.is-read-only-as-this-dimension", label);
                     return true;
                 }
 
@@ -684,7 +694,7 @@ namespace OpenCAD2D
                 {
                     string name = text.Length > 0 && db.DimStyleTable.Has(text) ? db.DimStyleTable[text].Name : null;
                     write = e => ((DxfTolerance)e).DimensionStyleName = name;
-                    error = name != null ? null : "Dimension style \"" + text + "\" not found.";
+                    error = name != null ? null : CadTexts.Format("cmd.common.dimension-style-not-found", text);
                     return true;
                 }
 
@@ -699,12 +709,14 @@ namespace OpenCAD2D
 
                 case "Dim scale overall":
                     write = e => OverrideFrame((DxfTolerance)e, "Dimscale", v);
-                    error = number && v > 0.0 ? null : "Dim scale overall is a number above nought.";
+                    error =
+                        number && v > 0.0 ? null : CadTexts.Get("error.property-editor.dim-scale-overall-is-a-number");
                     return true;
 
                 case "Text height":
                     write = e => OverrideFrame((DxfTolerance)e, "Dimtxt", v);
-                    error = number && v > 0.0 ? null : "Text height is a number above nought.";
+                    error =
+                        number && v > 0.0 ? null : CadTexts.Get("error.property-editor.text-height-is-a-number-above");
                     return true;
             }
 
@@ -762,7 +774,7 @@ namespace OpenCAD2D
             error =
                 number && v > 0.0 && Guard.IsFinite(scaledHeight) && scaledHeight > 0.0
                     ? null
-                    : label + " is a number above nought.";
+                    : CadTexts.Format("error.property-editor.is-a-number-above-nought", label);
             write = e =>
             {
                 double height = v / divisor;
@@ -804,7 +816,7 @@ namespace OpenCAD2D
                     bool has = text.Length > 0 && db.TextStyleTable.Has(text);
                     string name = has ? db.TextStyleTable[text].Name : null;
                     write = e => ((DxfMText)e).TextStyleName = name;
-                    error = has ? null : "The drawing has no text style \"" + text + "\".";
+                    error = has ? null : CadTexts.Format("cmd.common.no-text-style", text);
                     return true;
                 }
 
@@ -815,7 +827,12 @@ namespace OpenCAD2D
                     );
                     write = e => ((DxfMText)e).Attachment = (DxfAttachmentPoint)(index + 1);
                     error =
-                        index < 0 ? "Justify is one of " + string.Join(", ", CadProperties.JustifyChoices) + "." : null;
+                        index < 0
+                            ? CadTexts.Format(
+                                "error.property-editor.justify-is-one-of",
+                                string.Join(", ", CadProperties.JustifyChoices)
+                            )
+                            : null;
                     return true;
                 }
 
@@ -831,14 +848,17 @@ namespace OpenCAD2D
                     write = e => ((DxfMText)e).FlowDirection = direction;
                     error =
                         direction == DxfFlowDirection.NotSet
-                            ? "Direction is Left to right, Top to bottom or By style."
+                            ? CadTexts.Get("error.property-editor.direction-is-left-to-right-top")
                             : null;
                     return true;
                 }
 
                 case "Line space factor":
                     write = e => ((DxfMText)e).LineSpacingFactor = v;
-                    error = number && v >= 0.25 && v <= 4.0 ? null : "Line space factor is a number from 0.25 to 4.";
+                    error =
+                        number && v >= 0.25 && v <= 4.0
+                            ? null
+                            : CadTexts.Get("error.property-editor.line-space-factor-is-a-number");
                     return true;
                 case "Line space distance":
                 {
@@ -847,7 +867,7 @@ namespace OpenCAD2D
                     error =
                         number && factor >= 0.25 - 1E-12 && factor <= 4.0 + 1E-12
                             ? null
-                            : "Line space distance is from a quarter to four times single spacing, which is 5/3 of the text height.";
+                            : CadTexts.Get("error.property-editor.line-space-distance-is-from-a");
                     return true;
                 }
 
@@ -857,20 +877,23 @@ namespace OpenCAD2D
                         string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
                     );
                     write = e => ((DxfMText)e).LineSpacingStyle = (DxfLineSpacingStyle)(index + 1);
-                    error = index < 0 ? "Line space style is At least or Exactly." : null;
+                    error = index < 0 ? CadTexts.Get("error.property-editor.line-space-style-is-at-least") : null;
                     return true;
                 }
 
                 case "Defined width":
                     write = e => ((DxfMText)e).Width = v;
-                    error = number && v >= 0.0 ? null : label + " is a number, nought or more.";
+                    error =
+                        number && v >= 0.0
+                            ? null
+                            : CadTexts.Format("error.property-editor.is-a-number-nought-or-more", label);
                     return true;
                 case "Columns":
                 {
                     int index = Array.FindIndex(CadProperties.ColumnChoices, c =>
                         string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
                     );
-                    error = index < 0 ? "Columns is None, Static or Dynamic." : null;
+                    error = index < 0 ? CadTexts.Get("error.property-editor.columns-is-none-static-or-dynamic") : null;
                     write = e => Columns((DxfMText)e, (DxfColumnType)index);
                     return true;
                 }
@@ -959,7 +982,7 @@ namespace OpenCAD2D
                     }
 
                     write = e => ((DxfMLeader)e).MLeaderStyle = name;
-                    error = name == null ? "The drawing has no multileader style \"" + text + "\"." : null;
+                    error = name == null ? CadTexts.Format("cmd.common.no-mleader-style", text) : null;
                     return true;
                 }
 
@@ -967,9 +990,9 @@ namespace OpenCAD2D
                     write = e => ((DxfMLeader)e).Scale = v;
                     error =
                         mleader.Annotative == DxfAnnotativeStates.True
-                            ? "The overall scale of an annotative multileader is that of its annotation scale."
+                            ? CadTexts.Get("error.property-editor.the-overall-scale-of-an-annotative-2")
                         : number && v > 0.0 ? null
-                        : label + " is a number above nought.";
+                        : CadTexts.Format("error.property-editor.is-a-number-above-nought", label);
                     return true;
                 case "Content type":
                 {
@@ -1011,7 +1034,7 @@ namespace OpenCAD2D
                     {
                         if (mleader.BlockContent == null)
                         {
-                            error = "Set a Source block or choose a multileader style with block content.";
+                            error = CadTexts.Get("error.property-editor.set-a-source-block-or-choose");
                             return true;
                         }
 
@@ -1020,7 +1043,7 @@ namespace OpenCAD2D
                         return true;
                     }
 
-                    error = "Content type is Mtext, Block or None.";
+                    error = CadTexts.Get("error.property-editor.content-type-is-mtext-block-or");
                     return true;
                 }
 
@@ -1030,7 +1053,7 @@ namespace OpenCAD2D
                         string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
                     );
                     write = e => ((DxfMLeader)e).LeaderLineType = (DxfLeaderType)index;
-                    error = index < 0 ? "Leader type is None, Straight or Spline." : null;
+                    error = index < 0 ? CadTexts.Get("error.property-editor.leader-type-is-none-straight-or") : null;
                     return true;
                 }
 
@@ -1044,7 +1067,10 @@ namespace OpenCAD2D
                     return true;
                 case "Arrowhead Size":
                     write = e => ((DxfMLeader)e).ArrowSize = v;
-                    error = number && v >= 0.0 ? null : label + " is a number, nought or more.";
+                    error =
+                        number && v >= 0.0
+                            ? null
+                            : CadTexts.Format("error.property-editor.is-a-number-nought-or-more", label);
                     return true;
                 case "Horizontal landing":
                     return Flag(
@@ -1057,7 +1083,10 @@ namespace OpenCAD2D
                     );
                 case "Landing distance":
                     write = e => ((DxfMLeader)e).DoglegLength = v;
-                    error = number && v >= 0.0 ? null : label + " is a number, nought or more.";
+                    error =
+                        number && v >= 0.0
+                            ? null
+                            : CadTexts.Format("error.property-editor.is-a-number-nought-or-more", label);
                     return true;
                 case "Extend leader to text":
                     return Flag(
@@ -1076,7 +1105,8 @@ namespace OpenCAD2D
                     }
 
                     write = e => EditWords((DxfMLeader)e, words => words.Contents = text);
-                    error = text.Length > 0 ? null : "A multileader's text has contents.";
+                    error =
+                        text.Length > 0 ? null : CadTexts.Get("error.property-editor.a-multileaders-text-has-contents");
                     return true;
                 case "Text style":
                 {
@@ -1089,7 +1119,7 @@ namespace OpenCAD2D
                     bool has = text.Length > 0 && db.TextStyleTable.Has(text);
                     string name = has ? db.TextStyleTable[text].Name : null;
                     write = e => EditWords((DxfMLeader)e, words => words.TextStyleName = name);
-                    error = has ? null : "The drawing has no text style \"" + text + "\".";
+                    error = has ? null : CadTexts.Format("cmd.common.no-text-style", text);
                     return true;
                 }
 
@@ -1099,13 +1129,16 @@ namespace OpenCAD2D
                         string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
                     );
                     write = e => Justify(document, (DxfMLeader)e, (DxfTextAlignmentType)index);
-                    error = index < 0 ? "Justify is Left, Center or Right." : null;
+                    error = index < 0 ? CadTexts.Get("error.property-editor.justify-is-left-center-or-right") : null;
                     return true;
                 }
 
                 case "Text height":
                     write = e => ((DxfMLeader)e).TextHeight = v;
-                    error = number && v > 0.0 ? null : label + " is a number above nought.";
+                    error =
+                        number && v > 0.0
+                            ? null
+                            : CadTexts.Format("error.property-editor.is-a-number-above-nought", label);
                     return true;
                 case "Rotation":
                     if (mleader.ContentType != DxfContentType.MTextContent || mleader.MText == null)
@@ -1115,7 +1148,7 @@ namespace OpenCAD2D
                     }
 
                     write = e => EditWords((DxfMLeader)e, words => words.Rotation = Direction(db, v));
-                    error = number ? null : label + " is a number.";
+                    error = number ? null : CadTexts.Format("error.property-editor.is-a-number", label);
                     return true;
                 case "Defined width":
                     if (mleader.ContentType != DxfContentType.MTextContent || mleader.MText == null)
@@ -1125,7 +1158,10 @@ namespace OpenCAD2D
                     }
 
                     write = e => EditWords((DxfMLeader)e, words => words.Width = v);
-                    error = number && v >= 0.0 ? null : label + " is a number, nought or more.";
+                    error =
+                        number && v >= 0.0
+                            ? null
+                            : CadTexts.Format("error.property-editor.is-a-number-nought-or-more", label);
                     return true;
                 case "Text color":
                     error = ParseColor(text, out DxfColor textColor);
@@ -1154,7 +1190,10 @@ namespace OpenCAD2D
                     );
                 case "Landing gap":
                     write = e => ((DxfMLeader)e).LandingGap = v;
-                    error = number && v >= 0.0 ? null : label + " is a number, nought or more.";
+                    error =
+                        number && v >= 0.0
+                            ? null
+                            : CadTexts.Format("error.property-editor.is-a-number-nought-or-more", label);
                     return true;
                 case "Attachment type":
                     return Flag(
@@ -1180,7 +1219,11 @@ namespace OpenCAD2D
                     write = e => Attach((DxfMLeader)e, attachment, side);
                     error = parsed
                         ? null
-                        : label + " is one of " + string.Join(", ", CadProperties.MLeaderSideAttachmentChoices) + ".";
+                        : CadTexts.Format(
+                            "error.property-editor.is-one-of",
+                            label,
+                            string.Join(", ", CadProperties.MLeaderSideAttachmentChoices)
+                        );
                     return true;
                 }
 
@@ -1202,7 +1245,10 @@ namespace OpenCAD2D
                         ? DxfLeaderDirectionType.TopLeader
                         : DxfLeaderDirectionType.BottomLeader;
                     write = e => Attach((DxfMLeader)e, attachment, side);
-                    error = index < 0 ? label + " is " + choices[0] + " or " + choices[1] + "." : null;
+                    error =
+                        index < 0
+                            ? CadTexts.Format("error.property-editor.is-or", label, choices[0], choices[1])
+                            : null;
                     return true;
                 }
 
@@ -1212,7 +1258,7 @@ namespace OpenCAD2D
                         text.Length > 0 && !text.StartsWith("*", StringComparison.Ordinal) && db.BlockTable.Has(text);
                     DxfBlockTableRecord record = has ? db.BlockTable[text] : null;
                     write = e => ((DxfMLeader)e).BlockContent = record;
-                    error = has ? null : "The drawing has no block \"" + text + "\".";
+                    error = has ? null : CadTexts.Format("error.property-editor.the-drawing-has-no-block", text);
                     return true;
                 }
 
@@ -1234,11 +1280,14 @@ namespace OpenCAD2D
                     return true;
                 case "Block scale":
                     write = e => ((DxfMLeader)e).BlockScale = new GeoVector3(v, v, v);
-                    error = number && v > 0.0 ? null : label + " is a number above nought.";
+                    error =
+                        number && v > 0.0
+                            ? null
+                            : CadTexts.Format("error.property-editor.is-a-number-above-nought", label);
                     return true;
                 case "Block rotation":
                     write = e => ((DxfMLeader)e).BlockRotation = Direction(db, v);
-                    error = number ? null : label + " is a number.";
+                    error = number ? null : CadTexts.Format("error.property-editor.is-a-number", label);
                     return true;
             }
 
@@ -1259,7 +1308,7 @@ namespace OpenCAD2D
         )
         {
             write = null;
-            string notNumber = label + " is a number.";
+            string notNumber = CadTexts.Format("cmd.property-editor.is-a-number", label);
 
             switch (label)
             {
@@ -1290,7 +1339,10 @@ namespace OpenCAD2D
                             axis == 'Z' ? v : s.Z
                         );
                     };
-                    error = number && v != 0.0 ? null : label + " is a number other than nought.";
+                    error =
+                        number && v != 0.0
+                            ? null
+                            : CadTexts.Format("error.property-editor.is-a-number-other-than-nought", label);
                     return true;
                 }
 
@@ -1316,8 +1368,9 @@ namespace OpenCAD2D
                         }
                     };
                     error =
-                        attribute.IsConstant ? "The attribute " + label + " is constant."
-                        : text.IndexOfAny(LineBreaks) >= 0 ? "An attribute's value is on one line."
+                        attribute.IsConstant ? CadTexts.Format("error.property-editor.the-attribute-is-constant", label)
+                        : text.IndexOfAny(LineBreaks) >= 0
+                            ? CadTexts.Get("error.property-editor.an-attributes-value-is-on-one")
                         : null;
                     return true;
                 }
@@ -1337,8 +1390,8 @@ namespace OpenCAD2D
         )
         {
             write = null;
-            string notNumber = label + " is a number.";
-            string notPositive = label + " is a number above nought.";
+            string notNumber = CadTexts.Format("cmd.property-editor.is-a-number", label);
+            string notPositive = CadTexts.Format("cmd.property-editor.is-a-number-above-nought", label);
 
             switch (label)
             {
@@ -1422,7 +1475,7 @@ namespace OpenCAD2D
                         vp.ShadePlot = shadePlot;
                         vp.HiddenLinesRemoved = shadePlot == DxfShadePlotType.Hidden;
                     };
-                    error = ok ? null : "Shade plot is As Displayed, Legacy wireframe, Legacy hidden or Rendered.";
+                    error = ok ? null : CadTexts.Get("error.property-editor.shade-plot-is-as-displayed-legacy");
                     return true;
                 }
             }
@@ -1446,7 +1499,7 @@ namespace OpenCAD2D
             error =
                 on || string.Equals(text, words[1], StringComparison.OrdinalIgnoreCase)
                     ? null
-                    : label + " is " + words[0] + " or " + words[1] + ".";
+                    : CadTexts.Format("error.property-editor.is-or", label, words[0], words[1]);
             return true;
         }
 
@@ -1457,7 +1510,7 @@ namespace OpenCAD2D
                 int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out level)
                 && level >= 0
                 && level <= 100;
-            error = ok ? null : label + " is a whole number from 0 to 100.";
+            error = ok ? null : CadTexts.Format("error.property-editor.is-a-whole-number-from-0", label);
             return ok;
         }
 
@@ -1510,8 +1563,8 @@ namespace OpenCAD2D
         )
         {
             write = null;
-            string notNumber = label + " is a number.";
-            string notNegative = label + " is a number, nought or more.";
+            string notNumber = CadTexts.Format("cmd.property-editor.is-a-number", label);
+            string notNegative = CadTexts.Format("cmd.property-editor.is-a-number-nought-or-more", label);
 
             switch (label)
             {
@@ -1527,7 +1580,7 @@ namespace OpenCAD2D
                         });
                     error =
                         !number ? notNumber
-                        : count == 0 ? "The 2D polyline has no vertex to move."
+                        : count == 0 ? CadTexts.Get("error.property-editor.the-2d-polyline-has-no-vertex")
                         : null;
                     return true;
                 }
@@ -1553,7 +1606,7 @@ namespace OpenCAD2D
                     };
                     error =
                         !(number && v >= 0.0) ? notNegative
-                        : count == 0 ? "The 2D polyline has no vertex."
+                        : count == 0 ? CadTexts.Get("error.property-editor.the-2d-polyline-has-no-vertex-2")
                         : null;
                     return true;
                 }
@@ -1587,7 +1640,7 @@ namespace OpenCAD2D
                         && CadProperties.VerticesOf(poly2d).Count < 3
                     )
                     {
-                        error = "A closed spline-fitted 2D polyline needs at least 3 vertices.";
+                        error = CadTexts.Get("error.property-editor.a-closed-spline-fitted-2d-polyline");
                     }
 
                     return true;
@@ -1609,11 +1662,8 @@ namespace OpenCAD2D
                         : 0;
                     write = e => ((DxfPolyline2d)e).PolyType = type;
                     error =
-                        index < 0 ? "Fit/Smooth is None, Curve fit, Quadratic or Cubic."
-                        : count < needed
-                            ? "A 2D polyline needs at least "
-                                + needed.ToString(CultureInfo.InvariantCulture)
-                                + " vertices to fit."
+                        index < 0 ? CadTexts.Get("error.property-editor.fit-smooth-is-none-curve-fit")
+                        : count < needed ? CadTexts.Plural("error.property-editor.a-2d-polyline-needs-at-least", needed)
                         : null;
                     return true;
                 }
@@ -1646,7 +1696,7 @@ namespace OpenCAD2D
         )
         {
             write = null;
-            string notNumber = label + " is a number.";
+            string notNumber = CadTexts.Format("cmd.property-editor.is-a-number", label);
 
             switch (label)
             {
@@ -1663,7 +1713,7 @@ namespace OpenCAD2D
                         });
                     error =
                         !number ? notNumber
-                        : count == 0 ? "The 3D polyline has no vertex to move."
+                        : count == 0 ? CadTexts.Get("error.property-editor.the-3d-polyline-has-no-vertex")
                         : null;
                     return true;
                 }
@@ -1686,7 +1736,7 @@ namespace OpenCAD2D
                         && CadProperties.VerticesOf(poly3d).Count < 3
                     )
                     {
-                        error = "A closed spline-fitted 3D polyline needs at least 3 vertices.";
+                        error = CadTexts.Get("error.property-editor.a-closed-spline-fitted-3d-polyline");
                     }
 
                     return true;
@@ -1704,11 +1754,8 @@ namespace OpenCAD2D
                     int needed = type == DxfPoly3dType.SimplePoly ? 0 : (poly3d.Closed ? 3 : 2);
                     write = e => ((DxfPolyline3d)e).PolyType = type;
                     error =
-                        index < 0 ? "Fit/Smooth is None, Quadratic or Cubic."
-                        : count < needed
-                            ? "A 3D polyline needs at least "
-                                + needed.ToString(CultureInfo.InvariantCulture)
-                                + " vertices to fit."
+                        index < 0 ? CadTexts.Get("error.property-editor.fit-smooth-is-none-quadratic-or")
+                        : count < needed ? CadTexts.Plural("error.property-editor.a-3d-polyline-needs-at-least", needed)
                         : null;
                     return true;
                 }
@@ -1743,7 +1790,7 @@ namespace OpenCAD2D
                         var f = (DxfFace)e;
                         f.SetVertexAt(at, Moved(f.GetVertexAt(at), label, v));
                     };
-                    error = number ? null : label + " is a number.";
+                    error = number ? null : CadTexts.Format("error.property-editor.is-a-number", label);
                     return true;
                 }
 
@@ -1793,8 +1840,8 @@ namespace OpenCAD2D
         )
         {
             write = null;
-            string notNumber = label + " is a number.";
-            string notPositive = label + " is a number above nought.";
+            string notNumber = CadTexts.Format("cmd.property-editor.is-a-number", label);
+            string notPositive = CadTexts.Format("cmd.property-editor.is-a-number-above-nought", label);
 
             switch (label)
             {
@@ -1863,7 +1910,7 @@ namespace OpenCAD2D
                     };
                     error =
                         !(number && v > 0.0) ? notPositive
-                        : !(current > 0.0) ? "The image has no size to scale."
+                        : !(current > 0.0) ? CadTexts.Get("error.property-editor.the-image-has-no-size-to")
                         : !(
                             Guard.IsFinite(imgFactor)
                             && imgFactor > 0.0
@@ -1924,8 +1971,8 @@ namespace OpenCAD2D
         )
         {
             write = null;
-            string notNumber = label + " is a number.";
-            string notPositive = label + " is a number above nought.";
+            string notNumber = CadTexts.Format("cmd.property-editor.is-a-number", label);
+            string notPositive = CadTexts.Format("cmd.property-editor.is-a-number-above-nought", label);
 
             switch (label)
             {

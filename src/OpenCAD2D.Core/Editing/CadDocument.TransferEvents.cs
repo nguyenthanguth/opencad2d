@@ -343,7 +343,7 @@ namespace OpenCAD2D
                     catch (Exception exception)
                     {
                         GeometryHelperLog.Warn("CadDocument: a handler of " + name + " threw.", exception);
-                        ObjectHandlerErrorWriter?.Invoke("; error in event handler: " + exception.Message);
+                        ObjectHandlerErrorWriter?.Invoke("; error in event handler: " + exception.Message); // not translated: what plugins and Remote read, or the name of an edit
                     }
                 }
             }

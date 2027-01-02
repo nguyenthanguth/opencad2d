@@ -175,11 +175,17 @@ namespace OpenCAD2D
         /// <summary>Gets the corners of the table as a stretch would leave it, the top left first, then about it; null for a drag of another kind.</summary>
         public GeoPoint2[] Outline { get; private set; }
 
+        private string _tipText;
+
         /// <summary>
         /// Gets the tip the drag shows by the cursor: "C width = 38.00" or "Row 4 height = 12.00" to the drawing's LUPREC, the
         /// table's new size for a stretch, the value of the cell farthest from the source for an autofill; null for none.
         /// </summary>
-        public string Tip { get; private set; }
+        public string Tip
+        {
+            get => _tipText;
+            private set => _tipText = CadTexts.Lasting(value); // shown long after it was made
+        }
 
         /// <summary>Gets the cells an autofill would fill: the source's width (or height) from its edge to the cell under the cursor; null where it would fill none.</summary>
         public DxfCellRange FillRange { get; private set; }
@@ -424,14 +430,14 @@ namespace OpenCAD2D
             switch (Kind)
             {
                 case CadTableDragKind.ColumnLine:
-                    return CadTableEditor.Resize(_document, Handle, "Column Width", _newWidths, null, _across * _shift);
+                    return CadTableEditor.Resize(_document, Handle, "Column Width", _newWidths, null, _across * _shift); // not translated: the name of an edit, read by programs
                 case CadTableDragKind.RowLine:
-                    return CadTableEditor.Resize(_document, Handle, "Row Height", null, _newHeights, _down * _shift);
+                    return CadTableEditor.Resize(_document, Handle, "Row Height", null, _newHeights, _down * _shift); // not translated: the name of an edit, read by programs
                 case CadTableDragKind.Size:
                     return CadTableEditor.Resize(
                         _document,
                         Handle,
-                        "Table Size",
+                        "Table Size", // not translated: the name of an edit, read by programs
                         _stretchesWidth ? _newWidths : null,
                         _stretchesHeight ? _newHeights : null,
                         default
@@ -482,8 +488,12 @@ namespace OpenCAD2D
             int changing = Changing;
             string size = made[changing].ToString("F" + Precision(), CultureInfo.InvariantCulture);
             Tip = columns
-                ? CadTableEditor.ColumnName(changing) + " width = " + size
-                : "Row " + (changing + 1).ToString(CultureInfo.InvariantCulture) + " height = " + size;
+                ? CadTexts.Format("cmd.table-drag.width", CadTableEditor.ColumnName(changing), size)
+                : CadTexts.Format(
+                    "cmd.table-drag.row-height",
+                    (changing + 1).ToString(CultureInfo.InvariantCulture),
+                    size
+                );
         }
 
         /// <summary>A stretch: the columns (and rows) scaled alike to the cursor, none below its least.</summary>

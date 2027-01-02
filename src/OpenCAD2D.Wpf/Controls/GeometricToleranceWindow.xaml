@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Geometric Tolerance"
+    Title="{local:T ui.geometric-tolerance.title.geometric-tolerance}"
     Width="680"
     Height="360"
     WindowStyle="None"
@@ -100,10 +100,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close, same as Cancel"
+                        ToolTip="{local:T ui.geometric-tolerance.tip.close-same-as-cancel}"
                     />
                     <TextBlock
-                        Text="Geometric Tolerance"
+                        Text="{local:T ui.geometric-tolerance.geometric-tolerance}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -117,7 +117,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.geometric-tolerance.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -126,7 +126,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.geometric-tolerance.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
@@ -134,9 +134,10 @@
                         />
                     </StackPanel>
                     <TextBlock
+                        TextWrapping="Wrap"
                         VerticalAlignment="Center"
                         Foreground="{StaticResource GhTextMuted}"
-                        Text="Text height DIMTXT and colours of the current dimension style."
+                        Text="{local:T ui.geometric-tolerance.text-height-dimtxt-and-colours-of}"
                     />
                 </DockPanel>
             </Border>
@@ -144,7 +145,10 @@
             <StackPanel Margin="16,12">
                 <!-- The columns of the two rows: Sym, Tolerance 1 and 2, Datum 1 to 3. -->
                 <StackPanel Orientation="Horizontal">
-                    <HeaderedContentControl Style="{StaticResource Column}" Header="Sym">
+                    <HeaderedContentControl
+                        Style="{StaticResource Column}"
+                        Header="{local:T ui.geometric-tolerance.sym}"
+                    >
                         <ItemsControl Style="{StaticResource Rows}" ItemsSource="{Binding Rows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -153,8 +157,8 @@
                                         Margin="0,0,0,8"
                                         Tag="{Binding}"
                                         Click="OnSymbol"
-                                        ToolTip="{Binding SymbolGlyph.Name}"
-                                        AutomationProperties.Name="Sym: opens Symbol"
+                                        ToolTip="{local:Shown SymbolGlyph.Name}"
+                                        AutomationProperties.Name="{local:T ui.geometric-tolerance.reader.sym-opens-symbol}"
                                     >
                                         <local:GdtGlyphView Width="18" Height="18" Glyph="{Binding SymbolGlyph}" />
                                     </Button>
@@ -163,7 +167,10 @@
                         </ItemsControl>
                     </HeaderedContentControl>
 
-                    <HeaderedContentControl Style="{StaticResource Column}" Header="Tolerance 1">
+                    <HeaderedContentControl
+                        Style="{StaticResource Column}"
+                        Header="{local:T ui.geometric-tolerance.tolerance-1}"
+                    >
                         <ItemsControl Style="{StaticResource Rows}" ItemsSource="{Binding Rows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -176,7 +183,7 @@
                                             Style="{StaticResource GlyphBox}"
                                             Tag="{Binding}"
                                             Click="OnDiameter"
-                                            AutomationProperties.Name="Tolerance 1: diameter"
+                                            AutomationProperties.Name="{local:T ui.geometric-tolerance.reader.tolerance-1-diameter}"
                                         >
                                             <local:GdtGlyphView
                                                 Width="16"
@@ -190,13 +197,13 @@
                                             Style="{StaticResource Value}"
                                             Width="56"
                                             Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
-                                            AutomationProperties.Name="Tolerance 1: value"
+                                            AutomationProperties.Name="{local:T ui.geometric-tolerance.reader.tolerance-1-value}"
                                         />
                                         <Button
                                             Style="{StaticResource GlyphBox}"
                                             Tag="{Binding}"
                                             Click="OnMaterial"
-                                            AutomationProperties.Name="Tolerance 1: material condition"
+                                            AutomationProperties.Name="{local:T ui.geometric-tolerance.reader.tolerance-1-material-condition}"
                                         >
                                             <local:GdtGlyphView
                                                 Width="18"
@@ -210,7 +217,10 @@
                         </ItemsControl>
                     </HeaderedContentControl>
 
-                    <HeaderedContentControl Style="{StaticResource Column}" Header="Tolerance 2">
+                    <HeaderedContentControl
+                        Style="{StaticResource Column}"
+                        Header="{local:T ui.geometric-tolerance.tolerance-2}"
+                    >
                         <ItemsControl Style="{StaticResource Rows}" ItemsSource="{Binding Rows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -223,7 +233,7 @@
                                             Style="{StaticResource GlyphBox}"
                                             Tag="{Binding}"
                                             Click="OnDiameter"
-                                            AutomationProperties.Name="Tolerance 2: diameter"
+                                            AutomationProperties.Name="{local:T ui.geometric-tolerance.reader.tolerance-2-diameter}"
                                         >
                                             <local:GdtGlyphView
                                                 Width="16"
@@ -237,13 +247,13 @@
                                             Style="{StaticResource Value}"
                                             Width="56"
                                             Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
-                                            AutomationProperties.Name="Tolerance 2: value"
+                                            AutomationProperties.Name="{local:T ui.geometric-tolerance.reader.tolerance-2-value}"
                                         />
                                         <Button
                                             Style="{StaticResource GlyphBox}"
                                             Tag="{Binding}"
                                             Click="OnMaterial"
-                                            AutomationProperties.Name="Tolerance 2: material condition"
+                                            AutomationProperties.Name="{local:T ui.geometric-tolerance.reader.tolerance-2-material-condition}"
                                         >
                                             <local:GdtGlyphView
                                                 Width="18"
@@ -257,7 +267,10 @@
                         </ItemsControl>
                     </HeaderedContentControl>
 
-                    <HeaderedContentControl Style="{StaticResource Column}" Header="Datum 1">
+                    <HeaderedContentControl
+                        Style="{StaticResource Column}"
+                        Header="{local:T ui.geometric-tolerance.datum-1}"
+                    >
                         <ItemsControl Style="{StaticResource Rows}" ItemsSource="{Binding Rows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -271,13 +284,13 @@
                                             Width="40"
                                             Margin="0,0,4,0"
                                             Text="{Binding Letter, UpdateSourceTrigger=PropertyChanged}"
-                                            AutomationProperties.Name="Datum 1: reference letter"
+                                            AutomationProperties.Name="{local:T ui.geometric-tolerance.reader.datum-1-reference-letter}"
                                         />
                                         <Button
                                             Style="{StaticResource GlyphBox}"
                                             Tag="{Binding}"
                                             Click="OnMaterial"
-                                            AutomationProperties.Name="Datum 1: material condition"
+                                            AutomationProperties.Name="{local:T ui.geometric-tolerance.reader.datum-1-material-condition}"
                                         >
                                             <local:GdtGlyphView
                                                 Width="18"
@@ -291,7 +304,10 @@
                         </ItemsControl>
                     </HeaderedContentControl>
 
-                    <HeaderedContentControl Style="{StaticResource Column}" Header="Datum 2">
+                    <HeaderedContentControl
+                        Style="{StaticResource Column}"
+                        Header="{local:T ui.geometric-tolerance.datum-2}"
+                    >
                         <ItemsControl Style="{StaticResource Rows}" ItemsSource="{Binding Rows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -305,13 +321,13 @@
                                             Width="40"
                                             Margin="0,0,4,0"
                                             Text="{Binding Letter, UpdateSourceTrigger=PropertyChanged}"
-                                            AutomationProperties.Name="Datum 2: reference letter"
+                                            AutomationProperties.Name="{local:T ui.geometric-tolerance.reader.datum-2-reference-letter}"
                                         />
                                         <Button
                                             Style="{StaticResource GlyphBox}"
                                             Tag="{Binding}"
                                             Click="OnMaterial"
-                                            AutomationProperties.Name="Datum 2: material condition"
+                                            AutomationProperties.Name="{local:T ui.geometric-tolerance.reader.datum-2-material-condition}"
                                         >
                                             <local:GdtGlyphView
                                                 Width="18"
@@ -325,7 +341,11 @@
                         </ItemsControl>
                     </HeaderedContentControl>
 
-                    <HeaderedContentControl Style="{StaticResource Column}" Header="Datum 3" Margin="0">
+                    <HeaderedContentControl
+                        Style="{StaticResource Column}"
+                        Header="{local:T ui.geometric-tolerance.datum-3}"
+                        Margin="0"
+                    >
                         <ItemsControl Style="{StaticResource Rows}" ItemsSource="{Binding Rows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -339,13 +359,13 @@
                                             Width="40"
                                             Margin="0,0,4,0"
                                             Text="{Binding Letter, UpdateSourceTrigger=PropertyChanged}"
-                                            AutomationProperties.Name="Datum 3: reference letter"
+                                            AutomationProperties.Name="{local:T ui.geometric-tolerance.reader.datum-3-reference-letter}"
                                         />
                                         <Button
                                             Style="{StaticResource GlyphBox}"
                                             Tag="{Binding}"
                                             Click="OnMaterial"
-                                            AutomationProperties.Name="Datum 3: material condition"
+                                            AutomationProperties.Name="{local:T ui.geometric-tolerance.reader.datum-3-material-condition}"
                                         >
                                             <local:GdtGlyphView
                                                 Width="18"
@@ -373,17 +393,21 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Text="Height:" Foreground="#C9D1DB" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.geometric-tolerance.height}"
+                        Foreground="#C9D1DB"
+                        VerticalAlignment="Center"
+                    />
                     <TextBox
                         Grid.Column="1"
                         Style="{StaticResource Value}"
                         Margin="0"
                         Text="{Binding Height, UpdateSourceTrigger=PropertyChanged}"
-                        AutomationProperties.Name="Height"
+                        AutomationProperties.Name="{local:T ui.geometric-tolerance.reader.height}"
                     />
                     <TextBlock
                         Grid.Column="3"
-                        Text="Projected Tolerance Zone:"
+                        Text="{local:T ui.geometric-tolerance.projected-tolerance-zone}"
                         Foreground="#C9D1DB"
                         VerticalAlignment="Center"
                     />
@@ -391,7 +415,7 @@
                         Grid.Column="4"
                         Style="{StaticResource GlyphBox}"
                         Click="OnProjectedZone"
-                        AutomationProperties.Name="Projected Tolerance Zone"
+                        AutomationProperties.Name="{local:T ui.geometric-tolerance.reader.projected-tolerance-zone}"
                     >
                         <local:GdtGlyphView
                             Width="18"
@@ -402,7 +426,8 @@
                     </Button>
                     <TextBlock
                         Grid.Row="1"
-                        Text="Datum Identifier:"
+                        Text="{local:T ui.geometric-tolerance.datum-identifier}"
+                        TextWrapping="Wrap"
                         Foreground="#C9D1DB"
                         VerticalAlignment="Center"
                         Margin="0,8,0,0"
@@ -413,7 +438,7 @@
                         Style="{StaticResource Value}"
                         Margin="0,8,0,0"
                         Text="{Binding DatumIdentifier, UpdateSourceTrigger=PropertyChanged}"
-                        AutomationProperties.Name="Datum Identifier"
+                        AutomationProperties.Name="{local:T ui.geometric-tolerance.reader.datum-identifier}"
                     />
                 </Grid>
             </StackPanel>

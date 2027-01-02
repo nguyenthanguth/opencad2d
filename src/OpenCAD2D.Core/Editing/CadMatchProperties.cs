@@ -146,7 +146,7 @@ namespace OpenCAD2D
             new KeyValuePair<int, string>(ModeTable, "Table"),
             new KeyValuePair<int, string>(ModeMaterial, "Material"),
             new KeyValuePair<int, string>(ModeMultileader, "Multileader"),
-            new KeyValuePair<int, string>(ModeCenterObject, "Center object"),
+            new KeyValuePair<int, string>(ModeCenterObject, "Center object"), // not translated: a list of property names, compared with
         };
 
         /// <summary>Maps AutoCAD's MATCHMODE bitmask to <see cref="CadMatchProperties"/> flags.</summary>
@@ -198,7 +198,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>Formats AutoCAD 2021's "Current active settings:  ..." line with two spaces after the colon.</summary>
-        internal static string ActiveSettingsLine(int mode) => "Current active settings:  " + Describe(mode);
+        internal static string ActiveSettingsLine(int mode) =>
+            CadTexts.Format("cmd.match-properties.current-active-settings", Describe(mode));
 
         /// <summary>
         /// Copies the properties chosen from one object of a drawing onto another. A match of one object onto many passes

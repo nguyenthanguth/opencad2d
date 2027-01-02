@@ -51,7 +51,7 @@ namespace OpenCAD2D.Wpf
         public bool CanOk => Error == null;
 
         /// <summary>Gets the words in the greyed list of callout blocks.</summary>
-        public string CalloutHint => "The set names no callout blocks.";
+        public string CalloutHint => CadTexts.Get("ui.sheet-set-view-dialogs.the-set-names-no-callout-blocks");
 
         /// <summary>Gets whether Add Blocks… can be pressed: never, callout blocks being left out.</summary>
         public bool CanAddBlocks => false;
@@ -160,10 +160,11 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the line under the boxes, "Sheet: A-501 - Wall Sections.".</summary>
-        public string Info => "Sheet: " + _views[_index].Sheet + ".";
+        public string Info => CadTexts.Format("ui.sheet-set-view-dialogs.sheet", _views[_index].Sheet);
 
         /// <summary>Gets why the entries are refused: "A view has a title."; null where they are good.</summary>
-        public string Error => _title.Trim().Length == 0 ? "A view has a title." : null;
+        public string Error =>
+            _title.Trim().Length == 0 ? CadTexts.Get("ui.sheet-set-view-dialogs.a-view-has-a-title") : null;
 
         /// <summary>Gets whether OK, Previous and Next are on: the title is not empty.</summary>
         public bool CanOk => Error == null;

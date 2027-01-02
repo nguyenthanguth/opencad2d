@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.RenameWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Rename"
+    Title="{local:T ui.rename.title.rename}"
     Width="520"
     Height="460"
     WindowStyle="None"
@@ -51,9 +52,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.rename.tip.close}"
                     />
-                    <TextBlock Text="Rename" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.rename.rename}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -62,7 +68,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.rename.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -70,7 +76,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.rename.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
@@ -78,7 +84,7 @@
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="{Binding Message}"
+                        Text="{local:Shown Message}"
                         Foreground="{StaticResource GhProblem}"
                         VerticalAlignment="Center"
                         TextTrimming="CharacterEllipsis"
@@ -107,14 +113,14 @@
                         <TextBlock
                             TextWrapping="Wrap"
                             Foreground="{StaticResource GhTextMuted}"
-                            Text="Rename To changes the name in the Items list at once; OK writes every rename as one step of undo, with each reference following, as -RENAME does. An Old Name with * or ? renames every item it matches: S-* to A-* renames S-BEAM to A-BEAM."
+                            Text="{local:T ui.rename.rename-to-changes-the-name-in}"
                         />
                     </DockPanel>
                 </Border>
 
                 <Grid DockPanel.Dock="Bottom" Margin="0,10,0,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="Auto" MinWidth="96" />
                         <ColumnDefinition Width="8" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
@@ -123,19 +129,23 @@
                         <RowDefinition Height="8" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Text="Old Name:" Foreground="{StaticResource GhTextMuted}" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.rename.old-name}"
+                        Foreground="{StaticResource GhTextMuted}"
+                        VerticalAlignment="Center"
+                    />
                     <TextBox
                         Grid.Column="2"
                         Style="{StaticResource StyleBox}"
                         Padding="6,3"
-                        AutomationProperties.Name="Old Name"
-                        ToolTip="The item picked, or a name with * and ? to rename every item it matches"
+                        AutomationProperties.Name="{local:T ui.rename.reader.old-name}"
+                        ToolTip="{local:T ui.rename.tip.the-item-picked-or-a-name}"
                         Text="{Binding OldName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     />
                     <Button
                         Grid.Row="2"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Rename To:"
+                        Content="{local:T ui.rename.rename-to}"
                         Padding="8,4"
                         Click="OnRenameTo"
                     />
@@ -145,7 +155,7 @@
                         Grid.Column="2"
                         Style="{StaticResource StyleBox}"
                         Padding="6,3"
-                        AutomationProperties.Name="New name"
+                        AutomationProperties.Name="{local:T ui.rename.reader.new-name}"
                         Text="{Binding NewName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     />
                 </Grid>
@@ -157,19 +167,35 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <DockPanel>
-                        <TextBlock DockPanel.Dock="Top" Text="Named Objects" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <TextBlock
+                            DockPanel.Dock="Top"
+                            Text="{local:T ui.rename.named-objects}"
+                            FontWeight="SemiBold"
+                            Margin="0,0,0,4"
+                        />
                         <ListBox
                             Style="{StaticResource List}"
-                            AutomationProperties.Name="Named Objects"
+                            AutomationProperties.Name="{local:T ui.rename.reader.named-objects}"
                             ItemsSource="{Binding Kinds}"
                             SelectedItem="{Binding Kind, Mode=TwoWay}"
-                        />
+                        >
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{local:Shown}" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
                     </DockPanel>
                     <DockPanel Grid.Column="2">
-                        <TextBlock DockPanel.Dock="Top" Text="Items" FontWeight="SemiBold" Margin="0,0,0,4" />
+                        <TextBlock
+                            DockPanel.Dock="Top"
+                            Text="{local:T ui.rename.items}"
+                            FontWeight="SemiBold"
+                            Margin="0,0,0,4"
+                        />
                         <ListBox
                             Style="{StaticResource List}"
-                            AutomationProperties.Name="Items"
+                            AutomationProperties.Name="{local:T ui.rename.reader.items}"
                             ItemsSource="{Binding Items}"
                             SelectedItem="{Binding Item, Mode=TwoWay}"
                         />

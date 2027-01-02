@@ -136,7 +136,9 @@ namespace OpenCAD2D.Wpf
                 if (typed == null)
                 {
                     Message =
-                        trimmedOld.Length == 0 ? "Pick an item to rename." : "Cannot find \"" + trimmedOld + "\".";
+                        trimmedOld.Length == 0
+                            ? CadTexts.Get("ui.rename.pick-an-item-to-rename")
+                            : CadTexts.Format("ui.rename.cannot-find", trimmedOld);
                     return false;
                 }
 
@@ -145,13 +147,13 @@ namespace OpenCAD2D.Wpf
 
             if (_item == null)
             {
-                Message = "Pick an item to rename.";
+                Message = CadTexts.Get("ui.rename.pick-an-item-to-rename");
                 return false;
             }
 
             if (IsInvalidName(_kind, wanted))
             {
-                Message = "Invalid name.";
+                Message = CadTexts.Get("ui.rename.invalid-name");
                 return false;
             }
 
@@ -159,7 +161,7 @@ namespace OpenCAD2D.Wpf
 
             if (reserved != null)
             {
-                Message = "\"" + reserved + "\" already exists.";
+                Message = CadTexts.Format("ui.rename.already-exists", reserved);
                 return false;
             }
 
@@ -178,7 +180,7 @@ namespace OpenCAD2D.Wpf
 
             if (other != null)
             {
-                Message = "\"" + other + "\" already exists.";
+                Message = CadTexts.Format("ui.rename.already-exists", other);
                 return false;
             }
 
@@ -241,13 +243,13 @@ namespace OpenCAD2D.Wpf
 
             if (renames.Count == 0)
             {
-                Message = "No item matches " + pattern + ".";
+                Message = CadTexts.Format("ui.rename.no-item-matches", pattern);
                 return false;
             }
 
             if (wanted.Length == 0 || renames.Any(r => IsInvalidName(_kind, r.Value)))
             {
-                Message = "Invalid name.";
+                Message = CadTexts.Get("ui.rename.invalid-name");
                 return false;
             }
 
@@ -260,20 +262,17 @@ namespace OpenCAD2D.Wpf
 
                 if (reserved != null)
                 {
-                    Message = "\"" + reserved + "\" already exists.";
+                    Message = CadTexts.Format("ui.rename.already-exists", reserved);
                     return false;
                 }
 
                 if (!taken.Add(rename.Value))
                 {
-                    Message =
-                        "\""
-                        + (
-                            items.FirstOrDefault(n =>
-                                string.Equals(n, rename.Value, StringComparison.OrdinalIgnoreCase)
-                            ) ?? rename.Value
-                        )
-                        + "\" already exists.";
+                    Message = CadTexts.Format(
+                        "ui.rename.already-exists",
+                        items.FirstOrDefault(n => string.Equals(n, rename.Value, StringComparison.OrdinalIgnoreCase))
+                            ?? rename.Value
+                    );
                     return false;
                 }
             }
@@ -480,7 +479,10 @@ namespace OpenCAD2D.Wpf
         public bool PicksOnly { get; private set; }
 
         /// <summary>Gets the words of the title bar.</summary>
-        public string Title => PicksOnly ? "Lineweight" : "Lineweight Settings";
+        public string Title =>
+            PicksOnly
+                ? CadTexts.Get("ui.lineweight-settings.title.lineweight")
+                : CadTexts.Get("ui.lineweight-settings.title.lineweight-settings");
 
         /// <summary>Makes the dialog only pick a width, ByLayer and ByBlock listed or not.</summary>
         internal void PickOnly(bool offersByLayerAndByBlock)
@@ -596,7 +598,7 @@ namespace OpenCAD2D.Wpf
         public double Scale => _scale;
 
         /// <summary>Gets the Current Lineweight line.</summary>
-        public string CurrentText => "Current Lineweight: " + Named(_current);
+        public string CurrentText => CadTexts.Format("ui.lineweight-settings.current-lineweight", Named(_current));
 
         private IReadOnlyList<LineweightItem> MakeItems()
         {
@@ -604,7 +606,11 @@ namespace OpenCAD2D.Wpf
             {
                 new LineweightItem(DxfLineWeight.ByLayer, "ByLayer", 0.0),
                 new LineweightItem(DxfLineWeight.ByBlock, "ByBlock", 0.0),
-                new LineweightItem(DxfLineWeight.ByLineWeightDefault, "Default", 0.0),
+                new LineweightItem(
+                    DxfLineWeight.ByLineWeightDefault,
+                    CadTexts.Get("ui.lineweight-settings.reader.default"),
+                    0.0
+                ),
             };
 
             foreach (int width in GlobalSettings.Lineweights)
@@ -630,7 +636,7 @@ namespace OpenCAD2D.Wpf
                 case DxfLineWeight.ByBlock:
                     return "ByBlock";
                 case DxfLineWeight.ByLineWeightDefault:
-                    return "Default";
+                    return CadTexts.Get("ui.lineweight-settings.reader.default");
                 default:
                     return (int)weight >= 0 ? Width((int)weight) : "ByLayer";
             }
@@ -685,7 +691,8 @@ namespace OpenCAD2D.Wpf
         public bool CanSelectObjects => Check.Where == CadSpellCheck.SelectedObjects;
 
         /// <summary>Gets the main dictionary, the one the app holds.</summary>
-        public IReadOnlyList<string> MainDictionaries { get; } = new[] { "English (built in)" };
+        public IReadOnlyList<string> MainDictionaries { get; } =
+            new[] { CadTexts.Get("ui.check-spelling.english-built-in") };
 
         /// <summary>Gets the word not in the dictionary.</summary>
         public string Word => Check.Word;
@@ -845,10 +852,16 @@ namespace OpenCAD2D.Wpf
     public sealed class BoundaryCreationViewModel : ObservableObject
     {
         /// <summary>The boundary set of every object shown.</summary>
+        // not translated: compared by value; what is shown is the text of the language files
         public const string CurrentViewport = "Current viewport";
 
         /// <summary>The boundary set of the objects New picked.</summary>
+        // not translated: compared by value; what is shown is the text of the language files
         public const string ExistingSet = "Existing set";
+
+        private static readonly string CurrentViewportText = CadTexts.Get("ui.dialogs-round-two.current-viewport");
+
+        private static readonly string ExistingSetText = CadTexts.Get("ui.dialogs-round-two.existing-set");
 
         private readonly CadBoundaryRequest _request;
         private bool _islands;
@@ -862,10 +875,15 @@ namespace OpenCAD2D.Wpf
         {
             _request = request ?? throw new ArgumentNullException(nameof(request));
             _islands = request.IslandDetection;
-            _objectType = request.IsRegion ? "Region" : "Polyline";
+            _objectType = request.IsRegion
+                ? CadTexts.Get("ui.dialogs-round-two.region")
+                : CadTexts.Get("ui.dialogs-round-two.polyline");
             BoundarySets =
-                request.ExistingSet != null ? new[] { ExistingSet, CurrentViewport } : new[] { CurrentViewport };
-            _boundarySet = request.UsesExistingSet && request.ExistingSet != null ? ExistingSet : CurrentViewport;
+                request.ExistingSet != null
+                    ? new[] { ExistingSetText, CurrentViewportText }
+                    : new[] { CurrentViewportText };
+            _boundarySet =
+                request.UsesExistingSet && request.ExistingSet != null ? ExistingSetText : CurrentViewportText;
         }
 
         /// <summary>Gets or sets the boundary set picked in the list.</summary>
@@ -894,13 +912,20 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the object types: Polyline and Region.</summary>
-        public IReadOnlyList<string> ObjectTypes { get; } = new[] { "Polyline", "Region" };
+        public IReadOnlyList<string> ObjectTypes { get; } =
+            new[] { CadTexts.Get("ui.dialogs-round-two.polyline"), CadTexts.Get("ui.dialogs-round-two.region") };
 
         /// <summary>Gets or sets the object type.</summary>
         public string ObjectType
         {
             get => _objectType;
-            set => Set(ref _objectType, value == "Region" ? "Region" : "Polyline");
+            set =>
+                Set(
+                    ref _objectType,
+                    value == "Region"
+                        ? CadTexts.Get("ui.dialogs-round-two.region")
+                        : CadTexts.Get("ui.dialogs-round-two.polyline")
+                );
         }
 
         /// <summary>Gets or sets Island detection.</summary>

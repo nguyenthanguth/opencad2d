@@ -32,7 +32,7 @@ namespace OpenCAD2D
 
             if (_blockEditor != null)
             {
-                return CadEditResult.Refuse("Not allowed in the Block Editor.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.not-allowed-in-the-block-editor"));
             }
 
             CadSpace from = CurrentSpace;

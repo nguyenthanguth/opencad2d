@@ -145,6 +145,7 @@ namespace OpenCAD2D.Wpf
 
         private void SavePluginSettings()
         {
+            // not translated: the reason a log of the settings gives
             ChangeSettings(s => { }, "a plugin setting was changed");
             _syncedPluginSettings = Volatile.Read(ref _settings)?.PluginSettings;
             PluginSettingsChanged?.Invoke(this, EventArgs.Empty);

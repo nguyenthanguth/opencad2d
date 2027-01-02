@@ -83,7 +83,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets the Quick Properties cursor-dependent quadrant (<see cref="GlobalSettings.QuickPropertiesQuadrant"/>).</summary>
         public string QuickPropertiesQuadrant
         {
-            get => _quickPropertiesQuadrant;
+            get => Quadrant(_quickPropertiesQuadrant);
             set => Set(ref _quickPropertiesQuadrant, value ?? GlobalSettings.CursorQuadrants[0]);
         }
 
@@ -150,12 +150,15 @@ namespace OpenCAD2D.Wpf
                 IsQuickPropertiesCursorDependent && !WholeInRange(_quickPropertiesDistance, 0, 400, out values.Distance)
             )
             {
-                return Refuse(QuickPropertiesDistanceBox, "The distance must be a whole number from 0 to 400.");
+                return Refuse(
+                    QuickPropertiesDistanceBox,
+                    CadTexts.Get("ui.drafting-settings.the-distance-must-be-a-whole")
+                );
             }
 
             if (IsQuickPropertiesCollapse && !WholeInRange(_quickPropertiesMinRows, 1, 30, out values.MinRows))
             {
-                return Refuse(QuickPropertiesMinRowsBox, "The rows must be a whole number from 1 to 30.");
+                return Refuse(QuickPropertiesMinRowsBox, CadTexts.Get("ui.drafting-settings.the-rows-must-be-a-whole"));
             }
 
             return true;

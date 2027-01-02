@@ -17,19 +17,19 @@ namespace OpenCAD2D
         /// <summary>The kinds of the dialog's tree by -PURGE's keyword, each its name in the tree.</summary>
         private static readonly KeyValuePair<string, string>[] PurgeTree =
         {
-            new KeyValuePair<string, string>("Blocks", "Blocks"),
-            new KeyValuePair<string, string>("Dimstyles", "Dimension Styles"),
-            new KeyValuePair<string, string>("Groups", "Groups"),
-            new KeyValuePair<string, string>("LAyers", "Layers"),
-            new KeyValuePair<string, string>("LTypes", "Linetypes"),
-            new KeyValuePair<string, string>("Mlinestyles", "Multiline Styles"),
-            new KeyValuePair<string, string>("MUltileaderstyles", "Multileader Styles"),
-            new KeyValuePair<string, string>("Plotstyles", "Plot Styles"),
-            new KeyValuePair<string, string>("Regapps", "Registered Applications"),
-            new KeyValuePair<string, string>("SHapes", "Shapes"),
-            new KeyValuePair<string, string>("Tablestyles", "Table Styles"),
-            new KeyValuePair<string, string>("textSTyles", "Text Styles"),
-            new KeyValuePair<string, string>("Visualstyles", "Visual Styles"),
+            new KeyValuePair<string, string>("Blocks", CadTexts.Get("ui.purge.blocks")),
+            new KeyValuePair<string, string>("Dimstyles", CadTexts.Get("ui.purge.dimension-styles")),
+            new KeyValuePair<string, string>("Groups", CadTexts.Get("ui.purge.groups")),
+            new KeyValuePair<string, string>("LAyers", CadTexts.Get("ui.purge.layers")),
+            new KeyValuePair<string, string>("LTypes", CadTexts.Get("ui.purge.linetypes")),
+            new KeyValuePair<string, string>("Mlinestyles", CadTexts.Get("ui.purge.multiline-styles")),
+            new KeyValuePair<string, string>("MUltileaderstyles", CadTexts.Get("ui.purge.multileader-styles")),
+            new KeyValuePair<string, string>("Plotstyles", CadTexts.Get("ui.purge.plot-styles")),
+            new KeyValuePair<string, string>("Regapps", CadTexts.Get("ui.purge.registered-applications")),
+            new KeyValuePair<string, string>("SHapes", CadTexts.Get("ui.purge.shapes")),
+            new KeyValuePair<string, string>("Tablestyles", CadTexts.Get("ui.purge.table-styles")),
+            new KeyValuePair<string, string>("textSTyles", CadTexts.Get("ui.purge.text-styles")),
+            new KeyValuePair<string, string>("Visualstyles", CadTexts.Get("ui.purge.visual-styles")),
         };
 
         /// <summary>The names AutoCAD never purges, by -PURGE's keyword.</summary>
@@ -72,7 +72,7 @@ namespace OpenCAD2D
             if (request.Action == CadDialogAction.SelectObjects && request.Selected != null)
             {
                 c.Document.Selection.Set(request.Selected.Objects);
-                c.Write(request.Selected.Objects.Count.ToString(CultureInfo.InvariantCulture) + " found");
+                c.Write(CadCommandContext.Found(request.Selected.Objects.Count));
             }
         }
 
@@ -178,7 +178,7 @@ namespace OpenCAD2D
                         CadUiRequestEventArgs asked = c.Session.Ask(
                             "PURGEITEM",
                             c.Document,
-                            "You are about to purge " + item.Key[1] + " " + item.Value + ". What do you want to do?"
+                            PurgeQuestion(item.Key[0], item.Value)
                         );
 
                         if (asked.Handled && asked.Answer == null)
@@ -498,8 +498,7 @@ namespace OpenCAD2D
             Dictionary<string, DxfItem> regApps
         )
         {
-            string what = PurgeKinds.First(k => k[0] == kind)[1];
-            string label = char.ToUpperInvariant(what[0]) + what.Substring(1) + " " + name;
+            string label = PurgeLabel(kind, name);
             var reasons = new List<string>();
             DxfDatabase db = c.Database;
 
@@ -508,7 +507,7 @@ namespace OpenCAD2D
                 && kept.Any(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase))
             )
             {
-                reasons.Add(label + " cannot be purged: AutoCAD keeps it in every drawing.");
+                reasons.Add(CadTexts.Format("ui.purge.cannot-be-purged-autocad-keeps-it", label));
             }
 
             string current =
@@ -523,7 +522,7 @@ namespace OpenCAD2D
 
             if (current != null && string.Equals(current, name, StringComparison.OrdinalIgnoreCase))
             {
-                reasons.Add(label + " is the current " + what + ".");
+                reasons.Add(PurgeIsCurrent(kind, label));
             }
 
             bool fromXref = name.IndexOf('|') > 0;
@@ -536,7 +535,7 @@ namespace OpenCAD2D
 
             if (fromXref)
             {
-                reasons.Add(label + " comes from an external reference.");
+                reasons.Add(CadTexts.Format("ui.purge.comes-from-an-external-reference", label));
             }
 
             if (use != null)
@@ -544,43 +543,131 @@ namespace OpenCAD2D
                 if (use.Model + use.Layouts > 0)
                 {
                     reasons.Add(
-                        "Used by "
-                            + use.Model.ToString(CultureInfo.InvariantCulture)
-                            + " object"
-                            + (use.Model == 1 ? string.Empty : "s")
-                            + " in model space and "
-                            + use.Layouts.ToString(CultureInfo.InvariantCulture)
-                            + " in layouts."
+                        CadTexts.Plural(
+                            "ui.purge.used-by-objects",
+                            use.Model,
+                            use.Layouts.ToString(CultureInfo.InvariantCulture)
+                        )
                     );
                 }
 
                 foreach (string layer in use.Layers)
                 {
-                    reasons.Add("Used by layer " + layer + ".");
+                    reasons.Add(CadTexts.Format("ui.purge.used-by-layer", layer));
                 }
 
                 foreach (string holder in use.Blocks)
                 {
-                    reasons.Add("Referenced by block " + holder + ".");
+                    reasons.Add(CadTexts.Format("ui.purge.referenced-by-block", holder));
                 }
             }
 
             if (kind == "Blocks" && string.Equals(EditedBlockName(c), name, StringComparison.OrdinalIgnoreCase))
             {
-                reasons.Add(label + " is open in the Block Editor.");
+                reasons.Add(CadTexts.Format("ui.purge.is-open-in-the-block-editor", label));
             }
 
             if (kind == "Groups")
             {
-                reasons.Add(label + " holds objects.");
+                reasons.Add(CadTexts.Format("ui.purge.holds-objects", label));
             }
 
             if (reasons.Count == 0)
             {
-                reasons.Add("It is referenced by another named object.");
+                reasons.Add(CadTexts.Get("ui.purge.it-is-referenced-by-another-named"));
             }
 
             return reasons;
+        }
+
+        // A name with its kind before it, as the dialog's reasons begin.
+        private static string PurgeLabel(string kind, string name)
+        {
+            switch (kind)
+            {
+                case "Blocks":
+                    return CadTexts.Format("ui.purge.block-named", name);
+                case "LAyers":
+                    return CadTexts.Format("ui.purge.layer-named", name);
+                case "LTypes":
+                    return CadTexts.Format("ui.purge.linetype-named", name);
+                case "textSTyles":
+                    return CadTexts.Format("ui.purge.text-style-named", name);
+                case "SHapes":
+                    return CadTexts.Format("ui.purge.shape-file-named", name);
+                case "Dimstyles":
+                    return CadTexts.Format("ui.purge.dimension-style-named", name);
+                case "Mlinestyles":
+                    return CadTexts.Format("ui.purge.mlinestyle-named", name);
+                case "Plotstyles":
+                    return CadTexts.Format("ui.purge.plotstyle-named", name);
+                case "Tablestyles":
+                    return CadTexts.Format("ui.purge.table-style-named", name);
+                case "Visualstyles":
+                    return CadTexts.Format("ui.purge.visual-style-named", name);
+                case "MUltileaderstyles":
+                    return CadTexts.Format("ui.purge.multileader-style-named", name);
+                case "Groups":
+                    return CadTexts.Format("ui.purge.group-named", name);
+                default:
+                    return CadTexts.Format("ui.purge.registered-application-named", name);
+            }
+        }
+
+        // Why the current one of a kind stays.
+        private static string PurgeIsCurrent(string kind, string label)
+        {
+            switch (kind)
+            {
+                case "LAyers":
+                    return CadTexts.Format("ui.purge.is-the-current-layer", label);
+                case "LTypes":
+                    return CadTexts.Format("ui.purge.is-the-current-linetype", label);
+                case "textSTyles":
+                    return CadTexts.Format("ui.purge.is-the-current-text-style", label);
+                case "Dimstyles":
+                    return CadTexts.Format("ui.purge.is-the-current-dimension-style", label);
+                case "Mlinestyles":
+                    return CadTexts.Format("ui.purge.is-the-current-mlinestyle", label);
+                case "Tablestyles":
+                    return CadTexts.Format("ui.purge.is-the-current-table-style", label);
+                default:
+                    return CadTexts.Format("ui.purge.is-the-current-multileader-style", label);
+            }
+        }
+
+        // What the dialog asks before it purges one name.
+        private static string PurgeQuestion(string kind, string name)
+        {
+            switch (kind)
+            {
+                case "Blocks":
+                    return CadTexts.Format("ui.purge.about-to-purge-block", name);
+                case "LAyers":
+                    return CadTexts.Format("ui.purge.about-to-purge-layer", name);
+                case "LTypes":
+                    return CadTexts.Format("ui.purge.about-to-purge-linetype", name);
+                case "textSTyles":
+                    return CadTexts.Format("ui.purge.about-to-purge-text-style", name);
+                case "SHapes":
+                    return CadTexts.Format("ui.purge.about-to-purge-shape-file", name);
+                case "Dimstyles":
+                    return CadTexts.Format("ui.purge.about-to-purge-dimension-style", name);
+                case "Mlinestyles":
+                    return CadTexts.Format("ui.purge.about-to-purge-mlinestyle", name);
+                case "Plotstyles":
+                    return CadTexts.Format("ui.purge.about-to-purge-plotstyle", name);
+                case "Tablestyles":
+                    return CadTexts.Format("ui.purge.about-to-purge-table-style", name);
+                case "Visualstyles":
+                    return CadTexts.Format("ui.purge.about-to-purge-visual-style", name);
+                case "MUltileaderstyles":
+                    return CadTexts.Format("ui.purge.about-to-purge-multileader-style", name);
+                case "Groups":
+                    return CadTexts.Format("ui.purge.about-to-purge-group", name);
+                default:
+                    return CadTexts.Format("ui.purge.about-to-purge-registered-application", name);
+            }
         }
     }
 }

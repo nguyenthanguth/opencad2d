@@ -97,7 +97,7 @@ namespace OpenCAD2D.Wpf
     /// <summary>The contextual Array tab, in green as a contextual tab, shown while one associative array is selected.</summary>
     internal sealed class CadArrayTab : CadWorkspaceExtension
     {
-        public override string TabHeader => "Array";
+        public override string TabHeader => CadTexts.Get("ui.main.array");
 
         public void Show(ArrayTabViewModel array)
         {

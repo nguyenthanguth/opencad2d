@@ -21,12 +21,12 @@ namespace OpenCAD2D.Wpf
             Window owner,
             string title,
             string initialFolder = null,
-            string fallbackFileName = "Use this folder"
+            string fallbackFileName = null
         )
         {
             string start = ExistingFolder(initialFolder);
 #if NET8_0_OR_GREATER
-            var dialog = new OpenFolderDialog { Title = title };
+            var dialog = new OpenFolderDialog { Title = CadUiLanguage.Show(title) };
 
             if (start != null)
             {
@@ -37,8 +37,8 @@ namespace OpenCAD2D.Wpf
 #else
             var dialog = new SaveFileDialog
             {
-                Title = title,
-                FileName = fallbackFileName,
+                Title = CadUiLanguage.Show(title),
+                FileName = CadUiLanguage.Show(fallbackFileName ?? CadTexts.Get("ui.folder-dialog.use-this-folder")),
                 Filter = "Folders|*.folder",
                 OverwritePrompt = false,
             };

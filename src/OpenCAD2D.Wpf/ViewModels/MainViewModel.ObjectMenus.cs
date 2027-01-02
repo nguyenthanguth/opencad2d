@@ -51,25 +51,37 @@ namespace OpenCAD2D.Wpf
                     items.Add(DimensionStyleMenu(handles));
                     items.Add(
                         Submenu(
-                            "Precision",
+                            CadTexts.Get("ui.main.precision"),
                             Enumerable
                                 .Range(0, 7)
                                 .Select(p => p == 0 ? "0" : "0." + new string('0', p))
-                                .Select(p => PropertyItem(p, handles, "Precision", p))
+                                .Select(p => PropertyItem(p, handles, CadTexts.Get("ui.main.precision"), p))
                                 .ToList(),
                             'r'
                         )
                     );
-                    items.Add(OnSelection("Remove Style Overrides", "DIMOVERRIDE Clear", 'O'));
+                    items.Add(OnSelection(CadTexts.Get("ui.main.remove-style-overrides"), "DIMOVERRIDE Clear", 'O'));
                     items.AddRange(ConstraintItems(handles));
                     items.Add(AnnotativeScaleMenu());
                     break;
                 case "TEXT" when one:
-                    items.Add(new CadMenuItemViewModel("Edit...", () => EditTextAt(handles[0]), accessKey: 'i'));
+                    items.Add(
+                        new CadMenuItemViewModel(
+                            CadTexts.Get("ui.main.edit"),
+                            () => EditTextAt(handles[0]),
+                            accessKey: 'i'
+                        )
+                    );
                     items.Add(AnnotativeScaleMenu());
                     break;
                 case "MTEXT" when one:
-                    items.Add(new CadMenuItemViewModel("Mtext Edit...", () => EditTextAt(handles[0]), accessKey: 'i'));
+                    items.Add(
+                        new CadMenuItemViewModel(
+                            CadTexts.Get("ui.main.mtext-edit"),
+                            () => EditTextAt(handles[0]),
+                            accessKey: 'i'
+                        )
+                    );
                     items.Add(AnnotativeScaleMenu());
                     break;
                 case "ATTDEF" when one:
@@ -80,15 +92,15 @@ namespace OpenCAD2D.Wpf
                 case "HATCH":
                     if (one)
                     {
-                        items.Add(OnSelection("Hatch Edit...", "HATCHEDIT"));
+                        items.Add(OnSelection(CadTexts.Get("ui.main.hatch-edit"), "HATCHEDIT"));
                     }
 
-                    items.Add(OnSelection("Set Origin", "HATCHSETORIGIN"));
+                    items.Add(OnSelection(CadTexts.Get("ui.main.set-origin"), "HATCHSETORIGIN"));
 
                     if (one)
                     {
-                        items.Add(OnSelection("Set Boundary", "HATCHSETBOUNDARY"));
-                        items.Add(OnSelection("Generate Boundary", "HATCHGENERATEBOUNDARY"));
+                        items.Add(OnSelection(CadTexts.Get("ui.main.set-boundary"), "HATCHSETBOUNDARY"));
+                        items.Add(OnSelection(CadTexts.Get("ui.main.generate-boundary"), "HATCHGENERATEBOUNDARY"));
                         items.Add(AnnotativeScaleMenu());
                     }
 
@@ -100,20 +112,25 @@ namespace OpenCAD2D.Wpf
                     break;
                 case "POLYGONMESH" when one:
                     // PEDIT edits no mesh yet.
-                    items.Add(Submenu("Polygon Mesh", new[] { NotBuilt("Edit", 'E') }));
+                    items.Add(
+                        Submenu(
+                            CadTexts.Get("ui.main.polygon-mesh"),
+                            new[] { NotBuilt(CadTexts.Get("ui.main.edit-2"), 'E') }
+                        )
+                    );
                     break;
                 case "SPLINE" when one:
                     items.Add(SplineMenu());
                     break;
                 case "BLOCKREF" when one:
                 case "ATTBLOCKREF" when one:
-                    items.Add(OnSelection("Reset Block", "RESETBLOCK", 'R'));
-                    items.Add(MenuCommand("Block Editor", "BEDIT"));
-                    items.Add(MenuCommand("Edit Block In-place", "REFEDIT", 'i'));
+                    items.Add(OnSelection(CadTexts.Get("ui.main.reset-block"), "RESETBLOCK", 'R'));
+                    items.Add(MenuCommand(CadTexts.Get("ui.main.block-editor"), "BEDIT"));
+                    items.Add(MenuCommand(CadTexts.Get("ui.main.edit-block-in-place"), "REFEDIT", 'i'));
 
                     if (kinds.Min == "ATTBLOCKREF")
                     {
-                        items.Add(OnSelection("Edit Attribute...", "EATTEDIT", 'u'));
+                        items.Add(OnSelection(CadTexts.Get("ui.main.edit-attribute"), "EATTEDIT", 'u'));
                     }
 
                     items.Add(AnnotativeScaleMenu());
@@ -130,12 +147,12 @@ namespace OpenCAD2D.Wpf
                 case "XREF":
                     if (one)
                     {
-                        items.Add(MenuCommand("Edit Xref In-place", "REFEDIT", 'd'));
+                        items.Add(MenuCommand(CadTexts.Get("ui.main.edit-xref-in-place"), "REFEDIT", 'd'));
                     }
 
-                    items.Add(OnSelection("Open Xref", "XOPEN", 'X'));
-                    items.Add(OnSelection("Clip Xref", "XCLIP", 'i'));
-                    items.Add(MenuCommand("External References...", "EXTERNALREFERENCES", 'n'));
+                    items.Add(OnSelection(CadTexts.Get("ui.main.open-xref"), "XOPEN", 'X'));
+                    items.Add(OnSelection(CadTexts.Get("ui.main.clip-xref"), "XCLIP", 'i'));
+                    items.Add(MenuCommand(CadTexts.Get("ui.main.external-references"), "EXTERNALREFERENCES", 'n'));
                     break;
                 case "VIEWPORT":
                     items.AddRange(ViewportMenu(handles));
@@ -146,15 +163,18 @@ namespace OpenCAD2D.Wpf
                 case "IMAGE":
                     items.Add(
                         Submenu(
-                            "Image",
+                            CadTexts.Get("ui.main.image"),
                             new[]
                             {
-                                OnSelection("Adjust", "IMAGEADJUST"),
+                                OnSelection(CadTexts.Get("ui.main.adjust"), "IMAGEADJUST"),
                                 one
-                                    ? OnSelection("Clip", "IMAGECLIP")
-                                    : Grey("Clip", "IMAGECLIP clips one image at a time: select one image."),
-                                OnSelection("Transparency", "TRANSPARENCY"),
-                                MenuCommand("External References", "EXTERNALREFERENCES"),
+                                    ? OnSelection(CadTexts.Get("ui.main.clip"), "IMAGECLIP")
+                                    : Grey(
+                                        CadTexts.Get("ui.main.clip"),
+                                        CadTexts.Get("ui.main.tip.imageclip-clips-one-image-at-a")
+                                    ),
+                                OnSelection(CadTexts.Get("ui.main.transparency-2"), "TRANSPARENCY"),
+                                MenuCommand(CadTexts.Get("ui.main.external-references-2"), "EXTERNALREFERENCES"),
                             }
                         )
                     );
@@ -253,54 +273,54 @@ namespace OpenCAD2D.Wpf
 
             var items = new List<CadMenuItemViewModel>
             {
-                OptionItem("Edit Array", "ARRAYEDIT"),
+                OptionItem(CadTexts.Get("ui.main.edit-array"), "ARRAYEDIT"),
                 CadMenuItemViewModel.Separator(),
-                OptionItem("Reset", "ARRAYEDIT RESet"),
-                OptionItem("Edit Source Objects In-place", "ARRAYEDIT Source"),
-                OptionItem("Replace Item", "ARRAYEDIT REPlace"),
+                OptionItem(CadTexts.Get("ui.main.reset"), "ARRAYEDIT RESet"),
+                OptionItem(CadTexts.Get("ui.main.edit-source-objects-in-place"), "ARRAYEDIT Source"),
+                OptionItem(CadTexts.Get("ui.main.replace-item"), "ARRAYEDIT REPlace"),
                 CadMenuItemViewModel.Separator(),
             };
 
             switch (array.Kind)
             {
                 case CadArrayKind.Polar:
-                    items.Add(OptionItem("Angle Between Items", "ARRAYEDIT Angle"));
-                    items.Add(OptionItem("Fill Angle", "ARRAYEDIT Fill"));
+                    items.Add(OptionItem(CadTexts.Get("ui.main.angle-between-items"), "ARRAYEDIT Angle"));
+                    items.Add(OptionItem(CadTexts.Get("ui.main.fill-angle"), "ARRAYEDIT Fill"));
                     items.Add(CadMenuItemViewModel.Separator());
-                    items.Add(OptionItem("Base Point", "ARRAYEDIT Base"));
-                    items.Add(OptionItem("Items", "ARRAYEDIT Items"));
-                    items.Add(OptionItem("Rows", "ARRAYEDIT Rows"));
-                    items.Add(OptionItem("Levels", "ARRAYEDIT Levels"));
-                    items.Add(OptionItem("Rotate Items", "ARRAYEDIT ROTate"));
+                    items.Add(OptionItem(CadTexts.Get("ui.main.base-point"), "ARRAYEDIT Base"));
+                    items.Add(OptionItem(CadTexts.Get("ui.main.items"), "ARRAYEDIT Items"));
+                    items.Add(OptionItem(CadTexts.Get("ui.main.rows"), "ARRAYEDIT Rows"));
+                    items.Add(OptionItem(CadTexts.Get("ui.main.levels"), "ARRAYEDIT Levels"));
+                    items.Add(OptionItem(CadTexts.Get("ui.main.rotate-items"), "ARRAYEDIT ROTate"));
                     break;
                 case CadArrayKind.Path:
                     items.Add(
                         Submenu(
-                            "Method",
+                            CadTexts.Get("ui.main.method"),
                             new[]
                             {
-                                OptionItem("Divide", "ARRAYEDIT Method Divide"),
-                                OptionItem("Measure", "ARRAYEDIT Method Measure"),
+                                OptionItem(CadTexts.Get("ui.main.divide"), "ARRAYEDIT Method Divide"),
+                                OptionItem(CadTexts.Get("ui.main.measure"), "ARRAYEDIT Method Measure"),
                             }
                         )
                     );
                     items.Add(CadMenuItemViewModel.Separator());
-                    items.Add(OptionItem("Base Point", "ARRAYEDIT Base"));
-                    items.Add(OptionItem("Items", "ARRAYEDIT Items"));
-                    items.Add(OptionItem("Rows", "ARRAYEDIT Rows"));
-                    items.Add(OptionItem("Levels", "ARRAYEDIT Levels"));
-                    items.Add(OptionItem("Align Items", "ARRAYEDIT Align"));
-                    items.Add(OptionItem("Z Direction", "ARRAYEDIT Z"));
+                    items.Add(OptionItem(CadTexts.Get("ui.main.base-point"), "ARRAYEDIT Base"));
+                    items.Add(OptionItem(CadTexts.Get("ui.main.items"), "ARRAYEDIT Items"));
+                    items.Add(OptionItem(CadTexts.Get("ui.main.rows"), "ARRAYEDIT Rows"));
+                    items.Add(OptionItem(CadTexts.Get("ui.main.levels"), "ARRAYEDIT Levels"));
+                    items.Add(OptionItem(CadTexts.Get("ui.main.align-items"), "ARRAYEDIT Align"));
+                    items.Add(OptionItem(CadTexts.Get("ui.main.z-direction"), "ARRAYEDIT Z"));
                     break;
                 default:
-                    items.Add(OptionItem("Base Point", "ARRAYEDIT Base"));
-                    items.Add(OptionItem("Columns", "ARRAYEDIT Columns"));
-                    items.Add(OptionItem("Rows", "ARRAYEDIT Rows"));
-                    items.Add(OptionItem("Levels", "ARRAYEDIT Levels"));
+                    items.Add(OptionItem(CadTexts.Get("ui.main.base-point"), "ARRAYEDIT Base"));
+                    items.Add(OptionItem(CadTexts.Get("ui.main.columns"), "ARRAYEDIT Columns"));
+                    items.Add(OptionItem(CadTexts.Get("ui.main.rows"), "ARRAYEDIT Rows"));
+                    items.Add(OptionItem(CadTexts.Get("ui.main.levels"), "ARRAYEDIT Levels"));
                     break;
             }
 
-            return Submenu("Array", items);
+            return Submenu(CadTexts.Get("ui.main.array"), items);
         }
 
         /// <summary>
@@ -316,13 +336,13 @@ namespace OpenCAD2D.Wpf
             {
                 handles.Count == 1 && HasCommand("-DIMSTYLE")
                     ? new CadMenuItemViewModel(
-                        "Save as New Style...",
+                        CadTexts.Get("ui.main.save-as-new-style"),
                         () => SaveDimensionStyleOf(handles[0]),
                         accessKey: 'S'
                     )
                     : Grey(
-                        "Save as New Style...",
-                        "Select one dimension to save its style and overrides as a new style.",
+                        CadTexts.Get("ui.main.save-as-new-style"),
+                        CadTexts.Get("ui.main.tip.select-one-dimension-to-save-its"),
                         'S'
                     ),
             };
@@ -332,13 +352,17 @@ namespace OpenCAD2D.Wpf
             if (names.Count > 0)
             {
                 styles.Add(CadMenuItemViewModel.Separator());
-                styles.AddRange(names.Select(n => PropertyItem(n, handles, "Dim style", n)));
+                styles.AddRange(names.Select(n => PropertyItem(n, handles, CadTexts.Get("ui.main.dim-style"), n)));
             }
 
             styles.Add(
-                Submenu("Other...", all.Skip(6).Select(n => PropertyItem(n, handles, "Dim style", n)).ToList(), 'O')
+                Submenu(
+                    CadTexts.Get("ui.main.other-text"),
+                    all.Skip(6).Select(n => PropertyItem(n, handles, CadTexts.Get("ui.main.dim-style"), n)).ToList(),
+                    'O'
+                )
             );
-            return Submenu("Dimension Style", styles, 'D');
+            return Submenu(CadTexts.Get("ui.main.dimension-style"), styles, 'D');
         }
 
         /// <summary>
@@ -360,7 +384,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            session.Feed("Restore");
+            session.Feed("Restore"); // not translated: a keyword of the command
 
             if (session.IsRunning)
             {
@@ -378,7 +402,7 @@ namespace OpenCAD2D.Wpf
 
                 if (session.IsRunning)
                 {
-                    session.Feed("Save");
+                    session.Feed("Save"); // not translated: a keyword of the command
                 }
             }
 
@@ -397,14 +421,22 @@ namespace OpenCAD2D.Wpf
         private List<CadMenuItemViewModel> ConstraintItems(IReadOnlyList<string> handles)
         {
             CadDocument document = _current.Document;
-            const string NotOne = "Select a dimensional constraint; DCCONVERT turns a dimension into one.";
+            var NotOne = CadTexts.Get("ui.main.select-a-dimensional-constraint-dcconvert-turns");
             string name = handles.Count == 1 ? CadParameters.ConstraintNameOf(document, handles[0]) : null;
             bool any = handles.Any(h => CadParameters.ConstraintNameOf(document, h) != null);
             CadMenuItemViewModel edit =
                 name != null && HasCommand("-PARAMETERS")
-                    ? new CadMenuItemViewModel("Edit Constraint", () => EditConstraint(name))
-                    : Grey("Edit Constraint", handles.Count == 1 ? NotOne : "Select one dimensional constraint.");
-            string[] formats = { "Name", "Value", "Name and Expression" };
+                    ? new CadMenuItemViewModel(CadTexts.Get("ui.main.edit-constraint"), () => EditConstraint(name))
+                    : Grey(
+                        CadTexts.Get("ui.main.edit-constraint"),
+                        handles.Count == 1 ? NotOne : CadTexts.Get("ui.main.tip.select-one-dimensional-constraint")
+                    );
+            string[] formats =
+            {
+                CadTexts.Get("ui.main.name"),
+                CadTexts.Get("ui.main.value"),
+                CadTexts.Get("ui.main.name-and-expression"),
+            };
             int[] numbers = { 0, 1, 2 };
             var format = new List<CadMenuItemViewModel>();
 
@@ -422,7 +454,11 @@ namespace OpenCAD2D.Wpf
 
             // AutoCAD lists Value, Name, Name and Expression.
             format = new List<CadMenuItemViewModel> { format[1], format[0], format[2] };
-            return new List<CadMenuItemViewModel> { edit, Submenu("Dimension Name Format", format) };
+            return new List<CadMenuItemViewModel>
+            {
+                edit,
+                Submenu(CadTexts.Get("ui.main.dimension-name-format"), format),
+            };
         }
 
         /// <summary>Edit Constraint: -PARAMETERS Edit on the parameter, the new expression left to be typed.</summary>
@@ -438,7 +474,7 @@ namespace OpenCAD2D.Wpf
 
             if (session.IsRunning)
             {
-                session.Feed("Edit");
+                session.Feed("Edit"); // not translated: a keyword of the command
             }
 
             if (session.IsRunning)
@@ -473,16 +509,16 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private CadMenuItemViewModel AnnotativeScaleMenu() =>
             Submenu(
-                "Annotative Object Scale",
+                CadTexts.Get("ui.main.annotative-object-scale"),
                 new[]
                 {
-                    OnSelection("Add Current Scale", "AIOBJECTSCALEADD", 'A'),
-                    OnSelection("Delete Current Scale", "AIOBJECTSCALEREMOVE", 'D'),
-                    OnSelection("Add/Delete Scales...", "OBJECTSCALE", 'c'),
+                    OnSelection(CadTexts.Get("ui.main.add-current-scale"), "AIOBJECTSCALEADD", 'A'),
+                    OnSelection(CadTexts.Get("ui.main.delete-current-scale"), "AIOBJECTSCALEREMOVE", 'D'),
+                    OnSelection(CadTexts.Get("ui.main.add-delete-scales"), "OBJECTSCALE", 'c'),
                     CadMenuItemViewModel.Separator(),
                     Grey(
-                        "Synchronize Multiple-scale Positions",
-                        "Not built: the presenter does not read or move the position an annotative object keeps for each of its scales.",
+                        CadTexts.Get("ui.main.synchronize-multiple-scale-positions"),
+                        CadTexts.Get("ui.main.tip.not-built-the-presenter-does-not"),
                         'S'
                     ),
                 }
@@ -493,31 +529,31 @@ namespace OpenCAD2D.Wpf
         {
             var items = new List<CadMenuItemViewModel>
             {
-                OnSelection("Edit Polyline", "PEDIT", 'E'),
+                OnSelection(CadTexts.Get("ui.main.edit-polyline"), "PEDIT", 'E'),
                 CadMenuItemViewModel.Separator(),
-                OnSelection("Close", "PEDIT Close ;", 'C'),
-                OnSelection("Open", "PEDIT Open ;", 'O'),
+                OnSelection(CadTexts.Get("ui.main.close"), "PEDIT Close ;", 'C'),
+                OnSelection(CadTexts.Get("ui.main.open-3"), "PEDIT Open ;", 'O'),
                 CadMenuItemViewModel.Separator(),
-                OnSelection("Join", "PEDIT Join", 'J'),
-                OnSelection("Reverse", "PEDIT Reverse ;", 'R'),
+                OnSelection(CadTexts.Get("ui.main.join"), "PEDIT Join", 'J'),
+                OnSelection(CadTexts.Get("ui.main.reverse"), "PEDIT Reverse ;", 'R'),
             };
 
             // The width is typed, and PEDIT then asks its options again, as AutoCAD's macro pauses for it.
             if (!space)
             {
-                items.Add(OnSelection("Width", "PEDIT Width", 'W'));
+                items.Add(OnSelection(CadTexts.Get("ui.main.width"), "PEDIT Width", 'W'));
             }
 
             items.Add(CadMenuItemViewModel.Separator());
 
             if (!space)
             {
-                items.Add(OnSelection("Curve Fit", "PEDIT Fit ;", 'F'));
+                items.Add(OnSelection(CadTexts.Get("ui.main.curve-fit"), "PEDIT Fit ;", 'F'));
             }
 
-            items.Add(OnSelection("Spline Fit", "PEDIT Spline ;", 'S'));
-            items.Add(OnSelection("Decurve", "PEDIT Decurve ;", 'D'));
-            return Submenu("Polyline", items);
+            items.Add(OnSelection(CadTexts.Get("ui.main.spline-fit"), "PEDIT Spline ;", 'S'));
+            items.Add(OnSelection(CadTexts.Get("ui.main.decurve"), "PEDIT Decurve ;", 'D'));
+            return Submenu(CadTexts.Get("ui.main.polyline"), items);
         }
 
         /// <summary>
@@ -529,24 +565,24 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private CadMenuItemViewModel SplineMenu() =>
             Submenu(
-                "Spline",
+                CadTexts.Get("ui.main.spline"),
                 new[]
                 {
-                    OnSelection("Display Fit Points", "SPLINEDIT F X ;", 'F'),
-                    OnSelection("Display Control Vertices", "SPLINEDIT F P ;", 'C'),
+                    OnSelection(CadTexts.Get("ui.main.display-fit-points"), "SPLINEDIT F X ;", 'F'),
+                    OnSelection(CadTexts.Get("ui.main.display-control-vertices"), "SPLINEDIT F P ;", 'C'),
                     CadMenuItemViewModel.Separator(),
-                    OnSelection("Add Fit Point", "SPLINEDIT F A", 'P'),
-                    OnSelection("Add Fit Kink", "SPLINEDIT F K", 'K'),
+                    OnSelection(CadTexts.Get("ui.main.add-fit-point"), "SPLINEDIT F A", 'P'),
+                    OnSelection(CadTexts.Get("ui.main.add-fit-kink"), "SPLINEDIT F K", 'K'),
                     CadMenuItemViewModel.Separator(),
-                    OnSelection("Add Control Vertex", "SPLINEDIT E A", 'V'),
-                    OnSelection("Delete Control Vertex", "SPLINEDIT E D", 'D'),
-                    OnSelection("Elevate Order", "SPLINEDIT E E", 'E'),
+                    OnSelection(CadTexts.Get("ui.main.add-control-vertex"), "SPLINEDIT E A", 'V'),
+                    OnSelection(CadTexts.Get("ui.main.delete-control-vertex"), "SPLINEDIT E D", 'D'),
+                    OnSelection(CadTexts.Get("ui.main.elevate-order"), "SPLINEDIT E E", 'E'),
                     CadMenuItemViewModel.Separator(),
-                    NotBuilt("3D Edit Bar", 'B'),
-                    OnSelection("Convert to Polyline", "SPLINEDIT P ;", 'P'),
-                    OnSelection("Join", "SPLINEDIT J", 'J'),
-                    OnSelection("Reverse Direction", "SPLINEDIT R ;", 'R'),
-                    OnSelection("Close", "SPLINEDIT C ;", 'o'),
+                    NotBuilt(CadTexts.Get("ui.main.3d-edit-bar"), 'B'),
+                    OnSelection(CadTexts.Get("ui.main.convert-to-polyline"), "SPLINEDIT P ;", 'P'),
+                    OnSelection(CadTexts.Get("ui.main.join"), "SPLINEDIT J", 'J'),
+                    OnSelection(CadTexts.Get("ui.main.reverse-direction"), "SPLINEDIT R ;", 'R'),
+                    OnSelection(CadTexts.Get("ui.main.close"), "SPLINEDIT C ;", 'o'),
                 },
                 'S'
             );
@@ -559,39 +595,51 @@ namespace OpenCAD2D.Wpf
         private List<CadMenuItemViewModel> ViewportMenu(IReadOnlyList<string> handles) =>
             new List<CadMenuItemViewModel>
             {
-                OnSelection("Maximize Viewport", "VPMAX", 'M'),
-                OnSelection("Viewport Clip", "VPCLIP", 'V'),
+                OnSelection(CadTexts.Get("ui.main.maximize-viewport"), "VPMAX", 'M'),
+                OnSelection(CadTexts.Get("ui.main.viewport-clip"), "VPCLIP", 'V'),
                 Submenu(
-                    "Display Viewport Objects",
+                    CadTexts.Get("ui.main.display-viewport-objects"),
                     new[]
                     {
-                        PropertyItem("Yes", handles, "On", "Yes", 'Y'),
-                        PropertyItem("No", handles, "On", "No", 'N'),
+                        PropertyItem(CadTexts.Get("ui.main.yes"), handles, CadTexts.Get("ui.main.on"), "Yes", 'Y'),
+                        PropertyItem(CadTexts.Get("ui.main.no"), handles, CadTexts.Get("ui.main.on"), "No", 'N'),
                     },
                     'D'
                 ),
                 Submenu(
-                    "Display Locked",
+                    CadTexts.Get("ui.main.display-locked"),
                     new[]
                     {
-                        PropertyItem("Yes", handles, "Display locked", "Yes", 'Y'),
-                        PropertyItem("No", handles, "Display locked", "No", 'N'),
+                        PropertyItem(
+                            CadTexts.Get("ui.main.yes"),
+                            handles,
+                            CadTexts.Get("ui.main.display-locked-2"),
+                            "Yes",
+                            'Y'
+                        ),
+                        PropertyItem(
+                            CadTexts.Get("ui.main.no"),
+                            handles,
+                            CadTexts.Get("ui.main.display-locked-2"),
+                            "No",
+                            'N'
+                        ),
                     },
                     'L'
                 ),
                 new CadMenuItemViewModel(
-                    "Remove Viewport Overrides for All Layers",
+                    CadTexts.Get("ui.main.remove-viewport-overrides-for-all-layers"),
                     () => RemoveViewportOverrides(handles),
                     accessKey: 'i'
                 ),
                 Submenu(
-                    "Shade plot",
+                    CadTexts.Get("ui.main.shade-plot"),
                     new[]
                     {
-                        NotBuilt("As Displayed", 'A'),
-                        NotBuilt("Wireframe", 'W'),
-                        NotBuilt("Hidden", 'H'),
-                        NotBuilt("Rendered", 'R'),
+                        NotBuilt(CadTexts.Get("ui.main.as-displayed"), 'A'),
+                        NotBuilt(CadTexts.Get("ui.main.wireframe"), 'W'),
+                        NotBuilt(CadTexts.Get("ui.main.hidden"), 'H'),
+                        NotBuilt(CadTexts.Get("ui.main.rendered"), 'R'),
                     },
                     'S'
                 ),
@@ -603,31 +651,34 @@ namespace OpenCAD2D.Wpf
         /// holds over the table style away; Export runs TABLEEXPORT on the table; Table Indicator Color as TABLEINDICATOR's colour.
         /// </summary>
         /// <summary>Why the starting table of a table style cannot be saved or set: the presenter keeps no starting table in a style.</summary>
-        private const string StartingTable =
-            "Not built: a table style keeps no starting table here, so a table cannot be saved as one or set as one.";
+        private static string StartingTable => CadTexts.Get("ui.main.not-built-a-table-style-keeps");
 
         private List<CadMenuItemViewModel> TableMenu(string handle) =>
             new List<CadMenuItemViewModel>
             {
                 Submenu(
-                    "Table Style",
+                    CadTexts.Get("ui.main.table-style"),
                     new[]
                     {
-                        Grey("Save as New Table Style...", StartingTable),
-                        Grey("Set As Table in Current Table Style", StartingTable),
+                        Grey(CadTexts.Get("ui.main.save-as-new-table-style"), StartingTable),
+                        Grey(CadTexts.Get("ui.main.set-as-table-in-current-table"), StartingTable),
                     }
                 ),
-                new CadMenuItemViewModel("Size Columns Equally", () => SizeTableEqually(handle, true)),
-                new CadMenuItemViewModel("Size Rows Equally", () => SizeTableEqually(handle, false)),
-                new CadMenuItemViewModel("Remove All Property Overrides", () => TableEdit(d =>
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.size-columns-equally"), () =>
+                    SizeTableEqually(handle, true)
+                ),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.size-rows-equally"), () =>
+                    SizeTableEqually(handle, false)
+                ),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.remove-all-property-overrides"), () => TableEdit(d =>
                     {
                         DxfCellRange whole = WholeTable(d, handle);
                         return whole == null
-                            ? CadEditResult.Refuse("The table is no longer in the drawing.")
+                            ? CadEditResult.Refuse(CadTexts.Get("ui.main.the-table-is-no-longer-in"))
                             : CadTableEditor.RemoveOverrides(d, handle, whole);
                     })),
-                OnSelection("Export...", "TABLEEXPORT"),
-                new CadMenuItemViewModel("Table Indicator Color...", PickTableIndicatorColor),
+                OnSelection(CadTexts.Get("ui.main.export"), "TABLEEXPORT"),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.table-indicator-color-2"), PickTableIndicatorColor),
             };
 
         /// <summary>Every column (or row) of a table given the mean of their widths (or heights), one undo step.</summary>
@@ -637,14 +688,18 @@ namespace OpenCAD2D.Wpf
             {
                 if (!(d.FindEntity(handle) is DxfTable table))
                 {
-                    return CadEditResult.Refuse("The table is no longer in the drawing.");
+                    return CadEditResult.Refuse(CadTexts.Get("ui.main.the-table-is-no-longer-in"));
                 }
 
                 int count = columns ? table.NumColumns : table.NumRows;
 
                 if (count <= 0)
                 {
-                    return CadEditResult.Refuse(columns ? "The table has no columns." : "The table has no rows.");
+                    return CadEditResult.Refuse(
+                        columns
+                            ? CadTexts.Get("ui.main.the-table-has-no-columns")
+                            : CadTexts.Get("ui.main.the-table-has-no-rows")
+                    );
                 }
 
                 double sum = 0.0;
@@ -758,12 +813,12 @@ namespace OpenCAD2D.Wpf
                 "OLE",
                 new[]
                 {
-                    OnSelection("Open", "OLEOPEN", 'O'),
+                    OnSelection(CadTexts.Get("ui.main.open-3"), "OLEOPEN", 'O'),
                     CadMenuItemViewModel.Separator(),
-                    OnSelection("Reset", "OLERESET", 'R'),
-                    NotBuilt("Text Size...", 'T'),
+                    OnSelection(CadTexts.Get("ui.main.reset"), "OLERESET", 'R'),
+                    NotBuilt(CadTexts.Get("ui.main.text-size"), 'T'),
                     CadMenuItemViewModel.Separator(),
-                    NotBuilt("Convert...", 'C'),
+                    NotBuilt(CadTexts.Get("ui.main.convert"), 'C'),
                 }
             );
         }

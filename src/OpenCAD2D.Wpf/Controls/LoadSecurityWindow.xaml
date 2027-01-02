@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.LoadSecurityWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Security - Unsigned Executable File"
+    Title="{local:T ui.load-security.title.security-unsigned-executable-file}"
     Width="616"
     SizeToContent="Height"
     WindowStyle="None"
@@ -47,7 +48,7 @@
             <!-- The label of a row: muted, 76 wide. -->
             <Style x:Key="RowLabel" TargetType="TextBlock">
                 <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
-                <Setter Property="Width" Value="76" />
+                <Setter Property="MinWidth" Value="76" />
                 <Setter Property="Margin" Value="0,0,8,0" />
             </Style>
 
@@ -101,9 +102,14 @@
                         Style="{StaticResource GhTitleCloseButton}"
                         VerticalAlignment="Center"
                         Click="OnDoNotLoad"
-                        ToolTip="Close, same as Do Not Load"
+                        ToolTip="{local:T ui.load-security.tip.close-same-as-do-not-load}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -124,7 +130,7 @@
                 />
                 <StackPanel>
                     <TextBlock
-                        Text="{Binding Instruction}"
+                        Text="{local:Shown Instruction}"
                         FontSize="15"
                         FontWeight="SemiBold"
                         Foreground="{StaticResource GhAccent}"
@@ -138,14 +144,14 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Style="{StaticResource RowLabel}" Text="{Binding Key}" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource RowLabel}" Text="{local:Shown Key}" />
+                                    <TextBlock Grid.Column="1" Text="{local:Shown Value}" TextWrapping="Wrap" />
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <TextBlock
-                        Text="{Binding Advice}"
+                        Text="{local:Shown Advice}"
                         Foreground="{StaticResource GhIcon}"
                         TextWrapping="Wrap"
                         Margin="0,10,0,0"
@@ -158,7 +164,7 @@
                     <Button
                         x:Name="AlwaysButton"
                         Style="{StaticResource AnswerButton}"
-                        Content="{Binding AlwaysLoadText}"
+                        Content="{local:Shown AlwaysLoadText}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnAlwaysLoad"
@@ -166,7 +172,7 @@
                     <Button
                         x:Name="OnceButton"
                         Style="{StaticResource AnswerButton}"
-                        Content="{Binding LoadOnceText}"
+                        Content="{local:Shown LoadOnceText}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnLoadOnce"
@@ -174,7 +180,7 @@
                     <Button
                         x:Name="NotButton"
                         Style="{StaticResource DefaultAnswerButton}"
-                        Content="{Binding DoNotLoadText}"
+                        Content="{local:Shown DoNotLoadText}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnDoNotLoad"
@@ -195,7 +201,7 @@
                 <Button
                     x:Name="HelpButton"
                     Style="{StaticResource FootnoteLink}"
-                    Content="{Binding FootnoteLink}"
+                    Content="{local:Shown FootnoteLink}"
                     HorizontalAlignment="Left"
                     Click="OnHelp"
                 />

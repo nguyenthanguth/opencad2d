@@ -10,11 +10,12 @@ namespace OpenCAD2D.Wpf
     {
         /// <summary>What a plotter is: "OpenCAD2D PDF · vector, built in", "Office printer · printer of Windows".</summary>
         internal static string Plotter(string device, bool isRaster, bool isPrinter) =>
-            device
-            + (
-                isPrinter ? " · printer of Windows"
-                : isRaster ? " · raster, built in"
-                : " · vector, built in"
+            CadTexts.Join(
+                device,
+                " · ",
+                isPrinter ? CadTexts.Get("ui.plot-device-text.printer-of-windows")
+                    : isRaster ? CadTexts.Get("ui.plot-device-text.raster-built-in")
+                    : CadTexts.Get("ui.plot-device-text.vector-built-in")
             );
 
         /// <summary>
@@ -25,21 +26,27 @@ namespace OpenCAD2D.Wpf
         {
             if (printer == null)
             {
-                return "File";
+                return CadTexts.Get("ui.plot-device-text.file");
             }
 
             string port = (printer as IPlotPrinterPort)?.Port;
-            return string.IsNullOrWhiteSpace(port) ? (printer.IsNetwork ? "Network printer" : "Printer") : port.Trim();
+            return string.IsNullOrWhiteSpace(port)
+                ? (
+                    printer.IsNetwork
+                        ? CadTexts.Get("ui.plot-device-text.network-printer")
+                        : CadTexts.Get("ui.plot-device-text.printer")
+                )
+                : port.Trim();
         }
 
         /// <summary>What a plotter does, in a sentence.</summary>
         internal static string Description(string device, bool isPrinter) =>
-            isPrinter ? "Prints on paper through Windows, drawn at up to 300 dots to the inch."
+            isPrinter ? CadTexts.Get("ui.plot-device-text.prints-on-paper-through-windows-drawn")
             : string.Equals(device, CadPlotSettings.PngDevice, StringComparison.OrdinalIgnoreCase)
-                ? "Writes a PNG image, lossless, one file per plot."
+                ? CadTexts.Get("ui.plot-device-text.writes-a-png-image-lossless-one")
             : string.Equals(device, CadPlotSettings.JpgDevice, StringComparison.OrdinalIgnoreCase)
-                ? "Writes a JPEG image, quality 90, one file per plot; no transparency."
-            : "Writes a PDF, one page per plot; text stays searchable.";
+                ? CadTexts.Get("ui.plot-device-text.writes-a-jpeg-image-quality-90")
+            : CadTexts.Get("ui.plot-device-text.writes-a-pdf-one-page-per");
 
         /// <summary>
         /// The hint after a printer's name in the Printer/plotter list: "Windows · network" for one on the network,
@@ -49,11 +56,13 @@ namespace OpenCAD2D.Wpf
         {
             if (printer.IsNetwork)
             {
-                return "Windows · network";
+                return CadTexts.Get("ui.plot-device-text.windows-network");
             }
 
             string port = (printer as IPlotPrinterPort)?.Port ?? string.Empty;
-            return port.TrimStart().StartsWith("USB", StringComparison.OrdinalIgnoreCase) ? "Windows · USB" : "Windows";
+            return port.TrimStart().StartsWith("USB", StringComparison.OrdinalIgnoreCase)
+                ? CadTexts.Get("ui.plot-device-text.windows-usb")
+                : CadTexts.Get("ui.plot-device-text.windows");
         }
     }
 }

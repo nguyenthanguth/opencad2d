@@ -38,7 +38,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (_pluginsTab == null)
                 {
-                    _pluginsTab = new CadBuiltInTab("Plugins", PluginRibbon, false);
+                    _pluginsTab = new CadBuiltInTab(CadTexts.Get("ui.main.plugins"), PluginRibbon, false);
                     _builtInTabs.Add(_pluginsTab);
                 }
 
@@ -65,7 +65,7 @@ namespace OpenCAD2D.Wpf
 
             if (_plugins != null)
             {
-                throw new InvalidOperationException("The window has a plugin manager already.");
+                throw new InvalidOperationException(CadTexts.Get("ui.main.the-window-has-a-plugin-manager"));
             }
 
             _plugins = plugins;
@@ -202,6 +202,7 @@ namespace OpenCAD2D.Wpf
                         s.SetKnownApplications(
                             s.KnownApplications.Concat(new[] { new KeyValuePair<string, string>(folder, string.Empty) })
                         ),
+                    // not translated: the reason a log of the settings gives
                     "a plugin waiting for its packages was remembered"
                 );
             }
@@ -259,7 +260,7 @@ namespace OpenCAD2D.Wpf
         {
             if (result == null)
             {
-                Say("No plugin manager is in use.");
+                Say(CadTexts.Get("ui.main.no-plugin-manager-is-in-use"));
                 return null;
             }
 

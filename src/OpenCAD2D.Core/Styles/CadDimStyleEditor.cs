@@ -232,7 +232,7 @@ namespace OpenCAD2D
 
             if (style.IsDependent)
             {
-                return CadEditResult.Refuse("Invalid dimension style name.");
+                return CadEditResult.Refuse(CadTexts.Get("error.dim-style-editor.invalid-dimension-style-name"));
             }
 
             string values = style.Name;
@@ -282,17 +282,19 @@ namespace OpenCAD2D
 
             if (trimmed.Length == 0 || (!typed && trimmed.IndexOf('$') >= 0))
             {
-                return CadEditResult.Refuse("A dimension style needs a name, with no $ in it.");
+                return CadEditResult.Refuse(CadTexts.Get("error.dim-style-editor.a-dimension-style-needs-a-name"));
             }
 
             if (!CadLayerEditor.IsLayerName(trimmed))
             {
-                return CadEditResult.Refuse("Invalid dimension style name.");
+                return CadEditResult.Refuse(CadTexts.Get("error.dim-style-editor.invalid-dimension-style-name"));
             }
 
             if (document.Database.DimStyleTable.Has(trimmed))
             {
-                return CadEditResult.Refuse("Dimension style \"" + trimmed + "\" already exists.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.dim-style-editor.dimension-style-already-exists", trimmed)
+                );
             }
 
             SortedDictionary<string, object> start = Read(source);
@@ -302,7 +304,7 @@ namespace OpenCAD2D
                 start[value.Key] = value.Value;
             }
 
-            var added = new CadEditRecord(CadEditRecordKind.TableChanged, null, "New dimension style", null, trimmed);
+            var added = new CadEditRecord(CadEditRecordKind.TableChanged, null, "New dimension style", null, trimmed); // not translated: the name of an edit, read by programs
             return document.ApplyEdit("DIMSTYLE", new[] { added }, s =>
             {
                 var known = new HashSet<string>(
@@ -373,7 +375,7 @@ namespace OpenCAD2D
 
             string set = style.Name;
             bool current = string.Equals(set, Current(document.Database), StringComparison.OrdinalIgnoreCase);
-            var written = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Dimension style " + set, null, null);
+            var written = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Dimension style " + set, null, null); // not translated: the name of an edit, read by programs
             return document.ApplyEdit("DIMSTYLE", new[] { written }, s =>
             {
                 DxfDimStyleTableRecord target = s.Database.DimStyleTable[set];
@@ -447,7 +449,7 @@ namespace OpenCAD2D
                 .Select(h => new CadEditRecord(
                     CadEditRecordKind.PropertyChanged,
                     h,
-                    "Dimension style overrides",
+                    "Dimension style overrides", // not translated: the name of an edit, read by programs
                     null,
                     null
                 ))
@@ -487,7 +489,7 @@ namespace OpenCAD2D
             var written = new CadEditRecord(
                 CadEditRecordKind.SettingChanged,
                 null,
-                "Dimension style overrides",
+                "Dimension style overrides", // not translated: the name of an edit, read by programs
                 null,
                 Current(document.Database)
             );
@@ -668,7 +670,9 @@ namespace OpenCAD2D
                 || IsStyleOrChild(Current(document.Database), set)
             )
             {
-                return CadEditResult.Refuse("Standard and the current style cannot be deleted.");
+                return CadEditResult.Refuse(
+                    CadTexts.Get("error.dim-style-editor.standard-and-the-current-style-cannot")
+                );
             }
 
             int uses = CountUses(document, set);
@@ -676,22 +680,19 @@ namespace OpenCAD2D
             if (uses > 0)
             {
                 return CadEditResult.Refuse(
-                    "Style \""
-                        + set
-                        + "\" is in use by "
-                        + uses
-                        + (uses == 1 ? " dimension" : " dimensions")
-                        + ", and cannot be deleted."
+                    CadTexts.Plural("error.dim-style-editor.style-is-in-use-by-dimensions", uses, set)
                 );
             }
 
             if (ChildStyles(document.Database, set).Count > 0)
             {
-                return CadEditResult.Refuse("Style \"" + set + "\" has child styles and cannot be deleted.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.dim-style-editor.style-has-child-styles-and-cannot", set)
+                );
             }
 
             // CountUses found no dimension, leader or tolerance drawn in the style: nothing is drawn again.
-            var deleted = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete dimension style", set, null)
+            var deleted = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete dimension style", set, null) // not translated: the name of an edit, read by programs
             {
                 Redrawn = Array.Empty<CadEditRecord>(),
             };
@@ -724,17 +725,19 @@ namespace OpenCAD2D
 
             if (!standardToo && string.Equals(set, "Standard", StringComparison.OrdinalIgnoreCase))
             {
-                return CadEditResult.Refuse("The Standard style cannot be renamed.");
+                return CadEditResult.Refuse(
+                    CadTexts.Get("error.dim-style-editor.the-standard-style-cannot-be-renamed")
+                );
             }
 
             if (trimmed.Length == 0 || (!standardToo && trimmed.IndexOf('$') >= 0))
             {
-                return CadEditResult.Refuse("A dimension style needs a name, with no $ in it.");
+                return CadEditResult.Refuse(CadTexts.Get("error.dim-style-editor.a-dimension-style-needs-a-name"));
             }
 
             if (!CadLayerEditor.IsLayerName(trimmed))
             {
-                return CadEditResult.Refuse("Invalid dimension style name.");
+                return CadEditResult.Refuse(CadTexts.Get("error.dim-style-editor.invalid-dimension-style-name"));
             }
 
             if (string.Equals(trimmed, set, StringComparison.Ordinal))
@@ -747,13 +750,15 @@ namespace OpenCAD2D
                 && document.Database.DimStyleTable.Has(trimmed)
             )
             {
-                return CadEditResult.Refuse("Dimension style \"" + trimmed + "\" already exists.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.dim-style-editor.dimension-style-already-exists", trimmed)
+                );
             }
 
             var renamed = new CadEditRecord(
                 CadEditRecordKind.TableChanged,
                 null,
-                "Rename dimension style",
+                "Rename dimension style", // not translated: the name of an edit, read by programs
                 set,
                 trimmed
             );
@@ -1518,7 +1523,7 @@ namespace OpenCAD2D
 
             if (string.IsNullOrEmpty(name) || !document.Database.DimStyleTable.Has(name))
             {
-                refused = CadEditResult.Refuse("Dimension style \"" + name + "\" not found.");
+                refused = CadEditResult.Refuse(CadTexts.Format("cmd.common.dimension-style-not-found", name));
                 return null;
             }
 

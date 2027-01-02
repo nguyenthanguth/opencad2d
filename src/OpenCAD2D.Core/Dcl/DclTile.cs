@@ -115,6 +115,15 @@ namespace OpenCAD2D.Dcl
         internal string Get(string attribute) =>
             _attributes.TryGetValue(attribute, out DclAttribute found) ? found.Text : null;
 
+        /// <summary>Puts another text, of the same words, in the place of the <c>label</c> the tile has.</summary>
+        internal void Relabel(string label) =>
+            _attributes["label"] = new DclAttribute(
+                "label",
+                _attributes["label"].Kind,
+                label,
+                _attributes["label"].Line
+            );
+
         /// <summary>Gets whether an attribute is <c>true</c>, in any case.</summary>
         internal bool IsTrue(string attribute) =>
             string.Equals(Get(attribute), "true", StringComparison.OrdinalIgnoreCase);

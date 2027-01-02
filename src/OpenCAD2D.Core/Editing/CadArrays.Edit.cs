@@ -108,7 +108,7 @@ namespace OpenCAD2D
             if (array.TotalItems > CadAssocArray.MostItems)
             {
                 throw new InvalidOperationException(
-                    "An array of more than " + CadAssocArray.MostItems + " items is too large."
+                    CadTexts.Plural("cmd.arrays.an-array-of-more-than-items", CadAssocArray.MostItems)
                 );
             }
         }
@@ -597,12 +597,12 @@ namespace OpenCAD2D
 
             if (array == null)
             {
-                return CadEditResult.Refuse("The object is not an associative array.");
+                return CadEditResult.Refuse(CadTexts.Get("error.arrays.the-object-is-not-an-associative"));
             }
 
             if (CadLayerEditor.IsLocked(document.Database, entity.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             double turn = array.SourceTurn();

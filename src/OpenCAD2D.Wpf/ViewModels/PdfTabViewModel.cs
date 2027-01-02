@@ -16,9 +16,9 @@ namespace OpenCAD2D.Wpf
     {
         private static readonly string[] Frames =
         {
-            "Hide Frames",
-            "Display and Plot Frames",
-            "Display but Not Plot Frames",
+            CadTexts.Get("ui.pdf-tab.hide-frames"),
+            CadTexts.Get("ui.pdf-tab.display-and-plot-frames"),
+            CadTexts.Get("ui.pdf-tab.display-but-not-plot-frames"),
         };
 
         private readonly MainViewModel _model;
@@ -71,8 +71,7 @@ namespace OpenCAD2D.Wpf
         public ICommand CloseCommand { get; }
 
         /// <summary>Gets the line under the tab's levels: how many underlays are selected.</summary>
-        public string Caption =>
-            _handles.Length == 1 ? "1 PDF underlay selected." : _handles.Length.ToString() + " PDF underlays selected.";
+        public string Caption => CadTexts.Plural("ui.pdf-tab.underlays-counted", _handles.Length);
 
         /// <summary>Gets whether an underlay selected has a clip boundary, so that Remove Clipping has something to remove.</summary>
         public bool HasClipBoundary =>

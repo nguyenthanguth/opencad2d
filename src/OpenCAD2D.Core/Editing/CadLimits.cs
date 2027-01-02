@@ -16,7 +16,7 @@ namespace OpenCAD2D
     internal static class CadLimits
     {
         /// <summary>What AutoCAD writes when a point is outside the limits.</summary>
-        internal const string Outside = "**Outside limits";
+        internal static readonly string Outside = CadTexts.Get("cmd.limits.outside-limits");
 
         // The commands whose points are checked: those that draw, insert, move or copy. A point that only measures, picks or
         // views (DIST, ZOOM, a window of a selection) is never refused.

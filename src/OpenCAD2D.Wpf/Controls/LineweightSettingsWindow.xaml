@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Lineweight Settings"
+    Title="{local:T ui.lineweight-settings.title.lineweight-settings}"
     Width="500"
     Height="400"
     WindowStyle="None"
@@ -48,9 +48,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.lineweight-settings.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -58,7 +63,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.lineweight-settings.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -67,7 +72,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.lineweight-settings.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"
@@ -82,7 +87,7 @@
                 TextWrapping="Wrap"
                 Foreground="{StaticResource GhTextMuted}"
                 Visibility="{Binding PicksOnly, Converter={StaticResource Hidden}}"
-                Text="The lineweight picked is the one new objects take (CELWEIGHT, one step of undo); Display Lineweight is LWDISPLAY; units, Default and the scale are the window's, kept between sessions."
+                Text="{local:T ui.lineweight-settings.the-lineweight-picked-is-the-one}"
             />
 
             <Grid Margin="16,12">
@@ -92,13 +97,18 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="Lineweights" FontWeight="SemiBold" Margin="0,0,0,4" />
+                    <TextBlock
+                        DockPanel.Dock="Top"
+                        Text="{local:T ui.lineweight-settings.lineweights}"
+                        FontWeight="SemiBold"
+                        Margin="0,0,0,4"
+                    />
                     <ListBox
                         Background="{StaticResource GhInput}"
                         BorderBrush="{StaticResource GhBorder}"
                         Foreground="{StaticResource GhText}"
                         ItemContainerStyle="{StaticResource StyleListItem}"
-                        AutomationProperties.Name="Lineweights"
+                        AutomationProperties.Name="{local:T ui.lineweight-settings.reader.lineweights}"
                         ItemsSource="{Binding Items}"
                         SelectedItem="{Binding Selected, Mode=TwoWay}"
                     >
@@ -112,7 +122,7 @@
                                         VerticalAlignment="Center"
                                         Fill="{StaticResource GhText}"
                                     />
-                                    <TextBlock Text="{Binding Text}" />
+                                    <TextBlock Text="{local:Shown Text}" />
                                 </StackPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
@@ -120,18 +130,21 @@
                 </DockPanel>
 
                 <StackPanel Grid.Column="2" Visibility="{Binding PicksOnly, Converter={StaticResource Hidden}}">
-                    <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Units for Listing">
+                    <HeaderedContentControl
+                        Style="{StaticResource BlockGroup}"
+                        Header="{local:T ui.lineweight-settings.units-for-listing}"
+                    >
                         <StackPanel>
                             <RadioButton
                                 Style="{StaticResource BlockRadio}"
                                 GroupName="Units"
-                                Content="Millimeters (mm)"
+                                Content="{local:T ui.lineweight-settings.millimeters-mm}"
                                 IsChecked="{Binding IsMillimetres, Mode=TwoWay}"
                             />
                             <RadioButton
                                 Style="{StaticResource BlockRadio}"
                                 GroupName="Units"
-                                Content="Inches (in)"
+                                Content="{local:T ui.lineweight-settings.inches-in}"
                                 Margin="0"
                                 IsChecked="{Binding IsInches, Mode=TwoWay}"
                             />
@@ -139,27 +152,27 @@
                     </HeaderedContentControl>
                     <CheckBox
                         Style="{StaticResource BlockCheck}"
-                        Content="Display Lineweight"
+                        Content="{local:T ui.lineweight-settings.display-lineweight}"
                         Margin="0,12,0,0"
                         IsChecked="{Binding DisplayLineweight, Mode=TwoWay}"
                     />
                     <DockPanel Margin="0,12,0,0">
                         <TextBlock
-                            Text="Default:"
-                            Width="60"
+                            Text="{local:T ui.lineweight-settings.default}"
+                            MinWidth="60"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"
                         />
                         <ComboBox
                             Style="{StaticResource GhComboBox}"
-                            AutomationProperties.Name="Default"
+                            AutomationProperties.Name="{local:T ui.lineweight-settings.reader.default}"
                             ItemsSource="{Binding DefaultItems}"
                             SelectedItem="{Binding DefaultText, Mode=TwoWay}"
                         />
                     </DockPanel>
                     <HeaderedContentControl
                         Style="{StaticResource BlockGroup}"
-                        Header="Adjust Display Scale"
+                        Header="{local:T ui.lineweight-settings.adjust-display-scale}"
                         Margin="0,8,0,0"
                     >
                         <StackPanel>
@@ -168,21 +181,24 @@
                                 Maximum="10"
                                 TickFrequency="1"
                                 IsSnapToTickEnabled="True"
-                                AutomationProperties.Name="Adjust Display Scale"
+                                AutomationProperties.Name="{local:T ui.lineweight-settings.reader.adjust-display-scale}"
                                 Value="{Binding ScalePosition, Mode=TwoWay}"
                             />
                             <DockPanel>
                                 <TextBlock
                                     DockPanel.Dock="Right"
-                                    Text="Max"
+                                    Text="{local:T ui.lineweight-settings.max}"
                                     Foreground="{StaticResource GhTextMuted}"
                                 />
-                                <TextBlock Text="Min" Foreground="{StaticResource GhTextMuted}" />
+                                <TextBlock
+                                    Text="{local:T ui.lineweight-settings.min}"
+                                    Foreground="{StaticResource GhTextMuted}"
+                                />
                             </DockPanel>
                         </StackPanel>
                     </HeaderedContentControl>
                     <TextBlock
-                        Text="{Binding CurrentText}"
+                        Text="{local:Shown CurrentText}"
                         Margin="0,12,0,0"
                         Foreground="{StaticResource GhTextMuted}"
                     />

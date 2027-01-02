@@ -30,7 +30,7 @@ namespace OpenCAD2D
             internal DxfRegionShape Shape { get; }
         }
 
-        private const string TooFew = "At least 2 solids, surfaces, or coplanar regions must be selected.";
+        private static string TooFew => CadTexts.Get("cmd.region-booleans.at-least-2-solids-surfaces-or");
 
         /// <summary>
         /// UNION: "Select objects:", then every region chosen as one: the first, a REGION still, takes the shape of the lot (two
@@ -103,7 +103,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Subtract(CadCommandContext c)
         {
-            c.Write("Select solids, surfaces, and regions to subtract from ..");
+            c.Write(CadTexts.Get("cmd.region-booleans.select-solids-surfaces-and-regions-to"));
 
             foreach (CadPrompt prompt in c.SelectObjects())
             {
@@ -119,14 +119,14 @@ namespace OpenCAD2D
 
             if (sources.Count == 0)
             {
-                c.Write("No solids, surfaces, or regions selected.");
+                c.Write(CadTexts.Get("cmd.region-booleans.no-solids-surfaces-or-regions-selected"));
                 yield break;
             }
 
             // AutoCAD 2021 excludes regions already chosen in the source set from the subtract set.
             var sourceHandles = new HashSet<string>(sources.Select(p => p.Handle), StringComparer.OrdinalIgnoreCase);
 
-            c.Write("Select solids, surfaces, and regions to subtract ..");
+            c.Write(CadTexts.Get("cmd.region-booleans.select-solids-surfaces-and-regions-to-2"));
 
             foreach (CadPrompt prompt in c.SelectObjects())
             {
@@ -142,7 +142,7 @@ namespace OpenCAD2D
 
             if (tools.Count == 0)
             {
-                c.Write("No solids, surfaces, or regions selected.");
+                c.Write(CadTexts.Get("cmd.region-booleans.no-solids-surfaces-or-regions-selected"));
                 yield break;
             }
 
@@ -152,7 +152,7 @@ namespace OpenCAD2D
 
             if (tools.Count == 0)
             {
-                c.Write("At least two solids, surfaces, or coplanar regions must be selected.");
+                c.Write(CadTexts.Get("cmd.region-booleans.at-least-two-solids-surfaces-or"));
                 yield break;
             }
 
@@ -248,7 +248,7 @@ namespace OpenCAD2D
             }
             else
             {
-                c.Write("Null region created - deleted");
+                c.Write(CadTexts.Get("cmd.region-booleans.null-region-created-deleted"));
             }
 
             // Every other region that took part is erased, the first too where nothing is left of it.

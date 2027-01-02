@@ -57,9 +57,9 @@ namespace OpenCAD2D.Wpf
             get
             {
                 CadBlockEditor editor = _current?.Document.BlockEditor;
-                return editor == null
-                    ? null
-                    : (editor.HasUnsavedChanges ? "Unsaved changes to " : "Block Editor: ") + editor.Name;
+                return editor == null ? null
+                    : editor.HasUnsavedChanges ? CadTexts.Format("ui.main.unsaved-changes-to", editor.Name)
+                    : CadTexts.Format("ui.main.block-editor-of", editor.Name);
             }
         }
 
@@ -275,7 +275,7 @@ namespace OpenCAD2D.Wpf
     /// <summary>The contextual Block Editor tab, green as a contextual tab, shown while a block is open in the Block Editor.</summary>
     internal sealed class CadBlockEditorTab : CadWorkspaceExtension
     {
-        public override string TabHeader => "Block Editor";
+        public override string TabHeader => CadTexts.Get("ui.main.block-editor");
 
         public void Show(BlockEditorRibbonViewModel ribbon)
         {
@@ -325,14 +325,14 @@ namespace OpenCAD2D.Wpf
             ParameterManagerCommand = new DelegateCommand(_ => model.StartCommand("PARAMETERS"));
         }
 
-        private string _lastParameter = "Point";
-        private string _lastAction = "Move";
+        private string _lastParameter = CadTexts.Get("ui.main.point");
+        private string _lastAction = CadTexts.Get("ui.main.move");
 
         /// <summary>Gets the text of the Parameter button: the parameter last made, with its arrow.</summary>
-        public string ParameterButton => _lastParameter + " ▾";
+        public string ParameterButton => CadTexts.Join(_lastParameter, " ▾");
 
         /// <summary>Gets the text of the Action button: the action last made, with its arrow.</summary>
-        public string ActionButton => _lastAction + " ▾";
+        public string ActionButton => CadTexts.Join(_lastAction, " ▾");
 
         /// <summary>Gets the items of the menu the Parameter button opens, one for each kind of parameter; Lookup is greyed, as its table is not in this version.</summary>
         internal IReadOnlyList<CadMenuItemViewModel> ParameterItems
@@ -469,7 +469,7 @@ namespace OpenCAD2D.Wpf
                 }
 
                 CadEditResult result = _model.Document?.SetBlockEditorVisibilityState(value)
-                    ?? CadEditResult.Refuse("No drawing is shown.");
+                    ?? CadEditResult.Refuse(CadTexts.Get("ui.main.no-drawing-is-shown"));
 
                 if (!result.Succeeded)
                 {
@@ -481,7 +481,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The text of the visibility state box of a block of no states.</summary>
-        private const string NoState = "(none)";
+        private static string NoState => CadTexts.Get("ui.main.none-2");
 
         /// <summary>Gets the command of Edit Block: the block open closed, then the Edit Block Definition dialog.</summary>
         public ICommand EditBlockCommand { get; }
@@ -524,6 +524,10 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the name: &lt;Current Drawing&gt; or a block's.</summary>
         public string Name { get; }
 
+        /// <summary>Gets the name as the list says it: &lt;Current Drawing&gt; is a word of the language, a block's name its own.</summary>
+        public string Label =>
+            Name == CadBlockEditor.CurrentDrawing ? CadTexts.Get("ui.block-edit.current-drawing-name") : Name;
+
         /// <summary>Gets what the row says of the block: dynamic, attributes, or nothing.</summary>
         public string Tag { get; }
 
@@ -559,8 +563,8 @@ namespace OpenCAD2D.Wpf
             foreach (DxfBlockTableRecord block in CadBlocks.Named(database))
             {
                 string tag =
-                    block.IsDynamicBlock ? "dynamic"
-                    : block.OfType<DxfAttributeDefinition>().Any() ? "attributes"
+                    block.IsDynamicBlock ? CadTexts.Get("ui.main.dynamic")
+                    : block.OfType<DxfAttributeDefinition>().Any() ? CadTexts.Get("ui.main.attributes")
                     : string.Empty;
                 rows.Add(new BlockEditRowViewModel(block.Name, tag));
             }
@@ -577,7 +581,8 @@ namespace OpenCAD2D.Wpf
         public string Title => Request.Title;
 
         /// <summary>Gets the label over the name: "Block to create or edit", or "Block name" for Save Block As.</summary>
-        public string NameLabel => Request.IsSaveAs ? "Block name" : "Block to create or edit";
+        public string NameLabel =>
+            Request.IsSaveAs ? CadTexts.Get("ui.main.block-name") : CadTexts.Get("ui.main.block-to-create-or-edit");
 
         /// <summary>Gets the rows of the list.</summary>
         public IReadOnlyList<BlockEditRowViewModel> Rows { get; }
@@ -603,11 +608,32 @@ namespace OpenCAD2D.Wpf
                     Raise(nameof(Selected));
                 }
 
+                Raise(nameof(Typed));
                 Raise(nameof(Preview));
                 Raise(nameof(Description));
                 Raise(nameof(CanOk));
             }
         }
+
+        /// <summary>
+        /// Gets or sets the name as the box shows it: &lt;Current Drawing&gt; in the language of the app, which
+        /// <see cref="Name"/> keeps in English.
+        /// </summary>
+        public string Typed
+        {
+            get => _name == CadBlockEditor.CurrentDrawing ? CurrentDrawingShown : _name;
+            set =>
+                Name = string.Equals(
+                    (value ?? string.Empty).Trim(),
+                    CurrentDrawingShown,
+                    StringComparison.OrdinalIgnoreCase
+                )
+                    ? CadBlockEditor.CurrentDrawing
+                    : value;
+        }
+
+        private static string CurrentDrawingShown =>
+            CadUiLanguage.Show(CadTexts.Get("ui.block-edit.current-drawing-name"));
 
         /// <summary>Gets or sets the row selected, which gives the name.</summary>
         public BlockEditRowViewModel Selected

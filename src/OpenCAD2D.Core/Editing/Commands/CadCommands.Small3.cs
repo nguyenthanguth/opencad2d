@@ -79,7 +79,8 @@ namespace OpenCAD2D
                                 c.Remember(SketchToleranceKey, n)
                             ),
                         "SKTOLERANCE",
-                        check: v => v >= 0.0 && v <= 1.0 ? null : "Cannot set SKTOLERANCE to that value."
+                        check: v =>
+                            v >= 0.0 && v <= 1.0 ? null : CadTexts.Format("cmd.common.cannot-set", "SKTOLERANCE")
                     )
                     .StoredInDictionary()
             );

@@ -19,7 +19,7 @@ namespace OpenCAD2D
         {
             int now = c.Database.Attmode;
             yield return CadPrompt.ForKeyword(
-                "Enter attribute visibility setting",
+                CadTexts.Get("cmd.att-disp.enter-attribute-visibility-setting"),
                 new[] { "Normal", "ON", "OFF" },
                 now == 0 ? "OFF"
                     : now == 2 ? "ON"
@@ -47,7 +47,7 @@ namespace OpenCAD2D
 
             if (result.Succeeded)
             {
-                c.Write("Regenerating model.");
+                c.Write(CadTexts.Get("cmd.common.regenerating"));
             }
         }
 
@@ -62,26 +62,32 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> AttributeEditGlobal(CadCommandContext c)
         {
-            c.Write("Performing global editing of attribute values.");
-            yield return CadPrompt.ForKeyword("Edit only attributes visible on screen?", new[] { "Yes", "No" }, "Y");
+            c.Write(CadTexts.Get("cmd.att-disp.performing-global-editing-of-attribute-values"));
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.att-disp.edit-only-attributes-visible-on-screen"),
+                new[] { "Yes", "No" },
+                "Y"
+            );
             bool visible = !c.Input.Is("No");
 
             if (!visible)
             {
-                c.Write("Drawing must be regenerated afterwards.");
+                c.Write(CadTexts.Get("cmd.att-disp.drawing-must-be-regenerated-afterwards"));
             }
 
-            yield return CadPrompt.ForString("Enter block name specification", "*");
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.att-disp.enter-block-name-specification"), "*");
             Regex blocks = Wildcard(c.Input.Kind == CadInputKind.Text ? c.Input.Text : "*");
-            yield return CadPrompt.ForString("Enter attribute tag specification", "*");
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.att-disp.enter-attribute-tag-specification"), "*");
             Regex tags = Wildcard(c.Input.Kind == CadInputKind.Text ? c.Input.Text : "*");
-            yield return CadPrompt.ForString("Enter attribute value specification", "*").AllowingSpaces();
+            yield return CadPrompt
+                .ForString(CadTexts.Get("cmd.att-disp.enter-attribute-value-specification"), "*")
+                .AllowingSpaces();
             Regex values = Wildcard(c.Input.Kind == CadInputKind.Text ? c.Input.Text : "*");
             List<KeyValuePair<string, string>> found;
 
             if (visible)
             {
-                yield return CadPrompt.ForSelection("Select Attributes");
+                yield return CadPrompt.ForSelection(CadTexts.Get("cmd.att-disp.select-attributes"));
                 found = MatchingAttributes(c, c.Unlocked(c.Input.Handles), blocks, tags, values, true, true);
             }
             else
@@ -91,15 +97,15 @@ namespace OpenCAD2D
 
             if (found.Count == 0)
             {
-                c.Write("0 attributes selected.*Invalid*");
+                c.Write(CadTexts.Get("cmd.att-disp.0-attributes-selected-invalid"));
                 yield break;
             }
 
-            c.Write(found.Count.ToString(CultureInfo.InvariantCulture) + " attributes selected.");
+            c.Write(CadTexts.Plural("cmd.common.attributes-selected", found.Count));
 
-            yield return CadPrompt.ForString("Enter string to change").AllowingSpaces();
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.att-disp.enter-string-to-change")).AllowingSpaces();
             string from = c.Input.Kind == CadInputKind.Text ? c.Input.Text : string.Empty;
-            yield return CadPrompt.ForString("Enter new string").AllowingSpaces();
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.att-disp.enter-new-string")).AllowingSpaces();
             string to = c.Input.Kind == CadInputKind.Text ? c.Input.Text : string.Empty;
 
             // The attributes of each INSERT together, the INSERTs in the order they were found.

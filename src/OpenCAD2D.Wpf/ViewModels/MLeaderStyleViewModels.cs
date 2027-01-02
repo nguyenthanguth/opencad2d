@@ -496,22 +496,20 @@ namespace OpenCAD2D.Wpf
             new ObservableCollection<MLeaderStyleRowViewModel>();
 
         /// <summary>Gets the line over the list: "Current: Standard".</summary>
-        public string CurrentStyleText => "Current: " + CadMLeaderStyleEditor.Current(_document.Database);
+        public string CurrentStyleText =>
+            CadTexts.Format("ui.mleader-style.current", CadMLeaderStyleEditor.Current(_document.Database));
 
         /// <summary>Gets the title: "Multileader style manager · plan-level2.dxf".</summary>
-        public string Title => "Multileader style manager · " + _document.Title;
+        public string Title => CadTexts.Format("ui.mleader-style.title.multileader-style-manager", _document.Title);
 
         /// <summary>Gets the title over the preview: "Preview of Detail notes".</summary>
-        public string PreviewTitle => "Preview of " + _selected?.Name;
+        public string PreviewTitle => CadTexts.Format("ui.mleader-style.title.preview-of", _selected?.Name);
 
         /// <summary>Gets the line at the foot: "4 styles · double-click a style to make it current".</summary>
-        public string Footer =>
-            Styles.Count.ToString(CultureInfo.InvariantCulture)
-            + (Styles.Count == 1 ? " style" : " styles")
-            + " · double-click a style to make it current";
+        public string Footer => CadTexts.Plural("ui.mleader-style.styles-double-click-a-style-to", Styles.Count);
 
         /// <summary>Gets the note under the buttons, of the styles Delete leaves.</summary>
-        public string DeleteNote => "Standard, the current style and a style in use cannot be deleted.";
+        public string DeleteNote => CadTexts.Get("ui.mleader-style.standard-the-current-style-and-a");
 
         /// <summary>Gets why the last button was refused; empty where it was not.</summary>
         public string Notice => _notice;
@@ -650,8 +648,8 @@ namespace OpenCAD2D.Wpf
         {
             string start = _selected?.Name ?? CadMLeaderStyleEditor.Current(_document.Database);
             var ask = new StyleNameViewModel(
-                "Create New Multileader Style",
-                "Copy of " + start,
+                CadTexts.Get("ui.mleader-style.title.create-new-multileader-style"),
+                "Copy of " + start, // not translated: a name written into the drawing
                 n => CadMLeaderStyleEditor.Find(_document.Database, n) != null,
                 Styles.Select(s => s.Name).ToList(),
                 start
@@ -767,7 +765,12 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed class MLeaderStyleEditViewModel : ObservableObject
     {
-        private static readonly string[] TabNames = { "Leader Format", "Leader Structure", "Content" };
+        private static readonly string[] TabNames =
+        {
+            CadTexts.Get("ui.mleader-style.leader-format"),
+            CadTexts.Get("ui.mleader-style.leader-structure"),
+            CadTexts.Get("ui.mleader-style.content"),
+        };
 
         private readonly CadDocument _document;
         private readonly CadMLeaderStyleSettings _settings;
@@ -866,10 +869,10 @@ namespace OpenCAD2D.Wpf
         public string StyleName { get; }
 
         /// <summary>Gets the title: "Modify multileader style: Detail notes".</summary>
-        public string Title => "Modify multileader style: " + StyleName;
+        public string Title => CadTexts.Format("ui.mleader-style.title.modify-multileader-style", StyleName);
 
         /// <summary>Gets the title over the preview: "Preview of Detail notes".</summary>
-        public string PreviewTitle => "Preview of " + StyleName;
+        public string PreviewTitle => CadTexts.Format("ui.mleader-style.title.preview-of", StyleName);
 
         /// <summary>Gets the settings as they were read.</summary>
         public CadMLeaderStyleSettings Original { get; }
@@ -1021,41 +1024,41 @@ namespace OpenCAD2D.Wpf
         {
             var keys = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                { "Leader Format|Type", "LeaderType" },
-                { "Leader Format|Color", "LeaderColor" },
-                { "Leader Format|Linetype", "LeaderLinetype" },
-                { "Leader Format|Lineweight", "LeaderLineweight" },
-                { "Leader Format|Symbol", "Arrowhead" },
-                { "Leader Format|Size", "ArrowSize" },
-                { "Leader Format|Break size", "BreakSize" },
-                { "Leader Structure|Maximum leader points", "MaxLeaderPoints" },
-                { "Leader Structure|First segment angle", "FirstSegmentAngle" },
-                { "Leader Structure|Second segment angle", "SecondSegmentAngle" },
-                { "Leader Structure|Automatically include landing", "IncludeLanding" },
-                { "Leader Structure|Set landing distance", "LandingDistance" },
-                { "Leader Structure|Annotative", "Annotative" },
-                { "Leader Structure|Scale multileaders to layout", "Scale" },
-                { "Leader Structure|Specify scale", "Scale" },
+                { "Leader Format|Type", "LeaderType" }, // not translated: a name a field is found by
+                { "Leader Format|Color", "LeaderColor" }, // not translated: a name a field is found by
+                { "Leader Format|Linetype", "LeaderLinetype" }, // not translated: a name a field is found by
+                { "Leader Format|Lineweight", "LeaderLineweight" }, // not translated: a name a field is found by
+                { "Leader Format|Symbol", CadTexts.Get("ui.mleader-style.arrowhead") }, // not translated: a name a field is found by
+                { "Leader Format|Size", "ArrowSize" }, // not translated: a name a field is found by
+                { "Leader Format|Break size", "BreakSize" }, // not translated: a name a field is found by
+                { "Leader Structure|Maximum leader points", "MaxLeaderPoints" }, // not translated: a name a field is found by
+                { "Leader Structure|First segment angle", "FirstSegmentAngle" }, // not translated: a name a field is found by
+                { "Leader Structure|Second segment angle", "SecondSegmentAngle" }, // not translated: a name a field is found by
+                { "Leader Structure|Automatically include landing", "IncludeLanding" }, // not translated: a name a field is found by
+                { "Leader Structure|Set landing distance", "LandingDistance" }, // not translated: a name a field is found by
+                { "Leader Structure|Annotative", CadTexts.Get("ui.mleader-style.annotative") }, // not translated: a name a field is found by
+                { "Leader Structure|Scale multileaders to layout", CadTexts.Get("ui.mleader-style.scale") }, // not translated: a name a field is found by
+                { "Leader Structure|Specify scale", CadTexts.Get("ui.mleader-style.scale") }, // not translated: a name a field is found by
                 { "Content|Type", "ContentType" },
-                { "Content|Source block", "BlockName" },
+                { "Content|Source block", "BlockName" }, // not translated: a name a field is found by
                 { "Content|Attachment", "BlockConnection" },
                 { "Content|Color", "BlockColor" },
                 { "Content|Scale", "BlockScale" },
-                { "Content|Default text", "DefaultText" },
-                { "Content|Text style", "TextStyle" },
-                { "Content|Text angle", "TextAngle" },
-                { "Content|Text color", "TextColor" },
-                { "Content|Text height", "TextHeight" },
-                { "Content|Always left justify", "AlwaysLeftJustify" },
-                { "Content|Frame text", "FrameText" },
-                { "Content|Horizontal attachment", "AttachmentDirection" },
-                { "Content|Vertical attachment", "AttachmentDirection" },
-                { "Content|Left attachment", "LeftAttachment" },
-                { "Content|Right attachment", "RightAttachment" },
-                { "Content|Top attachment", "TopAttachment" },
-                { "Content|Bottom attachment", "BottomAttachment" },
-                { "Content|Landing gap", "LandingGap" },
-                { "Content|Extend leader to text", "ExtendLeaderToText" },
+                { "Content|Default text", "DefaultText" }, // not translated: a name a field is found by
+                { "Content|Text style", "TextStyle" }, // not translated: a name a field is found by
+                { "Content|Text angle", "TextAngle" }, // not translated: a name a field is found by
+                { "Content|Text color", "TextColor" }, // not translated: a name a field is found by
+                { "Content|Text height", "TextHeight" }, // not translated: a name a field is found by
+                { "Content|Always left justify", "AlwaysLeftJustify" }, // not translated: a name a field is found by
+                { "Content|Frame text", "FrameText" }, // not translated: a name a field is found by
+                { "Content|Horizontal attachment", "AttachmentDirection" }, // not translated: a name a field is found by
+                { "Content|Vertical attachment", "AttachmentDirection" }, // not translated: a name a field is found by
+                { "Content|Left attachment", "LeftAttachment" }, // not translated: a name a field is found by
+                { "Content|Right attachment", "RightAttachment" }, // not translated: a name a field is found by
+                { "Content|Top attachment", "TopAttachment" }, // not translated: a name a field is found by
+                { "Content|Bottom attachment", "BottomAttachment" }, // not translated: a name a field is found by
+                { "Content|Landing gap", "LandingGap" }, // not translated: a name a field is found by
+                { "Content|Extend leader to text", "ExtendLeaderToText" }, // not translated: a name a field is found by
             };
 
             foreach (string tab in TabNames)
@@ -1094,12 +1097,7 @@ namespace OpenCAD2D.Wpf
         /// changes. OK writes the style to the file and redraws the 14 multileaders that use it, as one undo step."
         /// </summary>
         public string Notice =>
-            _refused.Length > 0
-                ? _refused
-                : "The preview redraws as a value changes. OK writes the style to the file and redraws the "
-                    + _uses.ToString(CultureInfo.InvariantCulture)
-                    + (_uses == 1 ? " multileader that uses it" : " multileaders that use it")
-                    + ", as one undo step.";
+            _refused.Length > 0 ? _refused : CadTexts.Plural("ui.mleader-style.the-preview-redraws-as-a-value", _uses);
 
         /// <summary>Gets whether the notice says why OK was refused, drawn as a warning.</summary>
         public bool IsNoticeWarning => _refused.Length > 0;
@@ -1125,7 +1123,7 @@ namespace OpenCAD2D.Wpf
 
             if (wrong != null)
             {
-                Refuse(wrong.Label + " must be a number.");
+                Refuse(CadTexts.Format("ui.mleader-style.must-be-a-number", wrong.Label));
                 return false;
             }
 
@@ -1152,28 +1150,24 @@ namespace OpenCAD2D.Wpf
         internal static string Summary(string name, CadMLeaderStyleSettings s, int uses)
         {
             string content =
-                s.ContentType == DxfContentType.NoneContent ? "no content"
-                : s.ContentType == DxfContentType.BlockContent ? "a block"
-                : "MTEXT "
-                    + N(s.TextHeight)
-                    + " in "
-                    + s.TextStyle
-                    + ", attached at the "
-                    + Attachment(s.LeftAttachment).ToLowerInvariant();
-            return name
-                + " · "
-                + LeaderWord(s.LeaderType)
-                + " leader, "
-                + s.Arrowhead.ToLowerInvariant()
-                + " arrow "
-                + N(s.ArrowSize)
-                + " · landing "
-                + (s.SetLandingDistance ? N(s.LandingDistance) : "free")
-                + " · "
-                + content
-                + " · Used by "
-                + uses.ToString(CultureInfo.InvariantCulture)
-                + (uses == 1 ? " multileader." : " multileaders.");
+                s.ContentType == DxfContentType.NoneContent ? CadTexts.Get("ui.mleader-style.no-content")
+                : s.ContentType == DxfContentType.BlockContent ? CadTexts.Get("ui.mleader-style.a-block")
+                : CadTexts.Format(
+                    "ui.mleader-style.mtext-in-attached-at-the",
+                    N(s.TextHeight),
+                    s.TextStyle,
+                    InSentence(s.LeftAttachment)
+                );
+            return CadTexts.Plural(
+                "ui.mleader-style.describe-used-by",
+                uses,
+                name,
+                LeaderWord(s.LeaderType),
+                DimStyleManagerViewModel.ArrowWords(s.Arrowhead),
+                N(s.ArrowSize),
+                s.SetLandingDistance ? N(s.LandingDistance) : CadTexts.Get("ui.mleader-style.free"),
+                content
+            );
         }
 
         private void Refuse(string why)
@@ -1239,7 +1233,16 @@ namespace OpenCAD2D.Wpf
                 new MLeaderChoice("ByBlock", DxfColor.ByBlock),
                 new MLeaderChoice("ByLayer", DxfColor.ByLayer),
             };
-            string[] names = { "Red", "Yellow", "Green", "Cyan", "Blue", "Magenta", "White" };
+            string[] names =
+            {
+                CadTexts.Get("ui.mleader-style.red"),
+                CadTexts.Get("ui.mleader-style.yellow"),
+                CadTexts.Get("ui.mleader-style.green"),
+                CadTexts.Get("ui.mleader-style.cyan"),
+                CadTexts.Get("ui.mleader-style.blue"),
+                CadTexts.Get("ui.mleader-style.magenta"),
+                CadTexts.Get("ui.mleader-style.white"),
+            };
 
             for (int i = 0; i < names.Length; i++)
             {
@@ -1250,12 +1253,14 @@ namespace OpenCAD2D.Wpf
             {
                 choices.Add(
                     new MLeaderChoice(
-                        "Colour "
-                            + (
+                        CadTexts.Format(
+                            "ui.mleader-style.colour",
+                            (
                                 own.IsByColor
                                     ? "#" + (own.ColorValue & 0xFFFFFF).ToString("X6", CultureInfo.InvariantCulture)
                                     : own.ColorIndex.ToString(CultureInfo.InvariantCulture)
-                            ),
+                            )
+                        ),
                         own
                     )
                 );
@@ -1271,7 +1276,7 @@ namespace OpenCAD2D.Wpf
                 .Select(w => new MLeaderChoice(
                     w == DxfLineWeight.ByBlock ? "ByBlock"
                         : w == DxfLineWeight.ByLayer ? "ByLayer"
-                        : w == DxfLineWeight.ByLineWeightDefault ? "Default"
+                        : w == DxfLineWeight.ByLineWeightDefault ? CadTexts.Get("ui.mleader-style.default")
                         : ((int)w / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm",
                     w
                 ))
@@ -1306,7 +1311,7 @@ namespace OpenCAD2D.Wpf
                 .Select(n => new MLeaderChoice(n, n, true, ArrowPicture))
                 .ToList();
             choices.Add(
-                new MLeaderChoice(UserArrowChooser.UserArrowEntry, UserArrowChooser.UserArrowEntry, true, ArrowPicture)
+                new MLeaderChoice(UserArrowChooser.UserArrowText, UserArrowChooser.UserArrowEntry, true, ArrowPicture)
             );
             return choices;
         }
@@ -1374,10 +1379,46 @@ namespace OpenCAD2D.Wpf
 
         private static string Attachment(DxfTextAttachmentType type) => CadProperties.MLeaderAttachmentText(type);
 
+        // Attachment's words in small letters, for a sentence: a text put in small letters loses its source.
+        private static string InSentence(DxfTextAttachmentType type)
+        {
+            switch (Attachment(type))
+            {
+                case "Top of top line":
+                    return CadTexts.Get("ui.mleader-style.top-of-top-line");
+                case "Middle of top line":
+                    return CadTexts.Get("ui.mleader-style.middle-of-top-line");
+                case "Middle of multi-line text":
+                    return CadTexts.Get("ui.mleader-style.middle-of-multi-line-text");
+                case "Middle of bottom line":
+                    return CadTexts.Get("ui.mleader-style.middle-of-bottom-line");
+                case "Bottom of bottom line":
+                    return CadTexts.Get("ui.mleader-style.bottom-of-bottom-line");
+                case "Bottom of top line":
+                    return CadTexts.Get("ui.mleader-style.bottom-of-top-line");
+                case "Underline top line":
+                    return CadTexts.Get("ui.mleader-style.underline-top-line");
+                case "Underline bottom line":
+                    return CadTexts.Get("ui.mleader-style.underline-bottom-line");
+                case "Underline all text":
+                    return CadTexts.Get("ui.mleader-style.underline-all-text");
+                case "Center Extents":
+                    return CadTexts.Get("ui.mleader-style.center-extents-2");
+                case "Insertion point":
+                    return CadTexts.Get("ui.mleader-style.insertion-point-2");
+                case "Overline and center":
+                    return CadTexts.Get("ui.mleader-style.overline-and-center-2");
+                case "Underline and center":
+                    return CadTexts.Get("ui.mleader-style.underline-and-center-2");
+                default:
+                    return Attachment(type).ToLowerInvariant();
+            }
+        }
+
         private static string LeaderWord(DxfLeaderType type) =>
-            type == DxfLeaderType.SplineLeader ? "spline"
-            : type == DxfLeaderType.InVisibleLeader ? "no"
-            : "straight";
+            type == DxfLeaderType.SplineLeader ? CadTexts.Get("ui.mleader-style.spline-2")
+            : type == DxfLeaderType.InVisibleLeader ? CadTexts.Get("ui.mleader-style.no")
+            : CadTexts.Get("ui.mleader-style.straight-2");
 
         private static string N(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
 
@@ -1433,55 +1474,71 @@ namespace OpenCAD2D.Wpf
             CadMLeaderStyleSettings s = _settings;
             _tabs["Leader Format"] = new[]
             {
-                Header("General"),
+                Header(CadTexts.Get("ui.mleader-style.general")),
                 Field(
                     MLeaderFieldKind.Choice,
-                    "Type",
+                    CadTexts.Get("ui.mleader-style.type"),
                     () => s.LeaderType,
                     v => s.LeaderType = (DxfLeaderType)v,
                     C(
-                        "Straight",
+                        CadTexts.Get("ui.mleader-style.straight"),
                         DxfLeaderType.StraightLeader,
-                        "Spline",
+                        CadTexts.Get("ui.mleader-style.spline"),
                         DxfLeaderType.SplineLeader,
-                        "None",
+                        CadTexts.Get("ui.mleader-style.none"),
                         DxfLeaderType.InVisibleLeader
                     )
                 ),
                 Field(
                     MLeaderFieldKind.Choice,
-                    "Color",
+                    CadTexts.Get("ui.mleader-style.color"),
                     () => s.LeaderColor,
                     v => s.LeaderColor = (DxfColor)v,
                     Colours(s.LeaderColor)
                 ),
                 Field(
                     MLeaderFieldKind.Choice,
-                    "Linetype",
+                    CadTexts.Get("ui.mleader-style.linetype"),
                     () => s.LeaderLinetype,
                     v => s.LeaderLinetype = (string)v,
                     Linetypes()
                 ),
                 Field(
                     MLeaderFieldKind.Choice,
-                    "Lineweight",
+                    CadTexts.Get("ui.mleader-style.lineweight"),
                     () => s.LeaderLineweight,
                     v => s.LeaderLineweight = (DxfLineWeight)v,
                     Weights()
                 ),
-                Header("Arrowhead"),
-                Field(MLeaderFieldKind.Choice, "Symbol", () => s.Arrowhead, SetArrowhead, Arrows()),
-                Field(MLeaderFieldKind.Number, "Size", () => s.ArrowSize, v => s.ArrowSize = (double)v),
-                Header("Leader break"),
-                Field(MLeaderFieldKind.Number, "Break size", () => s.BreakSize, v => s.BreakSize = (double)v),
+                Header(CadTexts.Get("ui.mleader-style.arrowhead")),
+                Field(
+                    MLeaderFieldKind.Choice,
+                    CadTexts.Get("ui.mleader-style.symbol"),
+                    () => s.Arrowhead,
+                    SetArrowhead,
+                    Arrows()
+                ),
+                Field(
+                    MLeaderFieldKind.Number,
+                    CadTexts.Get("ui.mleader-style.size"),
+                    () => s.ArrowSize,
+                    v => s.ArrowSize = (double)v
+                ),
+                Header(CadTexts.Get("ui.mleader-style.leader-break")),
+                Field(
+                    MLeaderFieldKind.Number,
+                    CadTexts.Get("ui.mleader-style.break-size"),
+                    () => s.BreakSize,
+                    v => s.BreakSize = (double)v
+                ),
             };
 
             _tabs["Leader Structure"] = new[]
             {
-                Header("Constraints"),
+                Header(CadTexts.Get("ui.mleader-style.constraints")),
                 Field(
                         MLeaderFieldKind.Number,
-                        "Maximum leader points",
+                        CadTexts.Get("ui.mleader-style.maximum-leader-points"),
                         () => s.MaxLeaderPoints == 0 ? 2 : s.MaxLeaderPoints,
                         v =>
                         {
@@ -1499,7 +1556,7 @@ namespace OpenCAD2D.Wpf
                     ),
                 Field(
                         MLeaderFieldKind.Choice,
-                        "First segment angle",
+                        CadTexts.Get("ui.mleader-style.first-segment-angle"),
                         () => s.FirstSegmentAngle,
                         v => s.FirstSegmentAngle = (DxfAngleConstraint)v,
                         Angles()
@@ -1511,7 +1568,7 @@ namespace OpenCAD2D.Wpf
                     ),
                 Field(
                         MLeaderFieldKind.Choice,
-                        "Second segment angle",
+                        CadTexts.Get("ui.mleader-style.second-segment-angle"),
                         () => s.SecondSegmentAngle,
                         v => s.SecondSegmentAngle = (DxfAngleConstraint)v,
                         Angles()
@@ -1521,11 +1578,12 @@ namespace OpenCAD2D.Wpf
                         on => s.SecondSegmentAngle = on ? DxfAngleConstraint.Degrees015 : DxfAngleConstraint.DegreesAny,
                         () => s.SecondSegmentAngle != DxfAngleConstraint.DegreesAny
                     ),
-                Header("Landing settings"),
-                Flag("Automatically include landing").Checked(() => s.IncludeLanding, on => s.IncludeLanding = on),
+                Header(CadTexts.Get("ui.mleader-style.landing-settings")),
+                Flag(CadTexts.Get("ui.mleader-style.automatically-include-landing"))
+                    .Checked(() => s.IncludeLanding, on => s.IncludeLanding = on),
                 Field(
                         MLeaderFieldKind.Number,
-                        "Set landing distance",
+                        CadTexts.Get("ui.mleader-style.set-landing-distance"),
                         () => s.LandingDistance,
                         v => s.LandingDistance = (double)v
                     )
@@ -1535,14 +1593,14 @@ namespace OpenCAD2D.Wpf
                         () => s.SetLandingDistance && s.IncludeLanding,
                         () => s.IncludeLanding
                     ),
-                Header("Scale"),
-                Flag("Annotative").Checked(() => s.Annotative, on => s.Annotative = on),
+                Header(CadTexts.Get("ui.mleader-style.scale")),
+                Flag(CadTexts.Get("ui.mleader-style.annotative")).Checked(() => s.Annotative, on => s.Annotative = on),
                 // Both greyed while Annotative is ticked, as AutoCAD 2021's dialog greys them.
-                Flag("Scale multileaders to layout")
+                Flag(CadTexts.Get("ui.mleader-style.scale-multileaders-to-layout"))
                     .Paired("mlscale", () => s.Scale == 0.0, () => s.Scale = 0.0, null, () => !s.Annotative),
                 Field(
                         MLeaderFieldKind.Number,
-                        "Specify scale",
+                        CadTexts.Get("ui.mleader-style.specify-scale"),
                         () => s.Scale == 0.0 ? 1.0 : s.Scale,
                         v => s.Scale = (double)v > 0.0 ? (double)v : s.Scale
                     )
@@ -1557,23 +1615,23 @@ namespace OpenCAD2D.Wpf
 
             _tabs["Content"] = new[]
             {
-                Header("Multileader type"),
+                Header(CadTexts.Get("ui.mleader-style.multileader-type")),
                 Field(
                     MLeaderFieldKind.Choice,
-                    "Type",
+                    CadTexts.Get("ui.mleader-style.type"),
                     () => s.ContentType,
                     v => SetContentType((DxfContentType)v),
                     new[]
                     {
-                        new MLeaderChoice("Mtext", DxfContentType.MTextContent),
-                        new MLeaderChoice("Block", DxfContentType.BlockContent),
-                        new MLeaderChoice("None", DxfContentType.NoneContent),
+                        new MLeaderChoice(CadTexts.Get("ui.mleader-style.mtext"), DxfContentType.MTextContent),
+                        new MLeaderChoice(CadTexts.Get("ui.mleader-style.block"), DxfContentType.BlockContent),
+                        new MLeaderChoice(CadTexts.Get("ui.mleader-style.none"), DxfContentType.NoneContent),
                     }
                 ),
-                Header("Block options").ShownWhen(() => Blocks),
+                Header(CadTexts.Get("ui.mleader-style.block-options")).ShownWhen(() => Blocks),
                 Field(
                         MLeaderFieldKind.Choice,
-                        "Source block",
+                        CadTexts.Get("ui.mleader-style.source-block"),
                         () => s.BlockName,
                         v => s.BlockName = (string)v,
                         BlockNames().Select(n => new MLeaderChoice(n, n)).ToList()
@@ -1581,34 +1639,44 @@ namespace OpenCAD2D.Wpf
                     .ShownWhen(() => Blocks),
                 Field(
                         MLeaderFieldKind.Choice,
-                        "Attachment",
+                        CadTexts.Get("ui.mleader-style.attachment"),
                         () => s.BlockConnection,
                         v => s.BlockConnection = (DxfBlockConnectionType)v,
                         C(
-                            "Center extents",
+                            CadTexts.Get("ui.mleader-style.center-extents"),
                             DxfBlockConnectionType.ConnectExtents,
-                            "Insertion point",
+                            CadTexts.Get("ui.mleader-style.insertion-point"),
                             DxfBlockConnectionType.ConnectBase
                         )
                     )
                     .ShownWhen(() => Blocks),
                 Field(
                         MLeaderFieldKind.Choice,
-                        "Color",
+                        CadTexts.Get("ui.mleader-style.color"),
                         () => s.BlockColor,
                         v => s.BlockColor = (DxfColor)v,
                         Colours(s.BlockColor)
                     )
                     .ShownWhen(() => Blocks),
-                Field(MLeaderFieldKind.Number, "Scale", () => s.BlockScale, v => s.BlockScale = (double)v)
+                Field(
+                        MLeaderFieldKind.Number,
+                        CadTexts.Get("ui.mleader-style.scale"),
+                        () => s.BlockScale,
+                        v => s.BlockScale = (double)v
+                    )
                     .ShownWhen(() => Blocks),
-                Header("Text options"),
-                Field(MLeaderFieldKind.Text, "Default text", () => s.DefaultText, v => s.DefaultText = (string)v)
+                Header(CadTexts.Get("ui.mleader-style.text-options")),
+                Field(
+                        MLeaderFieldKind.Text,
+                        CadTexts.Get("ui.mleader-style.default-text"),
+                        () => s.DefaultText,
+                        v => s.DefaultText = (string)v
+                    )
                     .When(() => Words)
                     .WithMore("text"),
                 Field(
                         MLeaderFieldKind.Choice,
-                        "Text style",
+                        CadTexts.Get("ui.mleader-style.text-style"),
                         () => s.TextStyle,
                         v => s.TextStyle = (string)v,
                         TextStyleChoices()
@@ -1617,41 +1685,47 @@ namespace OpenCAD2D.Wpf
                     .WithMore("textstyle"),
                 Field(
                         MLeaderFieldKind.Choice,
-                        "Text angle",
+                        CadTexts.Get("ui.mleader-style.text-angle"),
                         () => s.TextAngle,
                         v => s.TextAngle = (DxfTextAngleType)v,
                         C(
-                            "Insert angle",
+                            CadTexts.Get("ui.mleader-style.insert-angle"),
                             DxfTextAngleType.InsertAngle,
-                            "Keep horizontal",
+                            CadTexts.Get("ui.mleader-style.keep-horizontal"),
                             DxfTextAngleType.HorizontalAngle,
-                            "Always right-reading",
+                            CadTexts.Get("ui.mleader-style.always-right-reading"),
                             DxfTextAngleType.AlwaysRightReadingAngle
                         )
                     )
                     .When(() => Words),
                 Field(
                         MLeaderFieldKind.Choice,
-                        "Text color",
+                        CadTexts.Get("ui.mleader-style.text-color"),
                         () => s.TextColor,
                         v => s.TextColor = (DxfColor)v,
                         Colours(s.TextColor)
                     )
                     .When(() => Words),
-                Field(MLeaderFieldKind.Number, "Text height", () => s.TextHeight, v => s.TextHeight = (double)v)
+                Field(
+                        MLeaderFieldKind.Number,
+                        CadTexts.Get("ui.mleader-style.text-height"),
+                        () => s.TextHeight,
+                        v => s.TextHeight = (double)v
+                    )
                     .When(() => Words),
-                Flag("Always left justify")
+                Flag(CadTexts.Get("ui.mleader-style.always-left-justify"))
                     .Checked(() => s.AlwaysLeftJustify, on => s.AlwaysLeftJustify = on, null, () => Words),
-                Flag("Frame text").Checked(() => s.FrameText, on => s.FrameText = on, null, () => Words),
-                Header("Leader connection"),
-                Flag("Horizontal attachment")
+                Flag(CadTexts.Get("ui.mleader-style.frame-text"))
+                    .Checked(() => s.FrameText, on => s.FrameText = on, null, () => Words),
+                Header(CadTexts.Get("ui.mleader-style.leader-connection")),
+                Flag(CadTexts.Get("ui.mleader-style.horizontal-attachment"))
                     .Paired(
                         "mlconn",
                         () => Horizontal,
                         () => s.AttachmentDirection = DxfTextAttachmentDirection.AttachmentHorizontal,
                         () => Words
                     ),
-                Flag("Vertical attachment")
+                Flag(CadTexts.Get("ui.mleader-style.vertical-attachment"))
                     .Paired(
                         "mlconn",
                         () => !Horizontal,
@@ -1660,7 +1734,7 @@ namespace OpenCAD2D.Wpf
                     ),
                 Field(
                         MLeaderFieldKind.Choice,
-                        "Left attachment",
+                        CadTexts.Get("ui.mleader-style.left-attachment"),
                         () => s.LeftAttachment,
                         v => s.LeftAttachment = (DxfTextAttachmentType)v,
                         SideAttachments()
@@ -1669,7 +1743,7 @@ namespace OpenCAD2D.Wpf
                     .ShownWhen(() => Horizontal),
                 Field(
                         MLeaderFieldKind.Choice,
-                        "Right attachment",
+                        CadTexts.Get("ui.mleader-style.right-attachment"),
                         () => s.RightAttachment,
                         v => s.RightAttachment = (DxfTextAttachmentType)v,
                         SideAttachments()
@@ -1678,13 +1752,13 @@ namespace OpenCAD2D.Wpf
                     .ShownWhen(() => Horizontal),
                 Field(
                         MLeaderFieldKind.Choice,
-                        "Top attachment",
+                        CadTexts.Get("ui.mleader-style.top-attachment"),
                         () => s.TopAttachment,
                         v => s.TopAttachment = (DxfTextAttachmentType)v,
                         C(
-                            "Center",
+                            CadTexts.Get("ui.mleader-style.center"),
                             DxfTextAttachmentType.AttachmentCenter,
-                            "Overline and center",
+                            CadTexts.Get("ui.mleader-style.overline-and-center"),
                             DxfTextAttachmentType.AttachmentLinedCenter
                         )
                     )
@@ -1692,21 +1766,26 @@ namespace OpenCAD2D.Wpf
                     .ShownWhen(() => !Horizontal),
                 Field(
                         MLeaderFieldKind.Choice,
-                        "Bottom attachment",
+                        CadTexts.Get("ui.mleader-style.bottom-attachment"),
                         () => s.BottomAttachment,
                         v => s.BottomAttachment = (DxfTextAttachmentType)v,
                         C(
-                            "Center",
+                            CadTexts.Get("ui.mleader-style.center"),
                             DxfTextAttachmentType.AttachmentCenter,
-                            "Underline and center",
+                            CadTexts.Get("ui.mleader-style.underline-and-center"),
                             DxfTextAttachmentType.AttachmentLinedCenter
                         )
                     )
                     .When(() => Words)
                     .ShownWhen(() => !Horizontal),
-                Field(MLeaderFieldKind.Number, "Landing gap", () => s.LandingGap, v => s.LandingGap = (double)v)
+                Field(
+                        MLeaderFieldKind.Number,
+                        CadTexts.Get("ui.mleader-style.landing-gap"),
+                        () => s.LandingGap,
+                        v => s.LandingGap = (double)v
+                    )
                     .When(() => Words),
-                Flag("Extend leader to text")
+                Flag(CadTexts.Get("ui.mleader-style.extend-leader-to-text"))
                     .Checked(
                         () => s.ExtendLeaderToText,
                         on => s.ExtendLeaderToText = on,
@@ -1720,7 +1799,7 @@ namespace OpenCAD2D.Wpf
         private string Describe(string tab)
         {
             CadMLeaderStyleSettings s = _settings;
-            string name = StyleName + " · ";
+            string name = StyleName;
 
             switch (tab)
             {
@@ -1729,71 +1808,86 @@ namespace OpenCAD2D.Wpf
                         .FirstOrDefault(c => MLeaderFieldViewModel.SameColour((DxfColor)c.Value, s.LeaderColor))
                         ?.Label
                         ?? "ByBlock";
-                    return name
-                        + LeaderWord(s.LeaderType)
-                        + " leader "
-                        + colour
-                        + " · "
-                        + s.Arrowhead.ToLowerInvariant()
-                        + " arrow "
-                        + N(s.ArrowSize)
-                        + " · break "
-                        + N(s.BreakSize)
-                        + ".";
+                    return CadTexts.Format(
+                        "ui.mleader-style.leader-arrow-break",
+                        name,
+                        LeaderWord(s.LeaderType),
+                        colour,
+                        DimStyleManagerViewModel.ArrowWords(s.Arrowhead),
+                        N(s.ArrowSize),
+                        N(s.BreakSize)
+                    );
                 case "Leader Structure":
                     string points =
                         s.MaxLeaderPoints == 0
-                            ? "any number of leader points"
-                            : "at most " + s.MaxLeaderPoints.ToString(CultureInfo.InvariantCulture) + " leader points";
+                            ? CadTexts.Get("ui.mleader-style.any-number-of-leader-points")
+                            : CadTexts.Format(
+                                "ui.mleader-style.at-most-leader-points",
+                                s.MaxLeaderPoints.ToString(CultureInfo.InvariantCulture)
+                            );
                     string angles =
                         s.FirstSegmentAngle == DxfAngleConstraint.DegreesAny
                         && s.SecondSegmentAngle == DxfAngleConstraint.DegreesAny
-                            ? "no angle constraints"
-                            : "angle constraints";
+                            ? CadTexts.Get("ui.mleader-style.no-angle-constraints")
+                            : CadTexts.Get("ui.mleader-style.angle-constraints");
                     string landing =
-                        !s.IncludeLanding ? "no landing"
-                        : s.SetLandingDistance ? "landing " + N(s.LandingDistance) + " included"
-                        : "landing included";
-                    return name
-                        + points
-                        + ", "
-                        + angles
-                        + " · "
-                        + landing
-                        + " · "
-                        + (s.Scale == 0.0 ? "scaled to layout." : "scale " + N(s.Scale) + ".");
+                        !s.IncludeLanding ? CadTexts.Get("ui.mleader-style.no-landing")
+                        : s.SetLandingDistance
+                            ? CadTexts.Format("ui.mleader-style.landing-included", N(s.LandingDistance))
+                        : CadTexts.Get("ui.mleader-style.landing-included-2");
+                    return s.Scale == 0.0
+                        ? CadTexts.Format(
+                            "ui.mleader-style.describe-structure-to-layout",
+                            name,
+                            points,
+                            angles,
+                            landing
+                        )
+                        : CadTexts.Format(
+                            "ui.mleader-style.describe-structure-scale",
+                            name,
+                            points,
+                            angles,
+                            landing,
+                            N(s.Scale)
+                        );
                 default:
                     if (!Words)
                     {
-                        return name + (s.ContentType == DxfContentType.NoneContent ? "no content." : "a block.");
+                        return s.ContentType == DxfContentType.NoneContent
+                            ? CadTexts.Format("ui.mleader-style.describe-no-content", name)
+                            : CadTexts.Format("ui.mleader-style.describe-a-block", name);
                     }
 
                     string kept =
-                        s.TextAngle == DxfTextAngleType.HorizontalAngle ? "kept horizontal"
-                        : s.TextAngle == DxfTextAngleType.InsertAngle ? "at the insert angle"
-                        : "always right-reading";
+                        s.TextAngle == DxfTextAngleType.HorizontalAngle
+                            ? CadTexts.Get("ui.mleader-style.kept-horizontal")
+                        : s.TextAngle == DxfTextAngleType.InsertAngle
+                            ? CadTexts.Get("ui.mleader-style.at-the-insert-angle")
+                        : CadTexts.Get("ui.mleader-style.always-right-reading-2");
                     string attached = Horizontal
                         ? (
                             s.LeftAttachment == s.RightAttachment
-                                ? "attached at the " + Attachment(s.LeftAttachment).ToLowerInvariant() + " both sides"
-                                : "attached at the "
-                                    + Attachment(s.LeftAttachment).ToLowerInvariant()
-                                    + " and the "
-                                    + Attachment(s.RightAttachment).ToLowerInvariant()
+                                ? CadTexts.Format(
+                                    "ui.mleader-style.attached-at-the-both-sides",
+                                    InSentence(s.LeftAttachment)
+                                )
+                                : CadTexts.Format(
+                                    "ui.mleader-style.attached-at-the-and-the",
+                                    InSentence(s.LeftAttachment),
+                                    InSentence(s.RightAttachment)
+                                )
                         )
-                        : "attached at the top and bottom";
-                    return name
-                        + "MTEXT "
-                        + N(s.TextHeight)
-                        + " in "
-                        + s.TextStyle
-                        + ", "
-                        + kept
-                        + " · "
-                        + attached
-                        + ", gap "
-                        + N(s.LandingGap)
-                        + ".";
+                        : CadTexts.Get("ui.mleader-style.attached-at-the-top-and-bottom");
+                    return CadTexts.Format(
+                        "ui.mleader-style.mtext-in-gap",
+                        name,
+                        N(s.TextHeight),
+                        s.TextStyle,
+                        kept,
+                        attached,
+                        N(s.LandingGap)
+                    );
             }
         }
     }

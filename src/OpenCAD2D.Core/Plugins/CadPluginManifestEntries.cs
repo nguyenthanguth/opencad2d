@@ -176,7 +176,7 @@ namespace OpenCAD2D.Plugins
 
         private static IReadOnlyList<CadMarkerStroke> GlyphOf(string keyword, object glyph)
         {
-            string where = "The snap " + keyword + ": ";
+            string where = CadTexts.Format("cmd.plugin-manifest-entries.the-snap", keyword);
 
             if (glyph == null)
             {
@@ -205,14 +205,19 @@ namespace OpenCAD2D.Plugins
                 }
 
                 throw new FormatException(
-                    where + "the glyph \"" + name + "\" is no marker; it is one of " + string.Join(", ", names) + "."
+                    CadTexts.Format(
+                        "cmd.plugin-manifest-entries.the-glyph-is-no-marker-it",
+                        where,
+                        name,
+                        string.Join(", ", names)
+                    )
                 );
             }
 
             if (!(glyph is JsonArray declared) || declared.Count == 0)
             {
                 throw new FormatException(
-                    where + "the glyph is a marker's name or a list of strokes, each { \"points\": [[x, y], ...] }."
+                    CadTexts.Format("cmd.plugin-manifest-entries.the-glyph-is-a-markers-name", where)
                 );
             }
 
@@ -220,7 +225,12 @@ namespace OpenCAD2D.Plugins
 
             for (int i = 0; i < declared.Count; i++)
             {
-                result.Add(StrokeOf(where + "stroke " + (i + 1) + " of the glyph ", declared[i]));
+                result.Add(
+                    StrokeOf(
+                        CadTexts.Format("cmd.plugin-manifest-entries.stroke-of-the-glyph", where, (i + 1)),
+                        declared[i]
+                    )
+                );
             }
 
             return result;
@@ -230,7 +240,9 @@ namespace OpenCAD2D.Plugins
         {
             if (!(item is JsonObject stroke) || !(stroke.Get("points") is JsonArray declared) || declared.Count < 2)
             {
-                throw new FormatException(where + "needs \"points\", at least two pairs [x, y] in pixels.");
+                throw new FormatException(
+                    CadTexts.Format("cmd.plugin-manifest-entries.needs-points-at-least-two-pairs", where)
+                );
             }
 
             var points = new List<GeoPoint2>();
@@ -244,7 +256,9 @@ namespace OpenCAD2D.Plugins
                     || !CadPluginSettingEntry.TryNumber(xy[1], out double y)
                 )
                 {
-                    throw new FormatException(where + "has a point that is not a pair of finite numbers [x, y].");
+                    throw new FormatException(
+                        CadTexts.Format("cmd.plugin-manifest-entries.has-a-point-that-is-not", where)
+                    );
                 }
 
                 points.Add(new GeoPoint2(x, y));
@@ -320,7 +334,9 @@ namespace OpenCAD2D.Plugins
         {
             if (!(item is JsonObject declared))
             {
-                throw new FormatException("The setting " + position + " of \"settings\" is not an object.");
+                throw new FormatException(
+                    CadTexts.Format("cmd.plugin-manifest-entries.the-setting-of-settings-is-not", position)
+                );
             }
 
             string name = declared.GetString("name")?.Trim();
@@ -328,19 +344,20 @@ namespace OpenCAD2D.Plugins
             if (!IsIdentifier(name))
             {
                 throw new FormatException(
-                    "The setting "
-                        + position
-                        + " of \"settings\" needs a name that is an identifier, letters, digits and underscores, not starting with a digit"
-                        + (string.IsNullOrEmpty(name) ? "." : ", not \"" + name + "\".")
+                    string.IsNullOrEmpty(name)
+                        ? CadTexts.Format("cmd.plugin-manifest-entries.the-setting-needs-a-name", position)
+                        : CadTexts.Format("cmd.plugin-manifest-entries.the-setting-needs-a-name-not", position, name)
                 );
             }
 
             if (!seen.Add(name))
             {
-                throw new FormatException("The setting " + name + " is declared twice.");
+                throw new FormatException(
+                    CadTexts.Format("cmd.plugin-manifest-entries.the-setting-is-declared-twice", name)
+                );
             }
 
-            string where = "The setting " + name + ": ";
+            string where = CadTexts.Format("cmd.plugin-manifest-entries.the-setting", name);
             string kindName = declared.GetString("kind")?.Trim();
             CadSettingKind? found = null;
 
@@ -355,9 +372,9 @@ namespace OpenCAD2D.Plugins
             if (found == null)
             {
                 throw new FormatException(
-                    where
-                        + "the kind is one of number, integer, boolean, text and choice"
-                        + (kindName == null ? "." : ", not " + kindName + ".")
+                    kindName == null
+                        ? CadTexts.Format("cmd.plugin-manifest-entries.the-kind-is-one-of", where)
+                        : CadTexts.Format("cmd.plugin-manifest-entries.the-kind-is-one-of-not", where, kindName)
                 );
             }
 
@@ -373,7 +390,12 @@ namespace OpenCAD2D.Plugins
                 if (minimum > maximum)
                 {
                     throw new FormatException(
-                        where + "the minimum " + Show(minimum) + " is above the maximum " + Show(maximum) + "."
+                        CadTexts.Format(
+                            "cmd.plugin-manifest-entries.the-minimum-is-above-the-maximum",
+                            where,
+                            Show(minimum),
+                            Show(maximum)
+                        )
                     );
                 }
             }
@@ -388,12 +410,16 @@ namespace OpenCAD2D.Plugins
 
                     if (string.IsNullOrEmpty(text))
                     {
-                        throw new FormatException(where + "a choice is a name, not empty.");
+                        throw new FormatException(
+                            CadTexts.Format("cmd.plugin-manifest-entries.a-choice-is-a-name-not", where)
+                        );
                     }
 
                     if (choices.Exists(c => string.Equals(c, text, StringComparison.OrdinalIgnoreCase)))
                     {
-                        throw new FormatException(where + "the choice " + text + " is given twice.");
+                        throw new FormatException(
+                            CadTexts.Format("cmd.plugin-manifest-entries.the-choice-is-given-twice", where, text)
+                        );
                     }
 
                     choices.Add(text);
@@ -401,7 +427,9 @@ namespace OpenCAD2D.Plugins
 
                 if (choices.Count == 0)
                 {
-                    throw new FormatException(where + "a choice needs \"choices\", the names it offers.");
+                    throw new FormatException(
+                        CadTexts.Format("cmd.plugin-manifest-entries.a-choice-needs-choices-the-names", where)
+                    );
                 }
             }
 
@@ -430,7 +458,7 @@ namespace OpenCAD2D.Plugins
         {
             if (value == null)
             {
-                throw new FormatException(where + "it needs a \"default\".");
+                throw new FormatException(CadTexts.Format("cmd.plugin-manifest-entries.it-needs-a-default", where));
             }
 
             switch (kind)
@@ -439,25 +467,32 @@ namespace OpenCAD2D.Plugins
                 case CadSettingKind.Integer:
                     if (!TryNumber(value, out double number))
                     {
-                        throw new FormatException(where + "the default is not a number.");
+                        throw new FormatException(
+                            CadTexts.Format("cmd.plugin-manifest-entries.the-default-is-not-a-number", where)
+                        );
                     }
 
                     if (kind == CadSettingKind.Integer && !CadPluginSetting.IsWholeInt32(number))
                     {
-                        throw new FormatException(where + "the default " + Show(number) + " is not a whole number.");
+                        throw new FormatException(
+                            CadTexts.Format(
+                                "cmd.plugin-manifest-entries.the-default-is-not-a-whole",
+                                where,
+                                Show(number)
+                            )
+                        );
                     }
 
                     if (number < minimum || number > maximum)
                     {
                         throw new FormatException(
-                            where
-                                + "the default "
-                                + Show(number)
-                                + " lies outside "
-                                + Show(minimum)
-                                + " to "
-                                + Show(maximum)
-                                + "."
+                            CadTexts.Format(
+                                "cmd.plugin-manifest-entries.the-default-lies-outside-to",
+                                where,
+                                Show(number),
+                                Show(minimum),
+                                Show(maximum)
+                            )
                         );
                     }
 
@@ -465,9 +500,15 @@ namespace OpenCAD2D.Plugins
                 case CadSettingKind.Boolean:
                     return value is bool flag
                         ? flag
-                        : throw new FormatException(where + "the default is not true or false.");
+                        : throw new FormatException(
+                            CadTexts.Format("cmd.plugin-manifest-entries.the-default-is-not-true-or", where)
+                        );
                 case CadSettingKind.Text:
-                    return value is string text ? text : throw new FormatException(where + "the default is not text.");
+                    return value is string text
+                        ? text
+                        : throw new FormatException(
+                            CadTexts.Format("cmd.plugin-manifest-entries.the-default-is-not-text", where)
+                        );
                 default:
                     string wanted = (value as string)?.Trim();
 
@@ -480,7 +521,11 @@ namespace OpenCAD2D.Plugins
                     }
 
                     throw new FormatException(
-                        where + "the default is none of the choices " + string.Join(", ", choices) + "."
+                        CadTexts.Format(
+                            "cmd.plugin-manifest-entries.the-default-is-none-of-the",
+                            where,
+                            string.Join(", ", choices)
+                        )
                     );
             }
         }
@@ -496,7 +541,9 @@ namespace OpenCAD2D.Plugins
 
             return TryNumber(value, out double number)
                 ? number
-                : throw new FormatException(where + "the " + member + " is not a number.");
+                : throw new FormatException(
+                    CadTexts.Format("cmd.plugin-manifest-entries.the-is-not-a-number", where, member)
+                );
         }
 
         /// <summary>Whether a JSON value is a number a setting or a marker may hold: whole or not, and finite.</summary>

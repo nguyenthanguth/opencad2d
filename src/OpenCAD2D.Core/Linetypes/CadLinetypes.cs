@@ -143,7 +143,7 @@ namespace OpenCAD2D
                 }
                 else if (IsKept(linetype.Name))
                 {
-                    refused.Add("The linetype " + linetype.Name + " is reserved by AutoCAD.");
+                    refused.Add(CadTexts.Format("cmd.linetypes.the-linetype-is-reserved-by-autocad", linetype.Name));
                 }
                 else if (linetype.Fault != null)
                 {
@@ -192,7 +192,7 @@ namespace OpenCAD2D
                                 new CadEditRecord(
                                     CadEditRecordKind.TableChanged,
                                     null,
-                                    "Load linetype",
+                                    "Load linetype", // not translated: the name of an edit, read by programs
                                     null,
                                     linetype.Name
                                 )
@@ -223,7 +223,7 @@ namespace OpenCAD2D
                                 new CadEditRecord(
                                     CadEditRecordKind.TableChanged,
                                     null,
-                                    "Reload linetype",
+                                    "Reload linetype", // not translated: the name of an edit, read by programs
                                     existing.Name,
                                     existing.Name
                                 )
@@ -548,26 +548,26 @@ namespace OpenCAD2D
 
             if (record == null)
             {
-                return CadEditResult.Refuse("Cannot find linetype \"" + typed + "\".");
+                return CadEditResult.Refuse(CadTexts.Format("error.linetypes.cannot-find-linetype", typed));
             }
 
             string was = record.Name;
 
             if (IsKept(was) || record.IsDependent)
             {
-                return CadEditResult.Refuse("Cannot rename linetype \"" + was + "\".");
+                return CadEditResult.Refuse(CadTexts.Format("error.linetypes.cannot-rename-linetype", was));
             }
 
             string wanted = (newName ?? string.Empty).Trim();
 
             if (!CadLayerEditor.IsLayerName(wanted))
             {
-                return CadEditResult.Refuse("Invalid linetype name.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.invalid-linetype-name"));
             }
 
             if (IsKept(wanted))
             {
-                return CadEditResult.Refuse("Cannot rename linetype to \"" + wanted + "\".");
+                return CadEditResult.Refuse(CadTexts.Format("error.linetypes.cannot-rename-linetype-to", wanted));
             }
 
             if (string.Equals(wanted, was, StringComparison.Ordinal))
@@ -581,7 +581,10 @@ namespace OpenCAD2D
             )
             {
                 return CadEditResult.Refuse(
-                    "Linetype \"" + document.Database.LinetypeTable[wanted].Name + "\" already exists."
+                    CadTexts.Format(
+                        "error.linetypes.linetype-already-exists",
+                        document.Database.LinetypeTable[wanted].Name
+                    )
                 );
             }
 
@@ -591,7 +594,7 @@ namespace OpenCAD2D
                 {
                     // The entities and layers that name the linetype follow the new name (the library renames it where it is
                     // named), so that they are drawn as they were, unless one was drawn as if the drawing had no linetype of it.
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename linetype", was, wanted)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename linetype", was, wanted) // not translated: the name of an edit, read by programs
                     {
                         ForgetsNames = !document.LinetypeRead(wanted),
                     },

@@ -43,7 +43,7 @@ namespace OpenCAD2D.Wpf
 
         private static string AskFile(FileDialog dialog, string name)
         {
-            dialog.Filter = "Multiline style files (*.mln)|*.mln|All files (*.*)|*.*";
+            dialog.Filter = CadUiLanguage.Show(CadTexts.Get("ui.mline-style.multiline-style-files-mln-mln-all"));
             dialog.FileName = name;
             return dialog.ShowDialog() == true ? dialog.FileName : null;
         }

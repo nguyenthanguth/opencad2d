@@ -76,7 +76,7 @@ namespace OpenCAD2D
             }
             var eps = new StringBuilder();
             eps.Append("%!PS-Adobe-3.0 EPSF-3.0\n");
-            eps.Append("%%Creator: OpenCAD2D PSOUT\n");
+            eps.Append("%%Creator: OpenCAD2D PSOUT\n"); // not translated: written into the file
             eps.Append("%%Title: ").Append(Comment(title)).Append('\n');
             eps.Append("%%BoundingBox: 0 0 ")
                 .Append(((long)Math.Ceiling(width - 1E-9)).ToString(CultureInfo.InvariantCulture))
@@ -86,15 +86,15 @@ namespace OpenCAD2D
             eps.Append("%%HiResBoundingBox: 0 0 ").Append(N(width)).Append(' ').Append(N(height)).Append('\n');
             eps.Append("%%LanguageLevel: 2\n%%Pages: 1\n%%EndComments\n");
             eps.Append("%%BeginProlog\n");
-            eps.Append("/m{moveto}bind def /l{lineto}bind def /c{closepath}bind def /s{stroke}bind def\n");
-            eps.Append("/C{setrgbcolor}bind def /W{setlinewidth}bind def\n");
+            eps.Append("/m{moveto}bind def /l{lineto}bind def /c{closepath}bind def /s{stroke}bind def\n"); // not translated: written into the file
+            eps.Append("/C{setrgbcolor}bind def /W{setlinewidth}bind def\n"); // not translated: written into the file
 
             List<string> latin1Fonts = Latin1Fonts(picture);
 
             if (latin1Fonts.Count > 0)
             {
                 eps.Append(
-                    "/L1{findfont dup length dict begin{1 index/FID ne{def}{pop pop}ifelse}forall/Encoding ISOLatin1Encoding def currentdict end definefont pop}bind def\n"
+                    "/L1{findfont dup length dict begin{1 index/FID ne{def}{pop pop}ifelse}forall/Encoding ISOLatin1Encoding def currentdict end definefont pop}bind def\n" // not translated: written into the file
                 );
 
                 foreach (string font in latin1Fonts)
@@ -124,7 +124,7 @@ namespace OpenCAD2D
                 .Append(N(height))
                 .Append(" l 0 ")
                 .Append(N(height))
-                .Append(" l c clip newpath\n1 setlinejoin\n");
+                .Append(" l c clip newpath\n1 setlinejoin\n"); // not translated: written into the file
 
             // The items of a viewport are drawn inside a gsave of the clip of its frame or its outline, left by a grestore.
             CadVectorClip open = null;
@@ -204,14 +204,14 @@ namespace OpenCAD2D
         /// <summary>Saves the graphics state and cuts it to a clip: its rings as one path, the even-odd rule (<c>eoclip</c>), so that a ring inside another is a hole.</summary>
         private static void WriteClip(StringBuilder eps, CadVectorClip clip, double s, double ox, double oy)
         {
-            eps.Append("gsave newpath\n");
+            eps.Append("gsave newpath\n"); // not translated: written into the file
 
             foreach (double[] ring in clip.Rings)
             {
                 WriteRing(eps, ring, s, ox, oy);
             }
 
-            eps.Append("eoclip newpath\n");
+            eps.Append("eoclip newpath\n"); // not translated: written into the file
         }
 
         private static void WriteStroke(StringBuilder eps, CadVectorStroke stroke, double s, double ox, double oy)
@@ -279,14 +279,14 @@ namespace OpenCAD2D
             eps.Append(N(text.Rotation * 180.0 / Math.PI)).Append(" rotate ");
             eps.Append('/').Append(font).Append(HasLatin1(words) ? "-Latin1" : string.Empty).Append(" findfont [");
             eps.Append(N(em * text.WidthFactor)).Append(" 0 ").Append(N(slant)).Append(' ').Append(N(em));
-            eps.Append(" 0 0] makefont setfont 0 0 m ");
+            eps.Append(" 0 0] makefont setfont 0 0 m "); // not translated: written into the file
             eps.Append(Literal(words));
             eps.Append(
-                text.Align == 1 ? " dup stringwidth pop -2 div 0 rmoveto"
-                : text.Align == 2 ? " dup stringwidth pop neg 0 rmoveto"
+                text.Align == 1 ? " dup stringwidth pop -2 div 0 rmoveto" // not translated: written into the file
+                : text.Align == 2 ? " dup stringwidth pop neg 0 rmoveto" // not translated: written into the file
                 : string.Empty
             );
-            eps.Append(" show grestore\n");
+            eps.Append(" show grestore\n"); // not translated: written into the file
         }
 
         // What the base fonts lack is drawn as they have it where they can (the diameter sign as their slashed O). The prolog
@@ -373,7 +373,7 @@ namespace OpenCAD2D
                 if (glyphs.Count == 0)
                 {
                     // A matrix and an outline: the outline is built through the matrix, the path kept when it is put back.
-                    eps.Append("/G{matrix currentmatrix 3 1 roll exch concat exec setmatrix}bind def\n");
+                    eps.Append("/G{matrix currentmatrix 3 1 roll exch concat exec setmatrix}bind def\n"); // not translated: written into the file
                 }
 
                 string name = "g" + (glyphs.Count + 1).ToString(CultureInfo.InvariantCulture);
@@ -385,7 +385,7 @@ namespace OpenCAD2D
                     WriteRing(eps, ring, 1.0, 0.0, 0.0);
                 }
 
-                eps.Append("}bind def\n");
+                eps.Append("}bind def\n"); // not translated: written into the file
             }
         }
 

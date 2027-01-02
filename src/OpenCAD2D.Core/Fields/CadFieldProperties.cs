@@ -206,7 +206,7 @@ namespace OpenCAD2D
                     ((DxfUnknownEntity)e).GetRegionShape(),
                     document.Ucs.Current,
                     Tolerance.Default
-                ) ?? throw new InvalidOperationException("Region is not on the UCS plane")
+                ) ?? throw new InvalidOperationException(CadTexts.Get("cmd.field-properties.region-is-not-on-the-ucs"))
             )
         );
 

@@ -587,7 +587,7 @@ namespace OpenCAD2D
             {
                 if (!problem.Shapes.ContainsKey(handle))
                 {
-                    result.Message = "An object of the constraints is no longer in the drawing.";
+                    result.Message = CadTexts.Get("cmd.constraint-solver.an-object-of-the-constraints-is");
                     return result;
                 }
 
@@ -627,7 +627,8 @@ namespace OpenCAD2D
             {
                 if (!AddGeometric(problem, constraint))
                 {
-                    result.Message = problem.Failure ?? "A constraint is tied to an object it does not fit.";
+                    result.Message = problem.Failure
+                        ?? CadTexts.Get("cmd.constraint-solver.a-constraint-is-tied-to-an");
                     return result;
                 }
             }
@@ -646,7 +647,10 @@ namespace OpenCAD2D
 
                 if (!target.HasValue)
                 {
-                    result.Message = "The parameter " + constraint.Name + " has no value.";
+                    result.Message = CadTexts.Format(
+                        "cmd.constraint-solver.the-parameter-has-no-value",
+                        constraint.Name
+                    );
                     return result;
                 }
 
@@ -654,7 +658,8 @@ namespace OpenCAD2D
 
                 if (!AddDimensional(problem, constraint, target.Value))
                 {
-                    result.Message = problem.Failure ?? "A constraint is tied to an object it does not fit.";
+                    result.Message = problem.Failure
+                        ?? CadTexts.Get("cmd.constraint-solver.a-constraint-is-tied-to-an");
                     return result;
                 }
 
@@ -833,7 +838,7 @@ namespace OpenCAD2D
 
             if (!converged)
             {
-                result.Message = "Constraints cannot be satisfied.";
+                result.Message = CadTexts.Get("cmd.constraint-solver.constraints-cannot-be-satisfied");
                 return result;
             }
 
@@ -1057,7 +1062,7 @@ namespace OpenCAD2D
                             && !problem.Collapsed.Contains(handle)
                         )
                         {
-                            return "Constraints cannot be satisfied.";
+                            return CadTexts.Get("cmd.constraint-solver.constraints-cannot-be-satisfied");
                         }
 
                         break;
@@ -1065,7 +1070,7 @@ namespace OpenCAD2D
                     case CadShapeKind.Arc:
                         if (x[a + 2] < 1E-7)
                         {
-                            return "Constraints cannot be satisfied.";
+                            return CadTexts.Get("cmd.constraint-solver.constraints-cannot-be-satisfied");
                         }
 
                         break;
@@ -1077,7 +1082,7 @@ namespace OpenCAD2D
 
                             if (Math.Abs(x[q] - x[p]) + Math.Abs(x[q + 1] - x[p + 1]) < 1E-7)
                             {
-                                return "Constraints cannot be satisfied.";
+                                return CadTexts.Get("cmd.constraint-solver.constraints-cannot-be-satisfied");
                             }
                         }
 
@@ -1085,7 +1090,7 @@ namespace OpenCAD2D
                     case CadShapeKind.Ellipse:
                         if (Math.Abs(x[a + 2] - x[a]) + Math.Abs(x[a + 3] - x[a + 1]) < 1E-7 || x[a + 4] < 1E-6)
                         {
-                            return "Constraints cannot be satisfied.";
+                            return CadTexts.Get("cmd.constraint-solver.constraints-cannot-be-satisfied");
                         }
 
                         // An elliptical arc drawn out to ten times its axes, or flattened to a tenth of the shorter, to pass
@@ -1102,7 +1107,7 @@ namespace OpenCAD2D
                                 || major * Math.Min(1.0, x[a + 4]) < first * was[4] / 10.0
                             )
                             {
-                                return "Constraints cannot be satisfied.";
+                                return CadTexts.Get("cmd.constraint-solver.constraints-cannot-be-satisfied");
                             }
                         }
 
@@ -1110,7 +1115,7 @@ namespace OpenCAD2D
                     case CadShapeKind.Text:
                         if (Math.Abs(x[a + 2] - x[a]) + Math.Abs(x[a + 3] - x[a + 1]) < 1E-7)
                         {
-                            return "Constraints cannot be satisfied.";
+                            return CadTexts.Get("cmd.constraint-solver.constraints-cannot-be-satisfied");
                         }
 
                         break;
@@ -2487,7 +2492,7 @@ namespace OpenCAD2D
         private static bool AddGeometric(Problem problem, CadGeoConstraint c)
         {
             List<CadRef> refs = c.Refs;
-            string bad = "A " + c.Label + " constraint is tied to objects it does not fit.";
+            string bad = CadTexts.Format("cmd.constraint-solver.a-constraint-is-tied-to-objects", c.Label);
 
             switch (c.Kind)
             {
@@ -3314,7 +3319,7 @@ namespace OpenCAD2D
 
         private static bool AddDimensional(Problem problem, CadDimConstraint c, double target)
         {
-            string bad = "A " + c.Kind + " dimensional constraint is tied to objects it does not fit.";
+            string bad = CadTexts.Format("cmd.constraint-solver.a-dimensional-constraint-is-tied-to", c.Kind);
             List<CadRef> refs = c.Refs;
 
             switch (c.Kind)

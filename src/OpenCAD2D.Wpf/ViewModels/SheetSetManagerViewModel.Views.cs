@@ -19,7 +19,7 @@ namespace OpenCAD2D.Wpf
         internal const string GuideSheetViews =
             "https://nguyenthanguth.github.io/opencad2d/guides/presenter/sheet-sets.html#the-sheet-views-tab";
 
-        private const string SheetViewsTab = "Sheet Views";
+        private static readonly string SheetViewsTab = CadTexts.Get("ui.sheet-set-manager.sheet-views");
 
         private readonly SheetSetTabTree _viewsTree = new SheetSetTabTree();
         private readonly Dictionary<string, string> _scaleCache = new Dictionary<string, string>(
@@ -81,17 +81,13 @@ namespace OpenCAD2D.Wpf
         public string ViewsHint =>
             _viewsTree.Root == null || ViewCount(_viewsTree.Root) > 0
                 ? string.Empty
-                : "No sheet views yet."
-                    + Environment.NewLine
-                    + "Place on Sheet in the Model Views tab puts a view on a sheet.";
+                : CadTexts.Format("ui.sheet-set-manager.no-sheet-views-yet-place-on", Environment.NewLine);
 
         /// <summary>Gets what the Model Views tab says where the set has no resource location; empty where it has some.</summary>
         public string ModelsHint =>
             _modelTree.Root == null || _modelTree.Root.Children.Count > 0
                 ? string.Empty
-                : "The sheet set has no resource locations."
-                    + Environment.NewLine
-                    + "Add New Location picks a folder of drawings.";
+                : CadTexts.Format("ui.sheet-set-manager.the-sheet-set-has-no-resource", Environment.NewLine);
 
         /// <summary>The rows selected or shown in a tab's tree changed: the Details pane says what the first row selected is, where that tab is the one shown.</summary>
         private void OnTabTreeChanged(object sender, EventArgs e)
@@ -292,29 +288,46 @@ namespace OpenCAD2D.Wpf
             switch (row.Kind)
             {
                 case SheetSetTabRowKind.SheetSet:
-                    Details.Add(new SheetSetDetailRow("Sheet set", set.Name));
+                    Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.sheet-set"), set.Name));
                     Details.Add(
                         new SheetSetDetailRow(
-                            "Categories",
+                            CadTexts.Get("ui.sheet-set-manager.categories"),
                             set.ViewCategories.Count(c => c.Name.Length > 0).ToString(CultureInfo.InvariantCulture)
                         )
                     );
-                    Details.Add(new SheetSetDetailRow("Views", ViewCount(row).ToString(CultureInfo.InvariantCulture)));
+                    Details.Add(
+                        new SheetSetDetailRow(
+                            CadTexts.Get("ui.sheet-set-manager.views"),
+                            ViewCount(row).ToString(CultureInfo.InvariantCulture)
+                        )
+                    );
                     break;
                 case SheetSetTabRowKind.Category:
-                    Details.Add(new SheetSetDetailRow("Category", row.Text));
-                    Details.Add(new SheetSetDetailRow("Views", ViewCount(row).ToString(CultureInfo.InvariantCulture)));
+                    Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.category"), row.Text));
+                    Details.Add(
+                        new SheetSetDetailRow(
+                            CadTexts.Get("ui.sheet-set-manager.views"),
+                            ViewCount(row).ToString(CultureInfo.InvariantCulture)
+                        )
+                    );
                     string description = set.ViewCategories.FirstOrDefault(c => c.Id == row.ComponentId)?.Description;
 
                     if (!string.IsNullOrEmpty(description))
                     {
-                        Details.Add(new SheetSetDetailRow("Description", description));
+                        Details.Add(
+                            new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.description"), description)
+                        );
                     }
 
                     break;
                 case SheetSetTabRowKind.Sheet:
-                    Details.Add(new SheetSetDetailRow("Sheet", row.Text));
-                    Details.Add(new SheetSetDetailRow("Views", ViewCount(row).ToString(CultureInfo.InvariantCulture)));
+                    Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.sheet"), row.Text));
+                    Details.Add(
+                        new SheetSetDetailRow(
+                            CadTexts.Get("ui.sheet-set-manager.views"),
+                            ViewCount(row).ToString(CultureInfo.InvariantCulture)
+                        )
+                    );
                     break;
                 default:
                     (CadSheetSetSheet sheet, CadSheetView view)? found = FindView(set, row.ComponentId);
@@ -326,17 +339,27 @@ namespace OpenCAD2D.Wpf
 
                     CadViewCategory category = found.Value.view.Category;
                     var reads = new Dictionary<string, DxfDatabase>(StringComparer.OrdinalIgnoreCase);
-                    Details.Add(new SheetSetDetailRow("View", row.Text));
+                    Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.view"), row.Text));
                     Details.Add(
-                        new SheetSetDetailRow("Sheet", Joined(found.Value.sheet.Number, found.Value.sheet.Title))
+                        new SheetSetDetailRow(
+                            CadTexts.Get("ui.sheet-set-manager.sheet"),
+                            Joined(found.Value.sheet.Number, found.Value.sheet.Title)
+                        )
                     );
                     Details.Add(
                         new SheetSetDetailRow(
-                            "Category",
-                            category == null || category.Name.Length == 0 ? "None" : category.Name
+                            CadTexts.Get("ui.sheet-set-manager.category"),
+                            category == null || category.Name.Length == 0
+                                ? CadTexts.Get("ui.common.none")
+                                : category.Name
                         )
                     );
-                    Details.Add(new SheetSetDetailRow("Scale", ScaleOfView(found.Value.view, reads)));
+                    Details.Add(
+                        new SheetSetDetailRow(
+                            CadTexts.Get("ui.sheet-set-manager.scale"),
+                            ScaleOfView(found.Value.view, reads)
+                        )
+                    );
                     break;
             }
         }
@@ -365,9 +388,7 @@ namespace OpenCAD2D.Wpf
 
         private static CadViewCategory FindCategory(CadSheetSet set, string id) =>
             set.ViewCategories.FirstOrDefault(c => c.Id == id)
-            ?? throw new InvalidOperationException(
-                "The view category is no longer in the sheet set: refresh the palette."
-            );
+            ?? throw new InvalidOperationException(CadTexts.Get("ui.sheet-set-manager.the-view-category-is-no-longer"));
 
         // ---- The operations
 
@@ -379,7 +400,7 @@ namespace OpenCAD2D.Wpf
         {
             if (string.IsNullOrWhiteSpace(name))
             {
-                return "A view category is named.";
+                return CadTexts.Get("ui.sheet-set-manager.a-view-category-is-named");
             }
 
             if (
@@ -389,7 +410,7 @@ namespace OpenCAD2D.Wpf
                 )
             )
             {
-                return "The sheet set has a view category named " + name.Trim() + ".";
+                return CadTexts.Format("ui.sheet-set-manager.the-sheet-set-has-a-view", name.Trim());
             }
 
             return null;
@@ -448,7 +469,7 @@ namespace OpenCAD2D.Wpf
 
             if (category.Children.Count > 0)
             {
-                _main.Say("The view category " + category.Text + " holds views: move them to another category first.");
+                _main.Say(CadTexts.Format("ui.sheet-set-manager.the-view-category-holds-views-move", category.Text));
                 return false;
             }
 
@@ -496,7 +517,7 @@ namespace OpenCAD2D.Wpf
         /// <param name="title">The title.</param>
         /// <returns>The words; null where it is good.</returns>
         public static string WhyNotViewTitle(string title) =>
-            string.IsNullOrWhiteSpace(title) ? "A view has a title." : null;
+            string.IsNullOrWhiteSpace(title) ? CadTexts.Get("ui.sheet-set-manager.title.a-view-has-a-title") : null;
 
         /// <summary>Renames and renumbers a sheet view, as Rename &amp; Renumber View does.</summary>
         /// <param name="view">The view's row.</param>
@@ -528,7 +549,7 @@ namespace OpenCAD2D.Wpf
             {
                 var found = FindView(set, id)
                     ?? throw new InvalidOperationException(
-                        "The view is no longer in the sheet set: refresh the palette."
+                        CadTexts.Get("ui.sheet-set-manager.the-view-is-no-longer-in")
                     );
                 found.view.Number = (number ?? string.Empty).Trim();
                 found.view.Title = title.Trim();
@@ -565,7 +586,7 @@ namespace OpenCAD2D.Wpf
 
             if (sheet.IsMissing)
             {
-                _main.Say("The sheet " + sheet.Text + " is not found: there is no drawing to show the view in.");
+                _main.Say(CadTexts.Format("ui.sheet-set-manager.the-sheet-is-not-found-there-2", sheet.Text));
                 return false;
             }
 
@@ -650,7 +671,7 @@ namespace OpenCAD2D.Wpf
         {
             if (ShowViewCategoryDialog == null)
             {
-                _main.Say("The View Category dialog is shown by the window.");
+                _main.Say(CadTexts.Get("ui.sheet-set-manager.the-view-category-dialog-is-shown"));
                 return false;
             }
 
@@ -675,7 +696,7 @@ namespace OpenCAD2D.Wpf
 
             if (ShowRenameRenumberViewDialog == null)
             {
-                _main.Say("The Rename & Renumber View dialog is shown by the window.");
+                _main.Say(CadTexts.Get("ui.sheet-set-manager.the-rename-renumber-view-dialog-is"));
                 return false;
             }
 
@@ -734,7 +755,11 @@ namespace OpenCAD2D.Wpf
             }
 
             bool change = !IsLocked;
-            CadMenuItemViewModel newCategory = Item("New View Category…", () => NewViewCategoryDialog(), change);
+            CadMenuItemViewModel newCategory = Item(
+                CadTexts.Get("ui.sheet-set-manager.new-view-category"),
+                () => NewViewCategoryDialog(),
+                change
+            );
 
             if (row == null || row.Kind == SheetSetTabRowKind.SheetSet)
             {
@@ -746,10 +771,14 @@ namespace OpenCAD2D.Wpf
                 return new List<CadMenuItemViewModel>
                 {
                     newCategory,
-                    Item("Rename…", () => EditViewCategoryDialog(row), change),
-                    Item("Remove Category", () => RemoveViewCategory(row), change && row.Children.Count == 0),
+                    Item(CadTexts.Get("ui.sheet-set-manager.rename"), () => EditViewCategoryDialog(row), change),
+                    Item(
+                        CadTexts.Get("ui.sheet-set-manager.remove-category"),
+                        () => RemoveViewCategory(row),
+                        change && row.Children.Count == 0
+                    ),
                     CadMenuItemViewModel.Separator(),
-                    Item("Properties…", () => EditViewCategoryDialog(row), change),
+                    Item(CadTexts.Get("ui.sheet-set-manager.properties"), () => EditViewCategoryDialog(row), change),
                 };
             }
 
@@ -759,7 +788,7 @@ namespace OpenCAD2D.Wpf
                 return new List<CadMenuItemViewModel>
                 {
                     Item(
-                        "Open",
+                        CadTexts.Get("ui.sheet-set-manager.open-2"),
                         () => OpenSheets(new[] { sheet }, false),
                         sheet != null && !sheet.IsMissing,
                         isDefault: true
@@ -792,26 +821,33 @@ namespace OpenCAD2D.Wpf
                 .ToList();
             return new List<CadMenuItemViewModel>
             {
-                Item("Display", () => DisplayView(row), true, isDefault: true),
+                Item(CadTexts.Get("ui.sheet-set-manager.display"), () => DisplayView(row), true, isDefault: true),
                 CadMenuItemViewModel.Separator(),
                 newCategory,
                 new CadMenuItemViewModel(
-                    "Place View Label Block",
+                    CadTexts.Get("ui.sheet-set-manager.place-view-label-block"),
                     () => { },
                     false,
-                    "Label blocks are left out of this version."
+                    CadTexts.Get("ui.sheet-set-manager.tip.label-blocks-are-left-out-of")
                 ),
                 CadMenuItemViewModel.Separator(),
-                Item("Rename & Renumber…", () => RenameAndRenumberViewDialog(row), change),
+                Item(
+                    CadTexts.Get("ui.sheet-set-manager.rename-renumber"),
+                    () => RenameAndRenumberViewDialog(row),
+                    change
+                ),
                 new CadMenuItemViewModel(
-                    "Set Category",
+                    CadTexts.Get("ui.sheet-set-manager.set-category"),
                     change && categories.Count > 0,
                     categories.Count > 0
                         ? categories
-                        : new List<CadMenuItemViewModel> { Item("None", () => { }, false) }
+                        : new List<CadMenuItemViewModel>
+                        {
+                            Item(CadTexts.Get("ui.sheet-set-manager.none"), () => { }, false),
+                        }
                 ),
                 CadMenuItemViewModel.Separator(),
-                Item("Properties…", () => { }, false),
+                Item(CadTexts.Get("ui.sheet-set-manager.properties"), () => { }, false),
             };
         }
 

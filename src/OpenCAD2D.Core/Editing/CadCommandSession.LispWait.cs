@@ -219,7 +219,7 @@ namespace OpenCAD2D
         {
             if (NeedsLispStep)
             {
-                Document.BeginGroup(_lispStepName ?? "(Lisp Expression)");
+                Document.BeginGroup(_lispStepName ?? "(Lisp Expression)"); // not translated: the name of AutoLISP's undo step
                 Document.GroupIsOfRoutine();
                 _grouped = true;
                 _lispStep = true;
@@ -330,7 +330,7 @@ namespace OpenCAD2D
             bool empty = made && last.IsEmpty;
             // A command a typed form runs is worded as the form's, whether it changed anything or not (AutoCAD 2021: a form's
             // LINE, U writes "(Lisp Expression) GROUP").
-            string routine = _commandStepRoutine ?? (ranByLisp ? "(Lisp Expression)" : null);
+            string routine = _commandStepRoutine ?? (ranByLisp ? "(Lisp Expression)" : null); // not translated: the name of AutoLISP's undo step
 
             if (routine != null && !undoes && made)
             {
@@ -428,7 +428,7 @@ namespace OpenCAD2D
             // of the evaluation's state is touched, so that the answer still goes to what asked.
             if (_lisp != null && _lisp.IsEvaluating)
             {
-                const string reentry = "Can't reenter LISP.";
+                string reentry = CadTexts.Get("cmd.lisp-wait.cant-reenter-lisp");
                 Write(reentry);
                 Changed();
                 return new LispResult(null, reentry, true, reentry);
@@ -472,7 +472,7 @@ namespace OpenCAD2D
                 && result.IsWaiting
                 && result.Output.Length == 0
                 && Lisp.Waiting.Kind != LispAskKind.Pause
-                && (_script != null || held == "Command: " || (HasLispCommand && held == Prompt.Text + " "))
+                && (_script != null || held == CommandLead || (HasLispCommand && held == Prompt.Text + " "))
             )
             {
                 WriteHeldPrompt();
@@ -526,7 +526,7 @@ namespace OpenCAD2D
 
             if (Current == null && Prompt == null)
             {
-                FlushDeferredLispNotices("Command:");
+                FlushDeferredLispNotices(CadTexts.Get("cmd.common.command"));
             }
 
             TypeSentCommands();
@@ -595,9 +595,10 @@ namespace OpenCAD2D
                 if (_sentWhileTyping == ScriptChainLimit + 1)
                 {
                     Write(
-                        "SendCommand stopped: more than "
-                            + ScriptChainLimit.ToString(CultureInfo.InvariantCulture)
-                            + " texts, one sending the next."
+                        CadTexts.Format(
+                            "cmd.lisp-wait.sendcommand-stopped-more-than-texts-one",
+                            ScriptChainLimit.ToString(CultureInfo.InvariantCulture)
+                        )
                     );
                 }
 
@@ -1041,7 +1042,7 @@ namespace OpenCAD2D
             // entsel and nentsel with no message ask AutoCAD's own.
             if (ask.Message == null && (ask.Kind == LispAskKind.Entity || ask.Kind == LispAskKind.NestedEntity))
             {
-                text = "Select object: ";
+                text = "Select object: "; // not translated: AutoLISP, or what an entsel routine is asked
             }
 
             IReadOnlyList<string> keywords = ask.Keywords;
@@ -1245,7 +1246,11 @@ namespace OpenCAD2D
                             return true;
                         }
 
-                        return Refuse(ask.Keywords.Count > 0 ? "Point or option keyword required." : "Invalid point.");
+                        return Refuse(
+                            ask.Keywords.Count > 0
+                                ? CadTexts.Get("cmd.common.point-or-option")
+                                : CadTexts.Get("cmd.common.invalid-point")
+                        );
                     }
 
                     answer = input.Kind == CadInputKind.Text ? input.Text : null;
@@ -1292,7 +1297,7 @@ namespace OpenCAD2D
                             return true;
                         }
 
-                        return Refuse("Invalid option keyword.");
+                        return Refuse(CadTexts.Get("cmd.common.invalid-option"));
                     }
 
                     answer = input.Kind == CadInputKind.Text ? input.Text : null;
@@ -1444,8 +1449,8 @@ namespace OpenCAD2D
                         ask,
                         typed,
                         hasKeywords
-                            ? "Requires an integer between -32768 and 32767, or option keyword."
-                            : "Requires an integer between -32768 and 32767.",
+                            ? CadTexts.Get("cmd.lisp-wait.requires-an-integer-between-32768-and")
+                            : CadTexts.Get("cmd.lisp-wait.requires-an-integer-between-32768-and-2"),
                         out answer
                     );
                 }
@@ -1465,8 +1470,16 @@ namespace OpenCAD2D
 
         private static string NumberValueRefusal(bool integer, bool hasKeywords) =>
             integer
-                ? (hasKeywords ? "Requires an integer value or option keyword." : "Requires an integer value.")
-                : (hasKeywords ? "Requires numeric value or option keyword." : "Requires numeric value.");
+                ? (
+                    hasKeywords
+                        ? CadTexts.Get("error.lisp-wait.requires-an-integer-value-or-option")
+                        : CadTexts.Get("cmd.common.requires-integer")
+                )
+                : (
+                    hasKeywords
+                        ? CadTexts.Get("error.lisp-wait.requires-numeric-value-or-option-keyword")
+                        : CadTexts.Get("cmd.common.requires-numeric-value")
+                );
 
         /// <summary>Whether <paramref name="text"/> is an optional sign followed by one or more ASCII digits (even if it overflows 32-bit int).</summary>
         private static bool IsWholeToken(string text)
@@ -1595,7 +1608,7 @@ namespace OpenCAD2D
             )
             {
                 Write(Prompt.Echo(isStringPrompt ? text : text.Trim()));
-                Write("Can't reenter LISP.");
+                Write(CadTexts.Get("cmd.lisp-wait.cant-reenter-lisp"));
                 taken = Refeed(text);
                 return true;
             }
@@ -1634,7 +1647,7 @@ namespace OpenCAD2D
 
             if (_history.Count > line + 1 && _history[line] == echo)
             {
-                _history[line] += " " + _history[line + 1];
+                _history[line] = CadTexts.Keep(CadTexts.Join(_history[line], " ", _history[line + 1]));
                 _extendedFrom = Math.Min(_extendedFrom, line);
                 TakeBackHistory(line + 1, 1);
             }

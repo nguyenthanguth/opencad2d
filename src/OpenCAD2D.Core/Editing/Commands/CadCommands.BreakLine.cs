@@ -40,19 +40,19 @@ namespace OpenCAD2D
             double extension = c.Remembered(BreakLineExtensionKey, c.Database.Dimexe);
             string block = c.Session.BreakLineBlock ?? BreakLineOwnBlock;
             c.Write(
-                "Block= "
-                    + block
-                    + ", Size= "
-                    + size.ToString(places, CultureInfo.InvariantCulture)
-                    + ", Extension= "
-                    + extension.ToString(places, CultureInfo.InvariantCulture)
+                CadTexts.Format(
+                    "cmd.break-line.block-size-extension",
+                    block,
+                    size.ToString(places, CultureInfo.InvariantCulture),
+                    extension.ToString(places, CultureInfo.InvariantCulture)
+                )
             );
             GeoPoint3 first;
 
             while (true)
             {
                 yield return CadPrompt.ForPoint(
-                    "Specify first point for breakline",
+                    CadTexts.Get("cmd.break-line.specify-first-point-for-breakline"),
                     null,
                     new[] { "Block", "Size", "Extension" }
                 );
@@ -82,7 +82,9 @@ namespace OpenCAD2D
 
                 double now = sizes ? size : extension;
                 yield return CadPrompt.ForDistance(
-                    sizes ? "Breakline symbol size" : "Breakline extension distance",
+                    sizes
+                        ? CadTexts.Get("cmd.break-line.breakline-symbol-size")
+                        : CadTexts.Get("cmd.break-line.breakline-extension-distance"),
                     defaultValue: now.ToString(places, CultureInfo.InvariantCulture)
                 );
 
@@ -95,7 +97,11 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Kind == CadInputKind.Number)
                 {
-                    c.Write(sizes ? "Value must be positive and nonzero." : "Value must be positive or zero.");
+                    c.Write(
+                        sizes
+                            ? CadTexts.Get("cmd.common.value-positive-nonzero")
+                            : CadTexts.Get("cmd.break-line.value-must-be-positive-or-zero")
+                    );
                 }
                 else if (!c.Input.IsNone)
                 {
@@ -110,7 +116,7 @@ namespace OpenCAD2D
             // A block of the user's is read before the second point: the two points in it say how much room it takes.
             while (c.Session.BreakLineBlock != null && !TryBreakLineSymbol(c, c.Session.BreakLineBlock, symbol))
             {
-                c.Write("That block cannot be a break symbol: it needs two points apart on the layer Defpoints.");
+                c.Write(CadTexts.Get("cmd.break-line.that-block-cannot-be-a-break"));
 
                 foreach (CadPrompt prompt in AskBreakLineBlock(c))
                 {
@@ -128,7 +134,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("Specify second point for breakline", start);
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.break-line.specify-second-point-for-breakline"),
+                    start
+                );
 
                 if (!c.Input.IsPoint)
                 {
@@ -142,7 +151,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("*Invalid* Points are too close together to insert break symbol.");
+                c.Write(CadTexts.Get("cmd.break-line.invalid-points-are-too-close-together"));
             }
 
             double length = start.DistanceTo(end);
@@ -151,7 +160,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("Specify location for break symbol <Midpoint>");
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Prompt("cmd.break-line.specify-location-for-break-symbol", null, "<Midpoint>")
+                );
 
                 if (c.Input.IsNone)
                 {
@@ -172,7 +183,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("*Invalid* Point is not on the segment formed by points one and two.");
+                c.Write(CadTexts.Get("cmd.break-line.invalid-point-is-not-on-the"));
             }
 
             var line = new DxfPolyline { Elevation = first.Z };
@@ -257,7 +268,9 @@ namespace OpenCAD2D
             while (true)
             {
                 string now = c.Session.BreakLineBlock ?? BreakLineOwnBlock;
-                yield return CadPrompt.ForString("Block or drawing file for the break symbol", now).AllowingSpaces();
+                yield return CadPrompt
+                    .ForString(CadTexts.Get("cmd.break-line.block-or-drawing-file-for-the"), now)
+                    .AllowingSpaces();
 
                 if (c.Input.IsNone)
                 {
@@ -283,7 +296,7 @@ namespace OpenCAD2D
 
                 if (name == null && !TryFileStem(file, out name))
                 {
-                    c.Write("Invalid block name.");
+                    c.Write(CadTexts.Get("cmd.common.invalid-block-name"));
                     continue;
                 }
 
@@ -307,8 +320,8 @@ namespace OpenCAD2D
 
                     if (record.IsLayout || record.IsAnonymous || record.IsFromExternalReference || record.IsDependent)
                     {
-                        c.Write("Invalid block name.");
-                        c.Write("An external reference cannot be the break symbol.");
+                        c.Write(CadTexts.Get("cmd.common.invalid-block-name"));
+                        c.Write(CadTexts.Get("cmd.break-line.an-external-reference-cannot-be-the"));
                         continue;
                     }
 
@@ -333,7 +346,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Cannot find block " + typed + ".");
+                c.Write(CadTexts.Format("cmd.break-line.cannot-find-block", typed));
             }
         }
 

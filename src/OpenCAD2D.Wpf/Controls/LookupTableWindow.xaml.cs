@@ -58,8 +58,13 @@ namespace OpenCAD2D.Wpf
             }
 
             model.ConfirmClose = text =>
-                MessageBox.Show(dialog, text, model.Title, MessageBoxButton.YesNo, MessageBoxImage.Warning)
-                == MessageBoxResult.Yes;
+                MessageBox.Show(
+                    dialog,
+                    CadUiLanguage.Show(text),
+                    CadUiLanguage.Show(model.Title),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning
+                ) == MessageBoxResult.Yes;
             dialog.ShowDialog();
         }
 
@@ -197,10 +202,10 @@ namespace OpenCAD2D.Wpf
                 ToolTip = column.Parameter + " (" + column.Type + ")",
             };
             var menu = new ContextMenu();
-            TableCells.Item(menu, "Sort", () => Model.Sort(c));
+            TableCells.Item(menu, CadTexts.Get("ui.lookup-table.sort"), () => Model.Sort(c));
             menu.Items.Add(new Separator());
-            TableCells.Item(menu, "Delete property column", () => Model.DeleteColumn(c));
-            TableCells.Item(menu, "Clear contents", () => Model.ClearColumn(c));
+            TableCells.Item(menu, CadTexts.Get("ui.lookup-table.delete-property-column"), () => Model.DeleteColumn(c));
+            TableCells.Item(menu, CadTexts.Get("ui.lookup-table.clear-contents"), () => Model.ClearColumn(c));
             heading.ContextMenu = menu;
             return heading;
         }
@@ -274,7 +279,7 @@ namespace OpenCAD2D.Wpf
         {
             TextBox box = TableCells.Box(this, column.Unmatched);
             box.Foreground = Theme("GhTextMuted");
-            box.ToolTip = "What the property reads when no row fits";
+            box.ToolTip = CadUiLanguage.Show(CadTexts.Get("ui.lookup-table.tip.what-the-property-reads-when-no"));
             box.TextChanged += (sender, e) => column.Unmatched = box.Text;
             return box;
         }
@@ -282,8 +287,8 @@ namespace OpenCAD2D.Wpf
         private ComboBox Reverse(CadLookupColumn column)
         {
             var box = new ComboBox { Style = (Style)FindResource("GhComboBox") };
-            box.Items.Add("Allow reverse lookup");
-            box.Items.Add("Read only");
+            box.Items.Add(CadTexts.Get("ui.lookup-table.allow-reverse-lookup"));
+            box.Items.Add(CadTexts.Get("ui.lookup-table.read-only"));
             box.SelectedIndex = column.ReverseLookup ? 0 : 1;
             box.SelectionChanged += (sender, e) => column.ReverseLookup = box.SelectedIndex == 0;
             return box;

@@ -82,7 +82,9 @@ namespace OpenCAD2D.Wpf
                 yield break;
             }
 
-            yield return CadPrompt.ForString("Enter name of customization file to load").AllowingSpaces();
+            yield return CadPrompt
+                .ForString(CadTexts.Get("ui.main.enter-name-of-customization-file-to"))
+                .AllowingSpaces();
             string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
             if (typed.Length > 0)
@@ -102,7 +104,9 @@ namespace OpenCAD2D.Wpf
                 yield break;
             }
 
-            yield return CadPrompt.ForString("Enter name of customization group to unload").AllowingSpaces();
+            yield return CadPrompt
+                .ForString(CadTexts.Get("ui.main.enter-name-of-customization-group-to"))
+                .AllowingSpaces();
             string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
             if (typed.Length > 0)
@@ -153,7 +157,10 @@ namespace OpenCAD2D.Wpf
         {
             string path = FindCustomizationFile(typed, document);
             return path == null
-                ? new CadCustomizationResult(false, new[] { "Customization file " + typed + " was not found." })
+                ? new CadCustomizationResult(
+                    false,
+                    new[] { CadTexts.Format("ui.main.customization-file-was-not-found", typed) }
+                )
                 : LoadCustomization(path);
         }
 
@@ -170,6 +177,7 @@ namespace OpenCAD2D.Wpf
                 int at = kept.FindIndex(f => SamePathText(f, result.Replaced ?? result.Group.Path));
                 kept.RemoveAll(f => SamePathText(f, result.Group.Path) || SamePathText(f, result.Replaced));
                 kept.Insert(at < 0 || at > kept.Count ? kept.Count : at, result.Group.Path);
+                // not translated: the reason a log of the settings gives
                 ChangeSettings(s => s.CustomizationFiles = kept, "a customization file was loaded");
 
                 if (shown != null && _selectedTab == null)
@@ -201,15 +209,19 @@ namespace OpenCAD2D.Wpf
 
                 if (gone != null)
                 {
-                    result = new CadCustomizationResult(true, new[] { gone + " will not be loaded again." });
+                    result = new CadCustomizationResult(
+                        true,
+                        new[] { CadTexts.Format("ui.main.will-not-be-loaded-again", gone) }
+                    );
                 }
             }
 
             if (result.Succeeded)
             {
                 ChangeSettings(
+                    // not translated: the reason a log of the settings gives
                     s => s.CustomizationFiles = s.CustomizationFiles.Where(f => !SamePathText(f, gone)).ToList(),
-                    "a customization file was unloaded"
+                    "a customization file was unloaded" // not translated: the reason a log of the settings gives
                 );
             }
 
@@ -247,9 +259,10 @@ namespace OpenCAD2D.Wpf
 
                 if (stale != null)
                 {
+                    // not translated: the reason a log of the settings gives
                     ChangeSettings(
                         s => s.CustomizationFiles = s.CustomizationFiles.Where(f => !SamePathText(f, stale)).ToList(),
-                        "a customization group had two files"
+                        "a customization group had two files" // not translated: the reason a log of the settings gives
                     );
                 }
 

@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-    Title="Text Window"
+    Title="{local:T ui.text.title.text-window}"
     Width="720"
     Height="420"
     MinWidth="320"
@@ -61,18 +61,23 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close  F2"
+                        ToolTip="{local:T ui.text.tip.close-f2}"
                     />
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Copy"
+                        Content="{local:T ui.text.copy}"
                         Padding="12,3"
                         Margin="0,0,8,0"
                         Click="OnCopy"
-                        ToolTip="Copy the text selected, or all of it where none is selected  Ctrl+C"
+                        ToolTip="{local:T ui.text.tip.copy-the-text-selected-or-all}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -98,7 +103,7 @@
                 FontSize="12"
                 FocusVisualStyle="{x:Null}"
                 ContextMenu="{x:Null}"
-                AutomationProperties.Name="Command history"
+                AutomationProperties.Name="{local:T ui.text.reader.command-history}"
             >
                 <TextBox.Resources>
                     <SolidColorBrush

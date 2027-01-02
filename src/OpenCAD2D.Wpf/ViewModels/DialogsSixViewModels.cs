@@ -76,8 +76,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the words of Result.</summary>
         public string Result =>
             _fromFile
-                ? "Inserts the contents of the file into your drawing as a picture, at its own size at the upper left of the view."
-                : "No object type can be made here. Pick Create from File to insert a bitmap or a PNG.";
+                ? CadTexts.Get("ui.dialogs-six.inserts-the-contents-of-the-file")
+                : CadTexts.Get("ui.dialogs-six.no-object-type-can-be-made");
 
         /// <summary>Gets or sets how the window shows the Browse dialog for the job, which sets the job's file name; null for none.</summary>
         public Action<CadExportJob> BrowseFile { get; set; }
@@ -308,20 +308,28 @@ namespace OpenCAD2D.Wpf
         {
             string unreadableNote =
                 _unreadableFolders.Count == 0 ? string.Empty
-                : _unreadableFolders.Count == 1 ? "Could not read backup folder: " + _unreadableFolders[0] + "."
-                : "Could not read backup folders: " + string.Join(", ", _unreadableFolders) + ".";
+                : _unreadableFolders.Count == 1
+                    ? CadTexts.Format("ui.dialogs-six.could-not-read-backup-folder", _unreadableFolders[0])
+                : CadTexts.Format(
+                    "ui.dialogs-six.could-not-read-backup-folders",
+                    string.Join(", ", _unreadableFolders)
+                );
 
             if (_isScanning)
             {
                 string scanning =
-                    _copies.Count == 0 ? "Scanning backup folders..." : "Scanning remaining backup folders...";
-                return unreadableNote.Length == 0 ? scanning : scanning + Environment.NewLine + unreadableNote;
+                    _copies.Count == 0
+                        ? CadTexts.Get("ui.dialogs-six.scanning-backup-folders")
+                        : CadTexts.Get("ui.dialogs-six.scanning-remaining-backup-folders");
+                return unreadableNote.Length == 0
+                    ? scanning
+                    : CadTexts.Join(scanning, Environment.NewLine, unreadableNote);
             }
 
             if (_copies.Count == 0)
             {
-                const string none = "No backup files were found beside the drawings listed.";
-                return unreadableNote.Length == 0 ? none : none + Environment.NewLine + unreadableNote;
+                string none = CadTexts.Get("ui.dialogs-six.no-backup-files-were-found");
+                return unreadableNote.Length == 0 ? none : CadTexts.Join(none, Environment.NewLine, unreadableNote);
             }
 
             return unreadableNote;

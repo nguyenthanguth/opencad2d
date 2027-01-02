@@ -274,9 +274,7 @@ namespace OpenCAD2D.Wpf
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
             int count = value is int n ? Math.Max(0, n - 1) : 0;
-            return count == 1
-                ? "1 layout: show them all"
-                : count.ToString(CultureInfo.InvariantCulture) + " layouts: show them all";
+            return CadTexts.Plural("ui.workspace.layouts-show-them-all", count);
         }
 
         /// <inheritdoc/>

@@ -59,7 +59,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets why the name cannot be used, in a sentence; null where it can.</summary>
         public string Error =>
             CadPlotSettings.CheckPageSetupName(_name)
-            ?? (IsTaken(_name.Trim()) ? "The drawing has a page setup named " + _name.Trim() + " already." : null);
+            ?? (
+                IsTaken(_name.Trim())
+                    ? CadTexts.Format("ui.page-setup-name.the-drawing-has-a-page-setup", _name.Trim())
+                    : null
+            );
 
         /// <summary>Gets whether the name has a fault to show.</summary>
         public bool HasError => Error != null;

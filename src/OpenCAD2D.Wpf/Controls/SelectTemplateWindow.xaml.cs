@@ -48,9 +48,9 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new OpenFileDialog
             {
-                Title = "Select Template",
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.select-template.title.select-template")),
                 CheckFileExists = true,
-                Filter = "Drawing Template (*.dwt)|*.dwt|Drawing (*.dwg)|*.dwg|DXF (*.dxf)|*.dxf",
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.select-template.drawing-template-dwt-dwt-drawing-dwg")),
             };
 
             if (CadShareProbe.Shared.Answers(folder) && Directory.Exists(folder))

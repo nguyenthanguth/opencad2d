@@ -157,7 +157,7 @@ namespace OpenCAD2D
 
             if (versioned ? file.Find("DWF6Version") == null : file._sections.Count == 0)
             {
-                throw new FormatException("The file is no sheet list: it has no [DWF6Version] section.");
+                throw new FormatException(CadTexts.Get("cmd.dsd-file.the-file-is-no-sheet-list"));
             }
 
             return file;

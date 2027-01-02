@@ -137,7 +137,7 @@ namespace OpenCAD2D
 
                     if (divisor == 0.0)
                     {
-                        throw new FormatException("A formula divides by nought.");
+                        throw new FormatException(CadTexts.Get("cmd.field-formula.a-formula-divides-by-nought"));
                     }
 
                     // AutoCAD 2021 always evaluates division in AcExpr as a real (Double), e.g. 8/2 -> 4.000000.
@@ -204,7 +204,7 @@ namespace OpenCAD2D
         {
             if (++_depth > MaxDepth)
             {
-                throw new FormatException("A formula is nested too deep.");
+                throw new FormatException(CadTexts.Get("cmd.field-formula.a-formula-is-nested-too-deep"));
             }
         }
 
@@ -218,7 +218,7 @@ namespace OpenCAD2D
 
                 if (!Take(')'))
                 {
-                    throw new FormatException("A bracket of a formula is not closed.");
+                    throw new FormatException(CadTexts.Get("cmd.field-formula.a-bracket-of-a-formula-is"));
                 }
 
                 return inside;
@@ -255,7 +255,9 @@ namespace OpenCAD2D
                         {
                             if (_holds(row, column))
                             {
-                                throw new FormatException("A formula reads words that are no number.");
+                                throw new FormatException(
+                                    CadTexts.Get("cmd.field-formula.a-formula-reads-words-that-are")
+                                );
                             }
 
                             return 0.0;
@@ -271,8 +273,8 @@ namespace OpenCAD2D
 
                     throw new FormatException(
                         _cell != null
-                            ? "A formula names " + word + ", which is not a cell or a function."
-                            : "A formula names " + name + ", which is not a function."
+                            ? CadTexts.Format("cmd.field-formula.a-formula-names-which-is-not", word)
+                            : CadTexts.Format("cmd.field-formula.a-formula-names-which-is-not-2", name)
                     );
                 }
 
@@ -285,7 +287,7 @@ namespace OpenCAD2D
 
                 if (!Take(')'))
                 {
-                    throw new FormatException("A bracket of a formula is not closed.");
+                    throw new FormatException(CadTexts.Get("cmd.field-formula.a-bracket-of-a-formula-is"));
                 }
 
                 _real = true;
@@ -311,7 +313,7 @@ namespace OpenCAD2D
                 || double.IsInfinity(number)
             )
             {
-                throw new FormatException("A formula expects a number.");
+                throw new FormatException(CadTexts.Get("cmd.field-formula.a-formula-expects-a-number"));
             }
 
             if (_at > mantissaEnd || _text.IndexOf('.', start, _at - start) >= 0)
@@ -374,7 +376,7 @@ namespace OpenCAD2D
 
                 if (!CadTableFormula.TryReference(_text.Substring(start, _at - start), out int row, out int column))
                 {
-                    throw new FormatException("A formula names a cell or a range of cells here.");
+                    throw new FormatException(CadTexts.Get("cmd.field-formula.a-formula-names-a-cell-or"));
                 }
 
                 int lastRow = row;
@@ -398,7 +400,7 @@ namespace OpenCAD2D
                         )
                     )
                     {
-                        throw new FormatException("A range of cells ends at a cell.");
+                        throw new FormatException(CadTexts.Get("cmd.field-formula.a-range-of-cells-ends-at"));
                     }
                 }
 
@@ -436,7 +438,7 @@ namespace OpenCAD2D
 
             if (!Take(')'))
             {
-                throw new FormatException("A bracket of a formula is not closed.");
+                throw new FormatException(CadTexts.Get("cmd.field-formula.a-bracket-of-a-formula-is"));
             }
 
             switch (name)
@@ -446,7 +448,7 @@ namespace OpenCAD2D
                 case "average":
                     if (!any)
                     {
-                        throw new FormatException("A formula takes the average of no number.");
+                        throw new FormatException(CadTexts.Get("cmd.field-formula.a-formula-takes-the-average-of"));
                     }
 
                     double mean = sum / count;
@@ -463,7 +465,7 @@ namespace OpenCAD2D
                     // the app's own over cells that are all empty stays 0.
                     return any || !words && _realCell == null
                         ? sum
-                        : throw new FormatException("A formula adds up no number.");
+                        : throw new FormatException(CadTexts.Get("cmd.field-formula.a-formula-adds-up-no-number"));
             }
         }
 
@@ -508,7 +510,9 @@ namespace OpenCAD2D
                 case "log":
                     return Math.Log10(x);
                 default:
-                    throw new FormatException("A formula names " + name + ", which is not a function.");
+                    throw new FormatException(
+                        CadTexts.Format("cmd.field-formula.a-formula-names-which-is-not-2", name)
+                    );
             }
         }
     }

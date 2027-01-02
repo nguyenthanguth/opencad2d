@@ -25,13 +25,15 @@ namespace OpenCAD2D.Wpf
         // A version starts with a letter, digit or *, never with '-': a word that starts with '-' is an option for pip.
         private const string ClausePattern = @"(?:===|==|!=|<=|>=|~=|<|>)[ \t]*[A-Za-z0-9*][A-Za-z0-9.*+!_-]*";
 
-        private const string NotARequirement = "not a package requirement (a name, [extras], versions and a marker)";
+        private static readonly string NotARequirement = CadTexts.Get(
+            "ui.python-requirement.not-a-package-requirement"
+        );
 
         // The longest marker, with its ;, and the deepest brackets in it.
         private const int MarkerCharacters = 1000;
         private const int MarkerDepth = 32;
 
-        private const string LinkOrPath = "a link or a path is not taken, only the names of packages";
+        private static readonly string LinkOrPath = CadTexts.Get("ui.python-requirement.a-link-or-a-path");
 
         // name, optional [extras], optional version clauses, optional ; marker: the whole line, in ASCII.
         private static readonly Regex Allowed = new Regex(
@@ -133,9 +135,10 @@ namespace OpenCAD2D.Wpf
                 // pip splits the file at more breaks than the two above (a lone \r, \f, \v, \x1c to \x1e, \x85, U+2028, U+2029), so a
                 // line read here as one name can be two lines for pip, the second an option ("evil\f--no-binary evil"). Comments count too.
                 string refused =
-                    lines[i].Any(IsLineBreakOrControl) ? "a control character is not taken"
+                    lines[i].Any(IsLineBreakOrControl)
+                        ? CadTexts.Get("ui.python-requirement.a-control-character-is-not-taken")
                     : lines[i].TrimEnd(' ', '\t').EndsWith("\\", StringComparison.Ordinal)
-                        ? "a line that ends in a backslash is not taken"
+                        ? CadTexts.Get("ui.python-requirement.a-line-that-ends-in-a")
                     : null;
                 string line = Comment.Replace(lines[i], string.Empty).Trim(' ', '\t');
 
@@ -146,7 +149,11 @@ namespace OpenCAD2D.Wpf
 
                 if (refused != null)
                 {
-                    error = "requirements.txt line " + (i + 1).ToString(CultureInfo.InvariantCulture) + ": " + refused;
+                    error = CadTexts.Format(
+                        "ui.python-requirement.requirements-txt-line",
+                        (i + 1).ToString(CultureInfo.InvariantCulture),
+                        refused
+                    );
                     return new PythonRequirement[0];
                 }
 
@@ -197,17 +204,17 @@ namespace OpenCAD2D.Wpf
             // pip reads the words of a line up to the first that starts with '-' as the requirement, and the rest as its options.
             if (line.Split(new[] { ' ', '\t' }).Any(word => word.StartsWith("-", StringComparison.Ordinal)))
             {
-                return "options are not taken";
+                return CadTexts.Get("ui.python-requirement.options-are-not-taken");
             }
 
             if (line.IndexOfAny(new[] { '$', '{', '}' }) >= 0)
             {
-                return "a ${variable} is not taken";
+                return CadTexts.Get("ui.python-requirement.a-is-not-taken");
             }
 
             if (line.Any(c => c > 127))
             {
-                return "only ASCII characters are taken";
+                return CadTexts.Get("ui.python-requirement.only-ascii-characters-are-taken");
             }
 
             string requirement = line.Split(';')[0].Trim();

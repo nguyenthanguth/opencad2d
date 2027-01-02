@@ -154,7 +154,7 @@ namespace OpenCAD2D
         {
             if (!MTextColumns.TryRead(text, out MTextColumns columns))
             {
-                return CadEditResult.Refuse("The grip cannot be dragged.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-grip-cannot-be-dragged"));
             }
 
             CadGrip grip = grips[gripIndex];
@@ -165,7 +165,7 @@ namespace OpenCAD2D
 
             if (!Guard.IsFinite(across) || !Guard.IsFinite(down))
             {
-                return CadEditResult.Refuse("The grip point is not finite.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-grip-point-is-not-finite"));
             }
 
             double least = text.TextHeight;
@@ -235,7 +235,7 @@ namespace OpenCAD2D
 
             if (!Guard.IsFinite(result.ColumnWidth) || !Guard.IsFinite(result.Gutter) || !Guard.IsFinite(result.Height))
             {
-                return CadEditResult.Refuse("The MTEXT column size is not finite.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-mtext-column-size-is-not"));
             }
 
             return Reshape(document, handle, property, was, went, () =>
@@ -436,12 +436,12 @@ namespace OpenCAD2D
         {
             if (!CadMTextEdit.TryGetGripBox(text, out double left, out double bottom, out double right, out double top))
             {
-                return CadEditResult.Refuse("The grip cannot be dragged.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-grip-cannot-be-dragged"));
             }
 
             if (!TryMTextAxes(text, out GeoVector3 alongIt, out GeoVector3 upIt))
             {
-                return CadEditResult.Refuse("The grip cannot be dragged.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-grip-cannot-be-dragged"));
             }
 
             var along = new GeoVector2(alongIt.X, alongIt.Y);
@@ -463,7 +463,7 @@ namespace OpenCAD2D
 
             if (!(width > Tolerance.Default.EqualPoint) || !Guard.IsFinite(width))
             {
-                return CadEditResult.Refuse("An MTEXT needs a box of some width.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.an-mtext-needs-a-box-of"));
             }
 
             // A file before R2007 holds no height of the box: the box keeps its top and bottom there.
@@ -496,7 +496,7 @@ namespace OpenCAD2D
 
             if (!Guard.IsFinite(height) || !Guard.IsFinite(moved.X) || !Guard.IsFinite(moved.Y))
             {
-                return CadEditResult.Refuse("An MTEXT needs a finite box.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.an-mtext-needs-a-finite-box"));
             }
             return Reshape(document, handle, property, was, went, () =>
             {

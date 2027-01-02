@@ -21,19 +21,22 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> NCopy(CadCommandContext c)
         {
             bool bind = c.Remembered(NCopyBindKey, 0.0) != 0.0;
-            c.Write("Current setting: " + (bind ? "Bind" : "Insert"));
+            c.Write(CadTexts.Format("cmd.ncopy.current-setting", bind ? "Bind" : "Insert"));
 
             var picked = new List<CadDocument.NestedObject>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select nested objects to copy", new[] { "Settings" });
+                yield return CadPrompt.ForEntity(
+                    CadTexts.Get("cmd.ncopy.select-nested-objects-to-copy"),
+                    new[] { "Settings" }
+                );
 
                 if (c.Input.Is("Settings"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter setting for copying nested objects",
+                        CadTexts.Get("cmd.ncopy.enter-setting-for-copying-nested-objects"),
                         new[] { "Insert", "Bind" },
                         bind ? "Bind" : "Insert"
                     );
@@ -44,7 +47,7 @@ namespace OpenCAD2D
                         c.Remember(NCopyBindKey, bind ? 1.0 : 0.0);
                     }
 
-                    c.Write("Current setting: " + (bind ? "Bind" : "Insert"));
+                    c.Write(CadTexts.Format("cmd.ncopy.current-setting", bind ? "Bind" : "Insert"));
                     continue;
                 }
 
@@ -71,8 +74,12 @@ namespace OpenCAD2D
                     picked.Add(found);
                     c.Write(
                         picked.Count == 1
-                            ? "1 found"
-                            : "1 found, " + picked.Count.ToString(CultureInfo.InvariantCulture) + " total"
+                            ? CadCommandContext.Found(1)
+                            : CadTexts.Join(
+                                CadCommandContext.Found(1),
+                                ", ",
+                                CadTexts.Format("cmd.common.total", picked.Count.ToString(CultureInfo.InvariantCulture))
+                            )
                     );
                 }
             }
@@ -82,16 +89,16 @@ namespace OpenCAD2D
 
             if (invalid > 0)
             {
-                c.Write(invalid.ToString(CultureInfo.InvariantCulture) + " objects were invalid for COPY");
+                c.Write(CadTexts.Plural("cmd.ncopy.objects-were-invalid-for-copy", invalid));
             }
 
             if (sources.Count == 0)
             {
-                c.Write("No valid objects selected for NCOPY.");
+                c.Write(CadTexts.Get("cmd.ncopy.no-valid-objects-selected-for-ncopy"));
                 yield break;
             }
 
-            c.Write(sources.Count.ToString(CultureInfo.InvariantCulture) + " object(s) copied.");
+            c.Write(CadTexts.Plural("cmd.ncopy.object-s-copied", sources.Count));
 
             foreach (
                 CadPrompt prompt in CopyToPoints(

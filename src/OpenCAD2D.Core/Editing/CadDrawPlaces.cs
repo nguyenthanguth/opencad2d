@@ -119,14 +119,14 @@ namespace OpenCAD2D
                 _after.Values.SelectMany(pieces => pieces).Select(piece => piece.Key),
                 StringComparer.OrdinalIgnoreCase
             );
-            var ordered = new List<DxfEntity>(_drawn.Count + moved.Count);
+            var ordered = new List<KeyValuePair<string, DxfEntity>>(_drawn.Count + moved.Count);
             bool below = false;
             bool past = false;
 
             // An object and after it what takes its place, and what takes the place of that in turn.
             void Put(KeyValuePair<string, DxfEntity> entity)
             {
-                ordered.Add(entity.Value);
+                ordered.Add(entity);
 
                 if (_after.TryGetValue(entity.Key, out List<KeyValuePair<string, DxfEntity>> pieces))
                 {
@@ -157,11 +157,11 @@ namespace OpenCAD2D
             {
                 ulong last = 0;
 
-                foreach (DxfEntity entity in ordered)
+                foreach (KeyValuePair<string, DxfEntity> entity in ordered)
                 {
-                    if (moved.Contains(entity.Handle))
+                    if (entity.Value.Handle != null && moved.Contains(entity.Key))
                     {
-                        ulong number = ulong.Parse(entity.Handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                        ulong number = ulong.Parse(entity.Key, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
                         below |= number < last;
                         last = number;
                     }
@@ -182,7 +182,7 @@ namespace OpenCAD2D
 
             if (moves == null || moves.Count > MostMoves)
             {
-                order.SetFullDrawOrder(ordered);
+                order.SetFullDrawOrder(ordered.ConvertAll(entity => entity.Value));
             }
             else
             {
@@ -215,7 +215,11 @@ namespace OpenCAD2D
         // The moves that give the order wanted, the objects not moved being in it already; null where nothing stays to move
         // them against. A move keeps the objects it takes in the order they are drawn in now, which for new ones is that of
         // their handles: a stretch of them is one move as long as their handles rise.
-        private List<Move> MovesInto(DxfDatabase database, List<DxfEntity> ordered, HashSet<string> moved)
+        private List<Move> MovesInto(
+            DxfDatabase database,
+            List<KeyValuePair<string, DxfEntity>> ordered,
+            HashSet<string> moved
+        )
         {
             var moves = new List<Move>();
             Move open = null;
@@ -223,13 +227,13 @@ namespace OpenCAD2D
             DxfEntity previous = null;
             ulong last = 0;
 
-            foreach (DxfEntity entity in ordered)
+            foreach (KeyValuePair<string, DxfEntity> entity in ordered)
             {
-                string handle = entity.Handle;
+                string handle = entity.Key;
                 bool made = moved.Contains(handle);
 
                 // An object whose place is taken, and a new one, may have been erased or handed over since: looked up anew.
-                DxfEntity now = made || _after.ContainsKey(handle) ? database.EntityByHandle(handle) : entity;
+                DxfEntity now = made || _after.ContainsKey(handle) ? database.EntityByHandle(handle) : entity.Value;
 
                 if (now == null || now.IsErased)
                 {
@@ -303,7 +307,7 @@ namespace OpenCAD2D
 
         private void Record(CadEditScope s) =>
             s.Record(
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Draw order", null, "Above")
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Draw order", null, "Above") // not translated: the name of an edit, read by programs
                 {
                     Space = _space.Name,
                     ReordersSpace = true,

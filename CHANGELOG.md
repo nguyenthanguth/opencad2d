@@ -4,6 +4,50 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+## 8.0.0 (2027-01-02)
+
+The app, its setup and its command line speak ten languages; drawings, commands and programs stay as they are.
+
+**NEW.** The app speaks ten languages: English, 简体中文, Español, Português (Brasil), Français, Deutsch, 日本語, 한국어,
+Русский and Tiếng Việt. Options, tab OpenCAD2D, starts with **Language**, the ten by their own names. Apply or OK changes the
+window at once, with no restart, and neither the drawing nor the command running is touched. A first start takes the language
+of Windows; a machine with settings from an earlier version stays English until its user chooses. The ribbon, the menus, the
+tooltips, the palettes, the dialogs, the messages and what the command line explains are translated. Command names, aliases,
+variables and option keywords (`[Close/Undo]`) stay English, and so does everything written into a drawing and everything
+AutoLISP, scripts, Remote, MCP, Python and plugins read: 492 commands and 60 mixed sessions gave the same answers and the same
+DXF in each language, but for the clocks. A text not translated is shown in English. The columns of LIST, STATUS, TIME,
+-UNITS, MASSPROP and the other listings are straight in each language, measured by the font of the command line, and TIME
+writes its dates as the language does.
+
+**NEW.** The setup speaks the same ten languages, that of Windows by itself, and the setup of an update the app starts that of
+the app.
+
+**CHANGED.** The release is compiled ahead: the app started with a drawing of 40 000 objects is ready in 1.75 s for 2.01 s, the
+first start after a setup in 2.3 s for 2.7 s, and a start with no drawing takes 1.3 s as before (medians of five in a Windows
+Sandbox). The setup is 130 MB for 100 MB and the program folder 82 MB larger.
+
+**BREAKING.** Some public constants of OpenCAD2D.Core and the app that hold a sentence (titles and messages) are `static readonly` now: code
+that uses them in an attribute, a `case` or a `const` of its own has to be changed, and all other code compiled again.
+
+**FIXED.** A contextual ribbon tab (Hatch, Table Cell, Image, PDF Underlay, Array, Block Editor) wider than the window
+scrolls across, by the bar under it or the mouse wheel, so that every button can be reached.
+
+**FIXED.** The words of the check boxes on the Hatch, Image, PDF Underlay and Array tabs are light on the dark ribbon; they
+were black.
+
+**FIXED.** In Purge, the names of what can be purged are light on the dark list; they were black.
+
+**FIXED.** The Remove button of the tab stops in Paragraph can be seen: it went past the edge of its group, and now stands on
+a second line.
+
+**FIXED.** TRIM by a fence no longer stops at "Value cannot be null." where the fence cuts a piece it has just made.
+
+**FIXED.** HATCH and BOUNDARY no longer run out of memory when a point is picked beside a MINSERT whose many cells overlap one
+another: only the cells near the area are traced.
+
+**FIXED.** The description of SECURELOAD says what its values do: 1 asks before it loads a file from outside the trusted
+folders, 2 loads only from the trusted folders.
+
 ## 7.1.0 (2027-01-01)
 
 U, REDO and layers switched are quick on very large drawings, and a layer that is off hides what lies on it alone, as in

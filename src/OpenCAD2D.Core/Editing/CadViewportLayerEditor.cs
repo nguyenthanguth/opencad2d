@@ -214,7 +214,9 @@ namespace OpenCAD2D
                     || (!allowPaperViewport && viewport.Number == 1)
                 )
                 {
-                    return CadEditResult.Refuse("The drawing has no viewport " + handle + ".");
+                    return CadEditResult.Refuse(
+                        CadTexts.Format("error.viewport-layer-editor.the-drawing-has-no-viewport", handle)
+                    );
                 }
 
                 string was = Frozen(viewport);
@@ -237,7 +239,7 @@ namespace OpenCAD2D
                         new CadEditRecord(
                             CadEditRecordKind.PropertyChanged,
                             viewport.Handle,
-                            "VP Freeze",
+                            "VP Freeze", // not translated: the name of an edit, read by programs
                             was,
                             Joined(Planned(viewport, frozenNames, thawedNames))
                         )
@@ -349,7 +351,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        "New VP Freeze " + layer,
+                        "New VP Freeze " + layer, // not translated: the name of an edit, read by programs
                         document.Database.LayerTable[layer].ViewportVisibilityDefault ? "Yes" : "No",
                         frozen ? "Yes" : "No"
                     )
@@ -422,7 +424,7 @@ namespace OpenCAD2D
             {
                 if (string.IsNullOrWhiteSpace(layer))
                 {
-                    refusals.Add("A layer needs a name.");
+                    refusals.Add(CadTexts.Get("cmd.viewport-layer-editor.a-layer-needs-a-name"));
                     continue;
                 }
 
@@ -430,14 +432,14 @@ namespace OpenCAD2D
 
                 if (!CadLayerEditor.IsLayerName(trimmed))
                 {
-                    refusals.Add("Invalid layer name.");
+                    refusals.Add(CadTexts.Get("cmd.common.invalid-layer-name"));
                 }
                 else if (
                     document.Database.LayerTable.Has(trimmed)
                     || added.Exists(n => string.Equals(n, trimmed, StringComparison.OrdinalIgnoreCase))
                 )
                 {
-                    refusals.Add("Layer \"" + trimmed + "\" already exists.");
+                    refusals.Add(CadTexts.Format("cmd.viewport-layer-editor.layer-already-exists", trimmed));
                 }
                 else
                 {
@@ -455,7 +457,7 @@ namespace OpenCAD2D
             foreach (string layer in added)
             {
                 records.Add(
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layer", null, layer)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layer", null, layer) // not translated: the name of an edit, read by programs
                     {
                         AddsLayer = true,
                     }
@@ -471,7 +473,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.PropertyChanged,
                         viewport.Handle,
-                        "VP Freeze",
+                        "VP Freeze", // not translated: the name of an edit, read by programs
                         Frozen(viewport),
                         Joined(Planned(viewport, added, true))
                     )
@@ -525,15 +527,13 @@ namespace OpenCAD2D
 
             if (color == null || (!color.IsByAci && !color.IsByColor))
             {
-                return CadEditResult.Refuse(
-                    "A layer's colour in a viewport is one of the index, 1 to 255, or a true colour; not ByLayer or ByBlock."
-                );
+                return CadEditResult.Refuse(CadTexts.Get("error.viewport-layer-editor.a-layers-colour-in-a-viewport"));
             }
 
             if (color.IsByColor && !document.Database.File.TakesTrueColours)
             {
                 return CadEditResult.Refuse(
-                    "A drawing older than AutoCAD 2004 has no true colours: pick a colour of the index."
+                    CadTexts.Get("error.viewport-layer-editor.a-drawing-older-than-autocad-2004")
                 );
             }
 
@@ -541,7 +541,7 @@ namespace OpenCAD2D
                 document,
                 viewports,
                 layers,
-                "VP Color",
+                "VP Color", // not translated: the name of an edit, read by programs
                 l => l.Color.ToString(),
                 color.ToString(),
                 l => l.Color = color
@@ -580,14 +580,14 @@ namespace OpenCAD2D
             )
             {
                 return CadEditResult.Refuse(
-                    "A layer's linetype in a viewport is one of the drawing's linetypes, not ByLayer or ByBlock."
+                    CadTexts.Get("error.viewport-layer-editor.a-layers-linetype-in-a-viewport")
                 );
             }
 
             if (!CadLinetypes.CanBeGiven(document.Database, wanted))
             {
                 return CadEditResult.Refuse(
-                    "The drawing has no linetype \"" + wanted + "\": load it into the drawing first."
+                    CadTexts.Format("error.viewport-layer-editor.the-drawing-has-no-linetype-load", wanted)
                 );
             }
 
@@ -595,7 +595,7 @@ namespace OpenCAD2D
                 document,
                 viewports,
                 layers,
-                "VP Linetype",
+                "VP Linetype", // not translated: the name of an edit, read by programs
                 l => l.Linetype,
                 wanted,
                 l => l.Linetype = wanted
@@ -637,7 +637,7 @@ namespace OpenCAD2D
             )
             {
                 return CadEditResult.Refuse(
-                    "A layer's lineweight in a viewport is Default or one of AutoCAD's widths, not ByLayer or ByBlock."
+                    CadTexts.Get("error.viewport-layer-editor.a-layers-lineweight-in-a-viewport")
                 );
             }
 
@@ -645,7 +645,7 @@ namespace OpenCAD2D
                 document,
                 viewports,
                 layers,
-                "VP Lineweight",
+                "VP Lineweight", // not translated: the name of an edit, read by programs
                 l => l.LineWeight.ToString(),
                 lineWeight.ToString(),
                 l => l.LineWeight = lineWeight
@@ -681,19 +681,23 @@ namespace OpenCAD2D
 
             if (!transparency.IsByAlpha || CadLayerEditor.TransparencyPercent(transparency) > 90)
             {
-                return CadEditResult.Refuse("A layer's transparency in a viewport is from 0 to 90 per cent.");
+                return CadEditResult.Refuse(
+                    CadTexts.Get("error.viewport-layer-editor.a-layers-transparency-in-a-viewport")
+                );
             }
 
             if (string.CompareOrdinal(document.Database.Version, "AC1018") < 0)
             {
-                return CadEditResult.Refuse("A drawing older than AutoCAD 2004 has no transparency.");
+                return CadEditResult.Refuse(
+                    CadTexts.Get("error.viewport-layer-editor.a-drawing-older-than-autocad-2004-2")
+                );
             }
 
             return Override(
                 document,
                 viewports,
                 layers,
-                "VP Transparency",
+                "VP Transparency", // not translated: the name of an edit, read by programs
                 l => l.Transparency.ToString(),
                 transparency.ToString(),
                 l => l.Transparency = transparency
@@ -732,9 +736,7 @@ namespace OpenCAD2D
 
             if (document.Database.PlotStyleMode)
             {
-                return CadEditResult.Refuse(
-                    "The drawing plots by colour (a CTB table): a layer takes no plot style of its own."
-                );
+                return CadEditResult.Refuse(CadTexts.Get("error.viewport-layer-editor.the-drawing-plots-by-colour-a"));
             }
 
             string wanted = (plotStyle ?? string.Empty).Trim();
@@ -742,14 +744,16 @@ namespace OpenCAD2D
 
             if (set == null)
             {
-                return CadEditResult.Refuse("The drawing has no plot style \"" + wanted + "\".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.viewport-layer-editor.the-drawing-has-no-plot-style", wanted)
+                );
             }
 
             return Override(
                 document,
                 viewports,
                 layers,
-                "VP Plot Style",
+                "VP Plot Style", // not translated: the name of an edit, read by programs
                 l => l.PlotStyleName,
                 set,
                 l => l.PlotStyleName = set
@@ -873,8 +877,8 @@ namespace OpenCAD2D
             new CadEditRecord(
                 CadEditRecordKind.TableChanged,
                 null,
-                "Remove viewport overrides of " + record.Name,
-                viewport ?? "All viewports",
+                "Remove viewport overrides of " + record.Name, // not translated: the name of an edit, read by programs
+                viewport ?? "All viewports", // not translated: the name of an edit, read by programs
                 null
             )
             {
@@ -955,7 +959,7 @@ namespace OpenCAD2D
                             new CadEditRecord(
                                 CadEditRecordKind.TableChanged,
                                 null,
-                                "Remove VP " + property + " override of " + record.Name,
+                                "Remove VP " + property + " override of " + record.Name, // not translated: the name of an edit, read by programs
                                 target.Handle,
                                 null
                             )
@@ -1103,7 +1107,7 @@ namespace OpenCAD2D
                             new CadEditRecord(
                                 CadEditRecordKind.PropertyChanged,
                                 viewport.Handle,
-                                "VP Freeze",
+                                "VP Freeze", // not translated: the name of an edit, read by programs
                                 Frozen(viewport),
                                 Joined(Planned(viewport, names, false))
                             )
@@ -1227,7 +1231,7 @@ namespace OpenCAD2D
             List<DxfViewport> targets = LayoutViewportsOf(
                 document,
                 viewports,
-                " of a layout to override a layer in.",
+                CadTexts.Get("error.viewport-layer-editor.of-a-layout-to-override-a"),
                 out refused
             );
 
@@ -1246,7 +1250,7 @@ namespace OpenCAD2D
                         new CadEditRecord(
                             CadEditRecordKind.TableChanged,
                             null,
-                            what + " of " + layer + " in " + target.Handle,
+                            what + " of " + layer + " in " + target.Handle, // not translated: the name of an edit, read by programs
                             old(document.Database.LayerTable[layer].GetViewportOverrides(target)),
                             value
                         )
@@ -1297,7 +1301,9 @@ namespace OpenCAD2D
             {
                 if (!(document.FindEntity(handle) is DxfViewport viewport) || viewport.IsErased)
                 {
-                    refused = CadEditResult.Refuse("The drawing has no viewport " + handle + ending);
+                    refused = CadEditResult.Refuse(
+                        CadTexts.Format("error.viewport-layer-editor.the-drawing-has-no-viewport-2", handle, ending)
+                    );
                     return null;
                 }
 
@@ -1355,7 +1361,7 @@ namespace OpenCAD2D
                 string.IsNullOrWhiteSpace(name) || !document.Database.LayerTable.Has(name.Trim())
                     ? null
                     : document.Database.LayerTable[name.Trim()];
-            refused = layer == null ? CadEditResult.Refuse("Cannot find layer \"" + name + "\".") : null;
+            refused = layer == null ? CadEditResult.Refuse(CadTexts.Format("cmd.common.layer-not-found", name)) : null;
             return layer;
         }
     }

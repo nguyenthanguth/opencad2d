@@ -83,7 +83,7 @@ namespace OpenCAD2D
 
             if (kind == CadDesignCenterKind.Xrefs)
             {
-                failed.Add("An external reference is attached, not copied: Attach as Xref places it.");
+                failed.Add(CadTexts.Get("cmd.design-center.an-external-reference-is-attached-not"));
                 return new CadDesignCenterResult(added, kept, failed);
             }
 
@@ -105,7 +105,7 @@ namespace OpenCAD2D
 
                     if (!Has(from.Database, kind, name))
                     {
-                        failed.Add("The drawing " + from.Name + " has no " + Noun(kind) + " \"" + name + "\".");
+                        failed.Add(HasNo(kind, from.Name, name));
                         continue;
                     }
 
@@ -113,7 +113,7 @@ namespace OpenCAD2D
 
                     if (!result.Succeeded)
                     {
-                        failed.Add("Cannot add " + Noun(kind) + " \"" + name + "\": " + result.Message);
+                        failed.Add(CannotAdd(kind, name, result.Message));
                     }
                 }
             }
@@ -186,6 +186,56 @@ namespace OpenCAD2D
             }
         }
 
+        private static string HasNo(CadDesignCenterKind kind, string drawing, string name)
+        {
+            switch (kind)
+            {
+                case CadDesignCenterKind.Blocks:
+                    return CadTexts.Format("cmd.design-center.has-no-block", drawing, name);
+                case CadDesignCenterKind.Dimstyles:
+                    return CadTexts.Format("cmd.design-center.has-no-dimension-style", drawing, name);
+                case CadDesignCenterKind.Layers:
+                    return CadTexts.Format("cmd.design-center.has-no-layer", drawing, name);
+                case CadDesignCenterKind.Layouts:
+                    return CadTexts.Format("cmd.design-center.has-no-layout", drawing, name);
+                case CadDesignCenterKind.Linetypes:
+                    return CadTexts.Format("cmd.design-center.has-no-linetype", drawing, name);
+                case CadDesignCenterKind.Multileaderstyles:
+                    return CadTexts.Format("cmd.design-center.has-no-multileader-style", drawing, name);
+                case CadDesignCenterKind.Tablestyles:
+                    return CadTexts.Format("cmd.design-center.has-no-table-style", drawing, name);
+                case CadDesignCenterKind.Textstyles:
+                    return CadTexts.Format("cmd.design-center.has-no-text-style", drawing, name);
+                default:
+                    return CadTexts.Format("cmd.design-center.has-no-external-reference", drawing, name);
+            }
+        }
+
+        private static string CannotAdd(CadDesignCenterKind kind, string name, string why)
+        {
+            switch (kind)
+            {
+                case CadDesignCenterKind.Blocks:
+                    return CadTexts.Format("cmd.design-center.cannot-add-block", name, why);
+                case CadDesignCenterKind.Dimstyles:
+                    return CadTexts.Format("cmd.design-center.cannot-add-dimension-style", name, why);
+                case CadDesignCenterKind.Layers:
+                    return CadTexts.Format("cmd.design-center.cannot-add-layer", name, why);
+                case CadDesignCenterKind.Layouts:
+                    return CadTexts.Format("cmd.design-center.cannot-add-layout", name, why);
+                case CadDesignCenterKind.Linetypes:
+                    return CadTexts.Format("cmd.design-center.cannot-add-linetype", name, why);
+                case CadDesignCenterKind.Multileaderstyles:
+                    return CadTexts.Format("cmd.design-center.cannot-add-multileader-style", name, why);
+                case CadDesignCenterKind.Tablestyles:
+                    return CadTexts.Format("cmd.design-center.cannot-add-table-style", name, why);
+                case CadDesignCenterKind.Textstyles:
+                    return CadTexts.Format("cmd.design-center.cannot-add-text-style", name, why);
+                default:
+                    return CadTexts.Format("cmd.design-center.cannot-add-external-reference", name, why);
+            }
+        }
+
         private static string Noun(CadDesignCenterKind kind)
         {
             switch (kind)
@@ -193,7 +243,7 @@ namespace OpenCAD2D
                 case CadDesignCenterKind.Blocks:
                     return "block";
                 case CadDesignCenterKind.Dimstyles:
-                    return "dimension style";
+                    return "dimension style"; // not translated: the name of an edit, or a word a sentence is chosen by
                 case CadDesignCenterKind.Layers:
                     return "layer";
                 case CadDesignCenterKind.Layouts:
@@ -201,13 +251,13 @@ namespace OpenCAD2D
                 case CadDesignCenterKind.Linetypes:
                     return "linetype";
                 case CadDesignCenterKind.Multileaderstyles:
-                    return "multileader style";
+                    return "multileader style"; // not translated: the name of an edit, or a word a sentence is chosen by
                 case CadDesignCenterKind.Tablestyles:
-                    return "table style";
+                    return "table style"; // not translated: the name of an edit, or a word a sentence is chosen by
                 case CadDesignCenterKind.Textstyles:
-                    return "text style";
+                    return "text style"; // not translated: the name of an edit, or a word a sentence is chosen by
                 default:
-                    return "external reference";
+                    return "external reference"; // not translated: the name of an edit, or a word a sentence is chosen by
             }
         }
 
@@ -235,7 +285,7 @@ namespace OpenCAD2D
                     );
                     break;
                 case CadDesignCenterKind.Textstyles:
-                    result = document.ApplyEdit("ADCENTER", Table("Text style", name), s =>
+                    result = document.ApplyEdit("ADCENTER", Table("Text style", name), s => // not translated: the name of an edit, or a word a sentence is chosen by
                         CadSymbolCopy.TextStyle(s.Database, source, name)
                     );
                     break;
@@ -286,7 +336,7 @@ namespace OpenCAD2D
         }
 
         private static CadEditRecord[] Table(string what, string name) =>
-            new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Add " + what, null, name) };
+            new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Add " + what, null, name) }; // not translated: the name of an edit, read by programs
 
         /// <summary>A layer made in the target of the source layer's settings, its linetype copied where the target has none.</summary>
         internal static void CopyLayer(DxfDatabase target, DxfDatabase source, string name)
@@ -346,7 +396,7 @@ namespace OpenCAD2D
                 )
             )
             {
-                document.ApplyEdit("ADCENTER", Table("Text style", style), s =>
+                document.ApplyEdit("ADCENTER", Table("Text style", style), s => // not translated: the name of an edit, or a word a sentence is chosen by
                     CadSymbolCopy.TextStyle(s.Database, source, style)
                 );
             }

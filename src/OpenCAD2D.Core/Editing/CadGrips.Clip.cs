@@ -142,7 +142,7 @@ namespace OpenCAD2D
 
             if (shape == null || vertex < 0 || vertex >= shape.Vertices.Count)
             {
-                return CadEditResult.Refuse("The reference has no clip boundary.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-reference-has-no-clip-boundary"));
             }
 
             GeoPoint3 now = insert.ClipPointInWorld(shape.Filter, shape.Vertices[vertex]);
@@ -183,7 +183,7 @@ namespace OpenCAD2D
 
             if (shape == null)
             {
-                refusal = "The clip boundary cannot be moved.";
+                refusal = CadTexts.Get("error.grips.the-clip-boundary-cannot-be-moved");
                 return false;
             }
 
@@ -208,7 +208,7 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    refusal = "The clip boundary cannot be moved in this plane.";
+                    refusal = CadTexts.Get("error.grips.the-clip-boundary-cannot-be-moved-2");
                     return false;
                 }
 
@@ -217,7 +217,7 @@ namespace OpenCAD2D
 
             if (movedMap.Count == 0)
             {
-                refusal = "The clip boundary cannot be moved.";
+                refusal = CadTexts.Get("error.grips.the-clip-boundary-cannot-be-moved");
                 return false;
             }
 
@@ -246,7 +246,7 @@ namespace OpenCAD2D
 
                 if (Math.Abs(x1 - x0) <= least || Math.Abs(y1 - y0) <= least)
                 {
-                    refusal = "Boundaries with zero area are not acceptable.";
+                    refusal = CadTexts.Get("error.grips.boundaries-with-zero-area-are-not");
                     return false;
                 }
 
@@ -269,7 +269,7 @@ namespace OpenCAD2D
 
             if (Math.Abs(area / 2.0) <= least)
             {
-                refusal = "Boundaries with zero area are not acceptable.";
+                refusal = CadTexts.Get("error.grips.boundaries-with-zero-area-are-not");
                 return false;
             }
 
@@ -415,35 +415,35 @@ namespace OpenCAD2D
 
             if (entity == null)
             {
-                return CadEditResult.Refuse("The drawing has no block reference " + handle + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.grips.the-drawing-has-no-block-reference", handle));
             }
 
             if (CadLayerEditor.IsLocked(document.Database, entity.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             IReadOnlyList<CadGrip> grips = Shown(document, entity);
 
             if (gripIndex < 0 || gripIndex >= grips.Count || grips[gripIndex].Kind != CadGripKind.ClipFlip)
             {
-                return CadEditResult.Refuse("The grip is not the arrow of a clip boundary.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-grip-is-not-the-arrow"));
             }
 
             if (entity is DxfRasterImage raster && !(raster is DxfWipeout))
             {
                 if (!raster.IsClipInverted && !document.Database.File.Supports(1024))
                 {
-                    return CadEditResult.Refuse("Inverted image clipping requires R2010 or later.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.grips.inverted-image-clipping-requires-r2010-or"));
                 }
 
                 bool wasInverted = raster.IsClipInverted;
                 return Reshape(
                     document,
                     handle,
-                    "Grip " + gripIndex,
-                    wasInverted ? "Inside mode" : "Outside mode",
-                    wasInverted ? "Outside mode" : "Inside mode",
+                    "Grip " + gripIndex, // not translated: the name of an edit, read by programs
+                    wasInverted ? "Inside mode" : "Outside mode", // not translated: the name of an edit, read by programs
+                    wasInverted ? "Outside mode" : "Inside mode", // not translated: the name of an edit, read by programs
                     () =>
                     {
                         ((DxfRasterImage)document.FindEntity(handle)).IsClipInverted = !wasInverted;
@@ -458,9 +458,9 @@ namespace OpenCAD2D
                 return Reshape(
                     document,
                     handle,
-                    "Grip " + gripIndex,
-                    wasInverted ? "Inside mode" : "Outside mode",
-                    wasInverted ? "Outside mode" : "Inside mode",
+                    "Grip " + gripIndex, // not translated: the name of an edit, read by programs
+                    wasInverted ? "Inside mode" : "Outside mode", // not translated: the name of an edit, read by programs
+                    wasInverted ? "Outside mode" : "Inside mode", // not translated: the name of an edit, read by programs
                     () =>
                     {
                         ((DxfPdfUnderlay)document.FindEntity(handle)).IsClipInverted = !wasInverted;
@@ -471,7 +471,7 @@ namespace OpenCAD2D
 
             if (!(entity is DxfBlockReference insert))
             {
-                return CadEditResult.Refuse("The drawing has no block reference " + handle + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.grips.the-drawing-has-no-block-reference", handle));
             }
 
             ClipShape shape = ReadClip(insert);
@@ -480,9 +480,9 @@ namespace OpenCAD2D
             return Reshape(
                 document,
                 handle,
-                "Grip " + gripIndex,
-                inverted ? "Inside mode" : "Outside mode",
-                inverted ? "Outside mode" : "Inside mode",
+                "Grip " + gripIndex, // not translated: the name of an edit, read by programs
+                inverted ? "Inside mode" : "Outside mode", // not translated: the name of an edit, read by programs
+                inverted ? "Outside mode" : "Inside mode", // not translated: the name of an edit, read by programs
                 () =>
                 {
                     var written = (DxfBlockReference)document.FindEntity(handle);

@@ -26,9 +26,8 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new Microsoft.Win32.OpenFileDialog
                 {
-                    Filter =
-                        "Standards and drawings (*.dws;*.dwg;*.dwt;*.dxf)|*.dws;*.dwg;*.dwt;*.dxf|Standards (*.dws)|*.dws|Drawing (*.dwg)|*.dwg|Template (*.dwt)|*.dwt|DXF (*.dxf)|*.dxf|All files (*.*)|*.*",
-                    Title = "Select Drawing File",
+                    Filter = CadUiLanguage.Show(CadTexts.Get("ui.layer-translator.standards-and-drawings-dws-dwg-dwt")),
+                    Title = CadUiLanguage.Show(CadTexts.Get("ui.layer-translator.title.select-drawing-file")),
                 };
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;
             };
@@ -36,8 +35,8 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new Microsoft.Win32.SaveFileDialog
                 {
-                    Filter = "Standards (*.dws)|*.dws|Drawing (*.dwg)|*.dwg|DXF (*.dxf)|*.dxf",
-                    Title = "Save Layer Mappings",
+                    Filter = CadUiLanguage.Show(CadTexts.Get("ui.layer-translator.standards-dws-dws-drawing-dwg-dwg")),
+                    Title = CadUiLanguage.Show(CadTexts.Get("ui.layer-translator.title.save-layer-mappings")),
                     FileName = "Layers.dws",
                 };
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;

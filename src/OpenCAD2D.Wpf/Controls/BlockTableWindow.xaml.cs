@@ -61,8 +61,13 @@ namespace OpenCAD2D.Wpf
             }
 
             model.ConfirmClose = text =>
-                MessageBox.Show(dialog, text, model.Title, MessageBoxButton.YesNo, MessageBoxImage.Warning)
-                == MessageBoxResult.Yes;
+                MessageBox.Show(
+                    dialog,
+                    CadUiLanguage.Show(text),
+                    CadUiLanguage.Show(model.Title),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning
+                ) == MessageBoxResult.Yes;
             dialog.ShowDialog();
         }
 
@@ -142,15 +147,23 @@ namespace OpenCAD2D.Wpf
             heading.MouseDown += (sender, e) => Choose(c);
             var menu = new ContextMenu();
             menu.Opened += (sender, e) => Choose(c);
-            TableCells.Item(menu, "Sort", () => Model.Sort(c));
-            TableCells.Item(menu, "Move left", () => Model.MoveColumn(c, -1));
-            TableCells.Item(menu, "Move right", () => Model.MoveColumn(c, 1));
+            TableCells.Item(menu, CadUiLanguage.Show(CadTexts.Get("ui.block-table.sort")), () => Model.Sort(c));
+            TableCells.Item(menu, CadUiLanguage.Show(CadTexts.Get("ui.block-table.move-left")), () =>
+                Model.MoveColumn(c, -1)
+            );
+            TableCells.Item(menu, CadUiLanguage.Show(CadTexts.Get("ui.block-table.move-right")), () =>
+                Model.MoveColumn(c, 1)
+            );
             menu.Items.Add(new Separator());
-            TableCells.Item(menu, "Delete property column", () => Model.DeleteColumn(c));
+            TableCells.Item(menu, CadUiLanguage.Show(CadTexts.Get("ui.block-table.delete-property-column")), () =>
+                Model.DeleteColumn(c)
+            );
 
             if (!column.IsReadOnly)
             {
-                TableCells.Item(menu, "Clear contents", () => Model.ClearColumn(c));
+                TableCells.Item(menu, CadUiLanguage.Show(CadTexts.Get("ui.block-table.clear-contents")), () =>
+                    Model.ClearColumn(c)
+                );
             }
 
             heading.ContextMenu = menu;
@@ -266,8 +279,11 @@ namespace OpenCAD2D.Wpf
             bool any = _column >= 0 && _column < _built.Count;
             DefaultBox.IsEnabled = any;
             DefaultList.IsEnabled = any;
-            DefaultBox.Text = any ? Model.DefaultOf(_column) : BlockTableViewModel.LastValue;
-            DefaultBox.ToolTip = any ? "Of the column " + _built[_column].Name : null;
+            // "Last Value" is shown in the language; SetDefault takes the word back as it was shown.
+            DefaultBox.Text = CadUiLanguage.Show(any ? Model.DefaultOf(_column) : Model.LastValueShown);
+            DefaultBox.ToolTip = any
+                ? CadUiLanguage.Show(CadTexts.Format("ui.block-table.tip.of-the-column", _built[_column].Name))
+                : null;
         }
 
         private void CommitDefault()
@@ -284,9 +300,10 @@ namespace OpenCAD2D.Wpf
 
             foreach (string choice in Model.DefaultChoices(_column))
             {
-                TableCells.Item(menu, choice.Replace("_", "__"), () =>
+                string shown = CadUiLanguage.Show(choice);
+                TableCells.Item(menu, shown.Replace("_", "__"), () =>
                 {
-                    DefaultBox.Text = choice;
+                    DefaultBox.Text = shown;
                     CommitDefault();
                 });
             }

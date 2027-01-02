@@ -136,7 +136,7 @@ namespace OpenCAD2D
         private string _preset = "Assembly";
         private string _sheetSize = "A2";
         private string _orientation = "Landscape";
-        private string _projection = "Third angle";
+        private string _projection = "Third angle"; // not translated: a value the settings file keeps
         private int _coordinateDecimals = 2;
         private int _dimensionDecimals;
         private int _angleDecimals = 1;
@@ -175,7 +175,7 @@ namespace OpenCAD2D
         private int _secureLoad = 1;
         private string _trustedPaths = string.Empty;
         private List<string> _alwaysLoaded = new List<string>();
-        private List<string> _statusBarItems = new List<string> { "Quick Properties", "Selection Cycling" };
+        private List<string> _statusBarItems = new List<string> { "Quick Properties", "Selection Cycling" }; // not translated: a value the settings file keeps
         private SortedDictionary<string, string> _fontSubstitutions = new SortedDictionary<string, string>(
             StringComparer.OrdinalIgnoreCase
         );
@@ -764,7 +764,7 @@ namespace OpenCAD2D
         public string DefaultProjection
         {
             get => _projection;
-            set => _projection = OneOf(value, new[] { "Third angle", "First angle" }, nameof(DefaultProjection));
+            set => _projection = OneOf(value, new[] { "Third angle", "First angle" }, nameof(DefaultProjection)); // not translated: a value the settings file keeps
         }
 
         // ---- Units and rounding
@@ -1459,7 +1459,9 @@ namespace OpenCAD2D
             );
             return _aliases
                 .Where(a => names.Contains(a.Key) && !string.Equals(a.Key, a.Value, StringComparison.OrdinalIgnoreCase))
-                .Select(a => "The alias " + a.Key + " is the name of the command " + a.Key.ToUpperInvariant() + ".")
+                .Select(a =>
+                    CadTexts.Format("cmd.global-settings.the-alias-is-the-name-of", a.Key, a.Key.ToUpperInvariant())
+                )
                 .ToList();
         }
 
@@ -1589,6 +1591,7 @@ namespace OpenCAD2D
 
             if (target == null || !File.Exists(target))
             {
+                settings.IsFirstStart = target != null;
                 settings._savedJson = settings.ToJson();
                 return settings;
             }
@@ -1653,14 +1656,14 @@ namespace OpenCAD2D
         {
             if (!CadSettingsFile.IsWhole(bytes))
             {
-                throw new FormatException("The file ends before its objects and arrays close.");
+                throw new FormatException(CadTexts.Get("cmd.global-settings.the-file-ends-before-its-objects"));
             }
 
             string text = CadSettingsFile.DecodeText(bytes);
 
             if (!(RemoteJson.Parse(text) is JsonObject root))
             {
-                throw new FormatException("The settings file root must be a JSON object.");
+                throw new FormatException(CadTexts.Get("cmd.global-settings.the-settings-file-root-must-be"));
             }
 
             return root;
@@ -1675,7 +1678,7 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
         /// <exception cref="IOException">Thrown when the file cannot be written.</exception>
         /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written.</exception>
-        public void Save(string path) => SaveCore(path, "saved to", () =>
+        public void Save(string path) => SaveCore(path, "saved to", () => // not translated: a value the settings file keeps
             {
                 string json = ToJson();
                 CadSettingsFile.Write(path, json, new UTF8Encoding(false));
@@ -1693,7 +1696,7 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
         /// <exception cref="IOException">Thrown when the file cannot be written.</exception>
         /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written.</exception>
-        internal void SaveChanged(string path) => SaveCore(path, "saved changes to", () =>
+        internal void SaveChanged(string path) => SaveCore(path, "saved changes to", () => // not translated: a value the settings file keeps
             {
                 string currentJson = ToJson();
                 string outputJson = currentJson;
@@ -1705,9 +1708,7 @@ namespace OpenCAD2D
                     if (onDisk._notRead != null)
                     {
                         throw new IOException(
-                            "The settings file '"
-                                + path
-                                + "' could not be read before saving changes, so it was not overwritten."
+                            CadTexts.Format("cmd.global-settings.the-settings-file-could-not-be", path)
                         );
                     }
 
@@ -2294,6 +2295,12 @@ namespace OpenCAD2D
             var w = new JsonText();
             w.Open(null);
             w.Value("format", Format);
+
+            if (Language != null)
+            {
+                w.Value("language", Language);
+            }
+
             w.Open("appearance");
             w.Value("mode", Mode);
             w.Value("canvasBackground", Hex(_background));
@@ -2689,6 +2696,8 @@ namespace OpenCAD2D
 
             public void ReadAll()
             {
+                _s.Language = _root.GetString("language");
+
                 Colour("appearance", "canvasBackground", v => _s.CanvasBackground = v);
                 Colour("appearance", "paper", v => _s.Paper = v);
                 Colour("appearance", "blockEditorBackground", v => _s.BlockEditorBackground = v);
@@ -2990,7 +2999,7 @@ namespace OpenCAD2D
                     case string s:
                         return double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
                     default:
-                        throw new FormatException("A number is needed.");
+                        throw new FormatException(CadTexts.Get("cmd.global-settings.a-number-is-needed"));
                 }
             }
 
@@ -3003,19 +3012,21 @@ namespace OpenCAD2D
                     case string s:
                         return bool.Parse(s);
                     default:
-                        throw new FormatException("A boolean is needed.");
+                        throw new FormatException(CadTexts.Get("cmd.global-settings.a-boolean-is-needed"));
                 }
             }
 
             private static string AsString(object value) =>
-                TryScalarText(value, out string text) ? text : throw new FormatException("A text value is needed.");
+                TryScalarText(value, out string text)
+                    ? text
+                    : throw new FormatException(CadTexts.Get("cmd.global-settings.a-text-value-is-needed"));
 
             private void Colour(string group, string name, Action<int> set) =>
                 Take(group, name, v =>
                     set(
                         TryScalarText(v, out string s) && TryParseHex(s, out int rgb)
                             ? rgb
-                            : throw new FormatException("A colour is written #RRGGBB.")
+                            : throw new FormatException(CadTexts.Get("cmd.global-settings.a-colour-is-written-rrggbb"))
                     )
                 );
 
@@ -3031,7 +3042,7 @@ namespace OpenCAD2D
                 {
                     if (!(v is JsonArray array))
                     {
-                        throw new FormatException("A list is needed.");
+                        throw new FormatException(CadTexts.Get("cmd.global-settings.a-list-is-needed"));
                     }
 
                     var items = new List<string>(array.Count);
@@ -3064,7 +3075,7 @@ namespace OpenCAD2D
                 {
                     if (!(v is JsonObject obj))
                     {
-                        throw new FormatException("An object is needed.");
+                        throw new FormatException(CadTexts.Get("cmd.global-settings.an-object-is-needed"));
                     }
 
                     set(Pairs(obj, group + "." + name));
@@ -3377,7 +3388,7 @@ namespace OpenCAD2D
 
                 if (!(parent.Get(key) is JsonObject obj))
                 {
-                    throw new FormatException(key + " is not an object.");
+                    throw new FormatException(CadTexts.Format("cmd.global-settings.is-not-an-object", key));
                 }
 
                 return Pairs(obj, section);

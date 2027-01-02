@@ -36,7 +36,7 @@ namespace OpenCAD2D
             Apply(CadDrawingFile.StateOf(database).BlockTable[name], changes);
             CadEditResult result = document.ApplyEdit(
                 Step,
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, name) },
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, name) }, // not translated: the name of an edit, read by programs
                 s =>
                 {
                     DxfBlockTableRecord target = s.Database.BlockTable[name];
@@ -64,7 +64,7 @@ namespace OpenCAD2D
 
         private static List<JsonObject> ReadChanges(string text)
         {
-            const string What = "The changes are a JSON array of objects {op, ...}, at least one.";
+            const string What = "The changes are a JSON array of objects {op, ...}, at least one."; // not translated: read by the MCP server
             object root;
 
             try
@@ -90,10 +90,10 @@ namespace OpenCAD2D
             {
                 JsonObject change = changes[i];
                 string op = change.GetString("op");
-                string where = "Change " + (i + 1) + (op == null ? string.Empty : " (" + op + ")");
+                string where = "Change " + (i + 1) + (op == null ? string.Empty : " (" + op + ")"); // not translated: what the MCP server and Remote read
                 List<DxfEntity> entities = EntitiesOf(block);
                 // The words of the readers name the change as "It", as the refusal that wraps them names it.
-                Guarded(where, entities, () => Apply(block, change, Normal(op), "It", entities));
+                Guarded(where, entities, () => Apply(block, change, Normal(op), "It", entities)); // not translated: what the MCP server and Remote read
             }
 
             // A flip left holding a parameter whose actions another action edits (the action between them taken out) would be
@@ -102,7 +102,7 @@ namespace OpenCAD2D
             {
                 if (element.IsParameter && element.ChainActions && element.Kind != DxfBlockElementKind.Flip)
                 {
-                    Guarded("The changes", EntitiesOf(block), () =>
+                    Guarded("The changes", EntitiesOf(block), () => // not translated: what the MCP server and Remote read
                         block.Chainable(element.Node, element.Labels.Count > 0 ? element.Labels[0] : element.Name)
                     );
                 }
@@ -163,13 +163,13 @@ namespace OpenCAD2D
                     CheckKeys(change, where, "op", "state", "to");
                     DxfBlockVisibility.Rename(
                         block,
-                        Line(change, "state", where, "the state to rename"),
-                        Line(change, "to", where, "its new name")
+                        Line(change, "state", where, "the state to rename"), // not translated: what the MCP server and Remote read
+                        Line(change, "to", where, "its new name") // not translated: what the MCP server and Remote read
                     );
                     break;
                 case "deletestate":
                     CheckKeys(change, where, "op", "state");
-                    DxfBlockVisibility.Delete(block, Line(change, "state", where, "the state to delete"));
+                    DxfBlockVisibility.Delete(block, Line(change, "state", where, "the state to delete")); // not translated: what the MCP server and Remote read
                     break;
                 case "movestate":
                     MoveState(block, change, where);
@@ -199,7 +199,7 @@ namespace OpenCAD2D
                         block,
                         chosen == null ? entities : chosen.Select(n => entities[n]).ToList(),
                         change.ContainsKey("state")
-                            ? Line(change, "state", where, "the state they are shown or hidden in")
+                            ? Line(change, "state", where, "the state they are shown or hidden in") // not translated: what the MCP server and Remote read
                             : null,
                         op == "show"
                     );
@@ -251,7 +251,7 @@ namespace OpenCAD2D
         private static void AddState(DxfBlockTableRecord block, JsonObject change, string where)
         {
             CheckKeys(change, where, "op", "state", "show", "from");
-            string state = Line(change, "state", where, "the name of the new state");
+            string state = Line(change, "state", where, "the name of the new state"); // not translated: what the MCP server and Remote read
             string show = Normal(Text(change, "show", where) ?? "none");
             DxfBlockVisibility.NewState how =
                 show == "none" ? DxfBlockVisibility.NewState.HideAll
@@ -268,16 +268,18 @@ namespace OpenCAD2D
         private static void MoveState(DxfBlockTableRecord block, JsonObject change, string where)
         {
             CheckKeys(change, where, "op", "state", "to");
-            string state = Line(change, "state", where, "the state to move");
+            string state = Line(change, "state", where, "the state to move"); // not translated: what the MCP server and Remote read
             List<string> names = block.GetVisibilityStates().Select(s => s.Name).ToList();
             int at = names.FindIndex(n => string.Equals(n, state, StringComparison.OrdinalIgnoreCase));
 
             if (at < 0)
             {
-                throw new InvalidOperationException("The block has no visibility state " + state + ".");
+                throw new InvalidOperationException(
+                    CadTexts.Format("cmd.dynamic-block-maker.the-block-has-no-visibility-state", state)
+                );
             }
 
-            double to = Number(change, "to", where, "the place in the list, from 0");
+            double to = Number(change, "to", where, "the place in the list, from 0"); // not translated: what the MCP server and Remote read
             DxfBlockVisibility.Move(block, state, (int)Math.Max(-names.Count, Math.Min(names.Count, to)) - at);
         }
 
@@ -289,13 +291,13 @@ namespace OpenCAD2D
             if (change.ContainsKey("action"))
             {
                 List<DxfBlockElement> actions = elements.Where(e => !e.IsParameter).ToList();
-                double at = Number(change, "action", where, "the place of the action in get_block's list, from 0");
+                double at = Number(change, "action", where, "the place of the action in get_block's list, from 0"); // not translated: what the MCP server and Remote read
                 return at >= 0 && at < actions.Count && at == Math.Floor(at)
                     ? actions[(int)at]
                     : throw new ArgumentException("The block has " + actions.Count + " actions, numbered from 0.");
             }
 
-            string name = Line(change, "name", where, "the label or the name of a parameter or action");
+            string name = Line(change, "name", where, "the label or the name of a parameter or action"); // not translated: what the MCP server and Remote read
 
             bool Same(string other) => string.Equals(other, name, StringComparison.OrdinalIgnoreCase);
 
@@ -369,11 +371,11 @@ namespace OpenCAD2D
             }
             else if (change.Get("constraintParameter") is JsonObject held)
             {
-                variables.Held.Add(ReadHeld(held, "Constraint parameter"));
+                variables.Held.Add(ReadHeld(held, "Constraint parameter")); // not translated: what the MCP server and Remote read
             }
             else if (change.Get("userParameter") is JsonObject user)
             {
-                variables.Users.Add(ReadUser(user, "User parameter"));
+                variables.Users.Add(ReadUser(user, "User parameter")); // not translated: what the MCP server and Remote read
             }
 
             if (variables.Constraints.Count + variables.Held.Count + variables.Users.Count == 1)
@@ -431,7 +433,7 @@ namespace OpenCAD2D
                 all.Parameters.Add(
                     new ParameterSpec
                     {
-                        Where = "the block's " + element.Name,
+                        Where = "the block's " + element.Name, // not translated: what the MCP server and Remote read
                         Kind = kind,
                         Label = element.Labels.Count > 0 ? element.Labels[0] : null,
                         SecondLabel = element.Labels.Count > 1 ? element.Labels[1] : null,
@@ -508,7 +510,7 @@ namespace OpenCAD2D
                 if (change.ContainsKey(key))
                 {
                     throw new NotSupportedException(
-                        "The points and states (op addState and the rest) of a parameter are not changed in place: remove it and add it again, which gives its block references its value anew."
+                        "The points and states (op addState and the rest) of a parameter are not changed in place: remove it and add it again, which gives its block references its value anew." // not translated: what the MCP server and Remote read
                     );
                 }
             }
@@ -550,7 +552,7 @@ namespace OpenCAD2D
             {
                 if (change.ContainsKey(keysOf[i][0]))
                 {
-                    DxfBlockAuthoring.SetLabel(element, i, Line(change, keysOf[i][0], where, "the new label"));
+                    DxfBlockAuthoring.SetLabel(element, i, Line(change, keysOf[i][0], where, "the new label")); // not translated: what the MCP server and Remote read
                 }
 
                 if (change.ContainsKey(keysOf[i][1]))
@@ -788,7 +790,7 @@ namespace OpenCAD2D
         /// </summary>
         private static string CellText(CadLookupColumn column, object value, string where)
         {
-            string Refused() => where + ": " + column.Name + " does not take " + RemoteJson.Write(value) + ".";
+            string Refused() => where + ": " + column.Name + " does not take " + RemoteJson.Write(value) + "."; // not translated: read by the MCP server
 
             if (column.IsText)
             {
@@ -891,13 +893,13 @@ namespace OpenCAD2D
         {
             if (change.ContainsKey("labelAt"))
             {
-                GeoPoint2 at = Point(change, "labelAt", where, "where it is shown");
+                GeoPoint2 at = Point(change, "labelAt", where, "where it is shown"); // not translated: what the MCP server and Remote read
                 DxfBlockAuthoring.SetLocation(element, new GeoPoint3(at.X, at.Y, block.Origin.Z));
             }
 
             if (change.ContainsKey("rename"))
             {
-                DxfBlockAuthoring.Rename(element, Line(change, "rename", where, "the new name"));
+                DxfBlockAuthoring.Rename(element, Line(change, "rename", where, "the new name")); // not translated: what the MCP server and Remote read
             }
         }
 
@@ -949,7 +951,7 @@ namespace OpenCAD2D
 
             if (change.ContainsKey("multiplier"))
             {
-                double multiplier = Number(change, "multiplier", where, "what the distance moved is multiplied by");
+                double multiplier = Number(change, "multiplier", where, "what the distance moved is multiplied by"); // not translated: what the MCP server and Remote read
 
                 if (multiplier == 0.0)
                 {
@@ -969,7 +971,7 @@ namespace OpenCAD2D
 
             if (change.ContainsKey("parameterPoint"))
             {
-                string point = Normal(Line(change, "parameterPoint", where, "start, end, xCorner or yCorner"));
+                string point = Normal(Line(change, "parameterPoint", where, "start, end, xCorner or yCorner")); // not translated: what the MCP server and Remote read
 
                 if (point != "start" && point != "end" && point != "xcorner" && point != "ycorner")
                 {
@@ -987,7 +989,7 @@ namespace OpenCAD2D
             {
                 if (change.ContainsKey(key))
                 {
-                    double spacing = Number(change, key, where, "the distance from one copy to the next");
+                    double spacing = Number(change, key, where, "the distance from one copy to the next"); // not translated: what the MCP server and Remote read
 
                     if (spacing <= Tolerance.Default.EqualPoint)
                     {
@@ -1056,7 +1058,7 @@ namespace OpenCAD2D
         /// <summary>Whether the frame a change gives is the one the stretch has, corner for corner.</summary>
         private static bool SameFrame(DxfBlockElement action, JsonObject change)
         {
-            var spec = new ActionSpec { Where = "The action" };
+            var spec = new ActionSpec { Where = "The action" }; // not translated: what the MCP server and Remote read
             ReadFrame(change, spec);
             IReadOnlyList<GeoPoint2> has = CadDynamicBlockInfo.FrameOf(action);
             List<GeoPoint2> given = spec.Polygon?.ToList() ?? new List<GeoPoint2> { spec.Corner, spec.Opposite };
@@ -1095,7 +1097,7 @@ namespace OpenCAD2D
             if (parameter == null || KindOf(parameter.Kind) == null)
             {
                 throw new NotSupportedException(
-                    "The action follows no parameter that its entities can be worked out of."
+                    CadTexts.Get("cmd.dynamic-block-maker.the-action-follows-no-parameter-that")
                 );
             }
 
@@ -1110,7 +1112,7 @@ namespace OpenCAD2D
                     : action.Kind == DxfBlockElementKind.Array ? ActionKind.Array
                     : action.Kind == DxfBlockElementKind.Rotate ? ActionKind.Rotate
                     : ActionKind.Flip,
-                Where = "The action with these entities",
+                Where = "The action with these entities", // not translated: what the MCP server and Remote read
                 Parameter = parameter.Labels[0],
                 Entities = Enumerable.Range(0, entities.Count).Where(i => taken.Contains(entities[i].Handle)).ToList(),
                 Multiplier = action.Multiplier,

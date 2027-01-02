@@ -30,7 +30,13 @@ namespace OpenCAD2D.Wpf
         private DelegateCommand _openSheetSetCommand;
 
         /// <summary>Gets the words By date opened, By name and By size, the sorts of the Start tab.</summary>
-        public static IReadOnlyList<string> RecentSorts { get; } = new[] { "By date opened", "By name", "By size" };
+        public static IReadOnlyList<string> RecentSorts { get; } =
+            new[]
+            {
+                CadTexts.Get("ui.main.by-date-opened"),
+                CadTexts.Get("ui.main.by-name"),
+                CadTexts.Get("ui.main.by-size"),
+            };
 
         /// <summary>Gets or sets what is searched for in the name and folder of the recent drawings; empty shows all.</summary>
         public string RecentSearch
@@ -149,7 +155,12 @@ namespace OpenCAD2D.Wpf
             // Before "Browse templates…", under what is known.
             items.Insert(
                 items.Count - 1,
-                new CadMenuItemViewModel("Reading the template folder…", () => { }, false, "It has not answered yet.")
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.reading-the-template-folder"),
+                    () => { },
+                    false,
+                    CadTexts.Get("ui.main.tip.it-has-not-answered-yet")
+                )
             );
             return items;
         }
@@ -203,7 +214,9 @@ namespace OpenCAD2D.Wpf
             }
 
             items.Add(
-                new CadMenuItemViewModel("Browse templates…  ·  Ctrl+Shift+N", () => NewDrawingChoosingTemplate())
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.browse-templates-ctrl-shift-n"), () =>
+                    NewDrawingChoosingTemplate()
+                )
             );
             return items;
         }

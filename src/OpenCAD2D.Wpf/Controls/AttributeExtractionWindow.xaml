@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.AttributeExtractionWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Attribute Extraction"
+    Title="{local:T ui.attribute-extraction.title.attribute-extraction}"
     Width="460"
     Height="380"
     WindowStyle="None"
@@ -19,7 +20,7 @@
                 <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/BlockDialogs.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <Style x:Key="FileButton" TargetType="Button" BasedOn="{StaticResource GhDialogButton}">
-                <Setter Property="Width" Value="120" />
+                <Setter Property="MinWidth" Value="120" />
                 <Setter Property="Padding" Value="8,4" />
                 <Setter Property="Margin" Value="0,0,8,0" />
             </Style>
@@ -51,10 +52,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.attribute-extraction.tip.close}"
                     />
                     <TextBlock
-                        Text="Attribute Extraction"
+                        Text="{local:T ui.attribute-extraction.attribute-extraction}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -67,7 +68,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.attribute-extraction.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -75,7 +76,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.attribute-extraction.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
@@ -83,7 +84,7 @@
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="{Binding Message}"
+                        Text="{local:Shown Message}"
                         Foreground="{StaticResource GhProblem}"
                         VerticalAlignment="Center"
                         TextWrapping="Wrap"
@@ -92,48 +93,63 @@
             </Border>
 
             <StackPanel Margin="16,14">
-                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="File Format">
+                <HeaderedContentControl
+                    Style="{StaticResource BlockGroup}"
+                    Header="{local:T ui.attribute-extraction.file-format}"
+                >
                     <StackPanel>
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             Margin="0,0,0,6"
-                            Content="Comma Delimited File (CDF)"
+                            Content="{local:T ui.attribute-extraction.comma-delimited-file-cdf}"
                             IsChecked="{Binding IsCdf, Mode=TwoWay}"
                         />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             Margin="0,0,0,6"
-                            Content="Space Delimited File (SDF)"
+                            Content="{local:T ui.attribute-extraction.space-delimited-file-sdf}"
                             IsChecked="{Binding IsSdf, Mode=TwoWay}"
                         />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
-                            Content="DXF Format Extract File (DXX)"
+                            Content="{local:T ui.attribute-extraction.dxf-format-extract-file-dxx}"
                             IsChecked="{Binding IsDxf, Mode=TwoWay}"
                         />
                     </StackPanel>
                 </HeaderedContentControl>
                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                    <Button Style="{StaticResource FileButton}" Content="Select Objects &lt;" Click="OnSelect" />
+                    <Button
+                        Style="{StaticResource FileButton}"
+                        Content="{local:T ui.attribute-extraction.select-objects}"
+                        Click="OnSelect"
+                    />
                     <TextBlock
-                        Text="{Binding NumberFound}"
+                        Text="{local:Shown NumberFound}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                     />
                 </StackPanel>
                 <DockPanel Margin="0,10,0,0" IsEnabled="{Binding NeedsTemplate}">
-                    <Button Style="{StaticResource FileButton}" Content="Template File…" Click="OnTemplate" />
+                    <Button
+                        Style="{StaticResource FileButton}"
+                        Content="{local:T ui.attribute-extraction.template-file}"
+                        Click="OnTemplate"
+                    />
                     <TextBox
                         Style="{StaticResource StyleBox}"
-                        AutomationProperties.Name="Template file"
+                        AutomationProperties.Name="{local:T ui.attribute-extraction.reader.template-file}"
                         Text="{Binding TemplateFile, Mode=TwoWay}"
                     />
                 </DockPanel>
                 <DockPanel Margin="0,10,0,0">
-                    <Button Style="{StaticResource FileButton}" Content="Output File…" Click="OnOutput" />
+                    <Button
+                        Style="{StaticResource FileButton}"
+                        Content="{local:T ui.attribute-extraction.output-file}"
+                        Click="OnOutput"
+                    />
                     <TextBox
                         Style="{StaticResource StyleBox}"
-                        AutomationProperties.Name="Output file"
+                        AutomationProperties.Name="{local:T ui.attribute-extraction.reader.output-file}"
                         Text="{Binding OutputFile, Mode=TwoWay}"
                     />
                 </DockPanel>
@@ -142,7 +158,7 @@
                     FontSize="11"
                     TextWrapping="Wrap"
                     Foreground="{StaticResource GhTextMuted}"
-                    Text="No objects selected: every block with attributes in the drawing. A DXX extract needs no template."
+                    Text="{local:T ui.attribute-extraction.no-objects-selected-every-block-with}"
                 />
             </StackPanel>
         </DockPanel>

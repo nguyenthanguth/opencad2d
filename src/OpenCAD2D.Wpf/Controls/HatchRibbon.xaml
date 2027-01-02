@@ -26,8 +26,15 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="MinWidth" Value="62" />
         </Style>
+        <!-- The theme of Windows writes a check box's words black: on the dark ribbon they take its own colour. -->
         <Style x:Key="HatchCheck" TargetType="CheckBox">
             <Setter Property="Margin" Value="0,0,0,4" />
+            <Setter Property="Foreground" Value="{DynamicResource GhText}" />
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="{DynamicResource GhTextMuted}" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
     </UserControl.Resources>
 
@@ -35,56 +42,60 @@
         <!-- Boundaries: Pick Points, Select, Remove, and for a hatch made Recreate and Display Boundary Objects. -->
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Boundaries" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.hatch-ribbon.boundaries}"
+                />
                 <StackPanel Orientation="Horizontal">
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconPickPoints.Color}"
-                        Content="Pick Points"
+                        Content="{local:T ui.hatch-ribbon.pick-points}"
                         IsEnabled="True"
                         Command="{Binding PickPointsCommand}"
-                        ToolTip="Pick a point inside each area to hatch"
+                        ToolTip="{local:T ui.hatch-ribbon.tip.pick-a-point-inside-each-area}"
                     />
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconSelectObjects.Color}"
-                        Content="Select"
+                        Content="{local:T ui.hatch-ribbon.select}"
                         IsEnabled="True"
                         Command="{Binding SelectCommand}"
-                        ToolTip="Select closed objects to hatch"
+                        ToolTip="{local:T ui.hatch-ribbon.tip.select-closed-objects-to-hatch}"
                     />
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconRemoveBoundary.Color}"
-                        Content="Remove"
+                        Content="{local:T ui.hatch-ribbon.remove}"
                         IsEnabled="True"
                         Command="{Binding RemoveCommand}"
-                        ToolTip="Take the boundary of the objects selected out of the hatch"
+                        ToolTip="{local:T ui.hatch-ribbon.tip.take-the-boundary-of-the-objects}"
                     />
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconRecreate.Color}"
-                        Content="Recreate"
+                        Content="{local:T ui.hatch-ribbon.recreate}"
                         IsEnabled="True"
                         Command="{Binding RecreateCommand}"
                         Visibility="{Binding IsEditor, Converter={StaticResource Shown}}"
-                        ToolTip="Make a polyline or a region round each loop of the hatch, and reassociate it if asked"
+                        ToolTip="{local:T ui.hatch-ribbon.tip.make-a-polyline-or-a-region}"
                     />
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconDisplayBoundary.Color}"
-                        Content="Display Boundary Objects"
+                        Content="{local:T ui.hatch-ribbon.display-boundary-objects}"
                         IsEnabled="True"
                         Command="{Binding DisplayBoundaryCommand}"
                         Visibility="{Binding IsEditor, Converter={StaticResource Shown}}"
-                        ToolTip="Select the objects the hatch follows, to change them by their grips"
+                        ToolTip="{local:T ui.hatch-ribbon.tip.select-the-objects-the-hatch-follows}"
                     />
                     <StackPanel VerticalAlignment="Top" Margin="4,2,0,0">
                         <CheckBox
                             Style="{StaticResource HatchCheck}"
-                            Content="Retain Boundary Objects"
+                            Content="{local:T ui.hatch-ribbon.retain-boundary-objects}"
                             IsChecked="{Binding RetainBoundaries}"
-                            ToolTip="Keep a polyline of each boundary HATCH finds (HPBOUNDRETAIN)"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.keep-a-polyline-of-each-boundary}"
                         />
                     </StackPanel>
                 </StackPanel>
@@ -94,7 +105,11 @@
         <!-- Pattern: the preview and the gallery of the type's patterns or gradients. -->
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Pattern" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.hatch-ribbon.pattern}"
+                />
                 <StackPanel Orientation="Horizontal">
                     <Border
                         Width="72"
@@ -112,14 +127,14 @@
                             Width="140"
                             ItemsSource="{Binding PatternChoices}"
                             SelectedItem="{Binding PatternChoice, Mode=TwoWay}"
-                            ToolTip="The pattern, or the gradient where the type is Gradient"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.the-pattern-or-the-gradient-where}"
                         />
                         <TextBlock
                             Foreground="{DynamicResource GhTextMuted}"
                             FontSize="11"
                             MaxWidth="140"
                             TextWrapping="Wrap"
-                            Text="{Binding Message}"
+                            Text="{local:Shown Message}"
                         />
                     </StackPanel>
                 </StackPanel>
@@ -129,7 +144,11 @@
         <!-- Properties: type, colours, transparency, angle, scale or spacing, Double, ISO pen width, layer. -->
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Properties" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.hatch-ribbon.properties}"
+                />
                 <StackPanel Orientation="Horizontal">
                     <Grid Margin="0,2,12,0">
                         <Grid.ColumnDefinitions>
@@ -141,7 +160,11 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Style="{StaticResource HatchLabel}" Text="Type" />
+                        <TextBlock
+                            Grid.Row="0"
+                            Style="{StaticResource HatchLabel}"
+                            Text="{local:T ui.hatch-ribbon.type}"
+                        />
                         <ComboBox
                             Grid.Row="0"
                             Grid.Column="1"
@@ -150,9 +173,13 @@
                             Width="140"
                             ItemsSource="{Binding Types}"
                             SelectedItem="{Binding Type, Mode=TwoWay}"
-                            ToolTip="Pattern, User defined, Solid or Gradient"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.pattern-user-defined-solid-or-gradient}"
                         />
-                        <TextBlock Grid.Row="1" Style="{StaticResource HatchLabel}" Text="Color" />
+                        <TextBlock
+                            Grid.Row="1"
+                            Style="{StaticResource HatchLabel}"
+                            Text="{local:T ui.hatch-ribbon.color}"
+                        />
                         <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,2">
                             <Border
                                 Width="16"
@@ -165,12 +192,12 @@
                             <Button
                                 Style="{DynamicResource GhFlatButton}"
                                 Focusable="False"
-                                Content="{Binding ColorText}"
+                                Content="{local:Shown ColorText}"
                                 Padding="6,2"
                                 MinWidth="110"
                                 HorizontalContentAlignment="Left"
                                 Click="OnMenu"
-                                ToolTip="The colour of the hatch, the first colour of a gradient"
+                                ToolTip="{local:T ui.hatch-ribbon.tip.the-colour-of-the-hatch-the}"
                             >
                                 <Button.ContextMenu>
                                     <ContextMenu
@@ -179,19 +206,23 @@
                                     >
                                         <MenuItem
                                             Style="{DynamicResource GhMenuItem}"
-                                            Header="Select Color..."
+                                            Header="{local:T ui.hatch-ribbon.select-color}"
                                             Command="{Binding PickColorCommand}"
                                         />
                                         <MenuItem
                                             Style="{DynamicResource GhMenuItem}"
-                                            Header="Use Current"
+                                            Header="{local:T ui.hatch-ribbon.use-current}"
                                             Command="{Binding UseCurrentColorCommand}"
                                         />
                                     </ContextMenu>
                                 </Button.ContextMenu>
                             </Button>
                         </StackPanel>
-                        <TextBlock Grid.Row="2" Style="{StaticResource HatchLabel}" Text="Background" />
+                        <TextBlock
+                            Grid.Row="2"
+                            Style="{StaticResource HatchLabel}"
+                            Text="{local:T ui.hatch-ribbon.background}"
+                        />
                         <StackPanel
                             Grid.Row="2"
                             Grid.Column="1"
@@ -210,12 +241,12 @@
                             <Button
                                 Style="{DynamicResource GhFlatButton}"
                                 Focusable="False"
-                                Content="{Binding BackgroundText}"
+                                Content="{local:Shown BackgroundText}"
                                 Padding="6,2"
                                 MinWidth="110"
                                 HorizontalContentAlignment="Left"
                                 Click="OnMenu"
-                                ToolTip="The colour behind the lines of the pattern, the second colour of a gradient"
+                                ToolTip="{local:T ui.hatch-ribbon.tip.the-colour-behind-the-lines-of}"
                             >
                                 <Button.ContextMenu>
                                     <ContextMenu
@@ -224,12 +255,12 @@
                                     >
                                         <MenuItem
                                             Style="{DynamicResource GhMenuItem}"
-                                            Header="Select Color..."
+                                            Header="{local:T ui.hatch-ribbon.select-color}"
                                             Command="{Binding PickBackgroundCommand}"
                                         />
                                         <MenuItem
                                             Style="{DynamicResource GhMenuItem}"
-                                            Header="None"
+                                            Header="{local:T ui.hatch-ribbon.none}"
                                             Command="{Binding NoBackgroundCommand}"
                                         />
                                     </ContextMenu>
@@ -247,7 +278,11 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Style="{StaticResource HatchLabel}" Text="Layer" />
+                        <TextBlock
+                            Grid.Row="0"
+                            Style="{StaticResource HatchLabel}"
+                            Text="{local:T ui.hatch-ribbon.layer}"
+                        />
                         <ComboBox
                             Grid.Row="0"
                             Grid.Column="1"
@@ -256,9 +291,13 @@
                             Width="110"
                             ItemsSource="{Binding LayerChoices}"
                             SelectedItem="{Binding Layer, Mode=TwoWay}"
-                            ToolTip="The layer of the hatch; Use current for the layer the drawing is on"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.the-layer-of-the-hatch-use}"
                         />
-                        <TextBlock Grid.Row="1" Style="{StaticResource HatchLabel}" Text="Transparency" />
+                        <TextBlock
+                            Grid.Row="1"
+                            Style="{StaticResource HatchLabel}"
+                            Text="{local:T ui.hatch-ribbon.transparency}"
+                        />
                         <ComboBox
                             Grid.Row="1"
                             Grid.Column="1"
@@ -267,12 +306,12 @@
                             Width="110"
                             ItemsSource="{Binding TransparencyChoices}"
                             SelectedItem="{Binding Transparency, Mode=TwoWay}"
-                            ToolTip="0 to 90 per cent, ByLayer or ByBlock"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.0-to-90-per-cent-bylayer}"
                         />
                         <TextBlock
                             Grid.Row="2"
                             Style="{StaticResource HatchLabel}"
-                            Text="Angle"
+                            Text="{local:T ui.hatch-ribbon.angle}"
                             Visibility="{Binding HasAngle, Converter={StaticResource Shown}}"
                         />
                         <TextBox
@@ -282,7 +321,7 @@
                             HorizontalAlignment="Left"
                             Text="{Binding Angle, UpdateSourceTrigger=LostFocus}"
                             Visibility="{Binding HasAngle, Converter={StaticResource Shown}}"
-                            ToolTip="The angle of the pattern or the gradient, in degrees"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.the-angle-of-the-pattern-or}"
                         />
                     </Grid>
                     <Grid Margin="0,2,0,0">
@@ -298,7 +337,7 @@
                         <TextBlock
                             Grid.Row="0"
                             Style="{StaticResource HatchLabel}"
-                            Text="Scale"
+                            Text="{local:T ui.hatch-ribbon.scale}"
                             Visibility="{Binding HasScale, Converter={StaticResource Shown}}"
                         />
                         <TextBox
@@ -308,12 +347,12 @@
                             HorizontalAlignment="Left"
                             Text="{Binding Scale, UpdateSourceTrigger=LostFocus}"
                             Visibility="{Binding HasScale, Converter={StaticResource Shown}}"
-                            ToolTip="2 draws the lines of the pattern twice as far apart"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.2-draws-the-lines-of-the}"
                         />
                         <TextBlock
                             Grid.Row="0"
                             Style="{StaticResource HatchLabel}"
-                            Text="Spacing"
+                            Text="{local:T ui.hatch-ribbon.spacing}"
                             Visibility="{Binding IsUserDefined, Converter={StaticResource Shown}}"
                         />
                         <TextBox
@@ -323,12 +362,12 @@
                             HorizontalAlignment="Left"
                             Text="{Binding Spacing, UpdateSourceTrigger=LostFocus}"
                             Visibility="{Binding IsUserDefined, Converter={StaticResource Shown}}"
-                            ToolTip="The distance between the lines made by the user"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.the-distance-between-the-lines-made}"
                         />
                         <TextBlock
                             Grid.Row="1"
                             Style="{StaticResource HatchLabel}"
-                            Text="ISO pen width"
+                            Text="{local:T ui.hatch-ribbon.iso-pen-width}"
                             Visibility="{Binding IsIso, Converter={StaticResource Shown}}"
                         />
                         <ComboBox
@@ -340,16 +379,16 @@
                             ItemsSource="{Binding IsoPenWidths}"
                             SelectedItem="{Binding IsoPenWidth, Mode=TwoWay}"
                             Visibility="{Binding IsIso, Converter={StaticResource Shown}}"
-                            ToolTip="The pen an ISO pattern is drawn for: its width in millimetres is the scale"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.the-pen-an-iso-pattern-is}"
                         />
                         <CheckBox
                             Grid.Row="2"
                             Grid.ColumnSpan="2"
                             Style="{StaticResource HatchCheck}"
-                            Content="Double"
+                            Content="{local:T ui.hatch-ribbon.double}"
                             IsChecked="{Binding Double}"
                             Visibility="{Binding IsUserDefined, Converter={StaticResource Shown}}"
-                            ToolTip="Cross the lines made by the user with as many square to them"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.cross-the-lines-made-by-the}"
                         />
                     </Grid>
                 </StackPanel>
@@ -359,26 +398,30 @@
         <!-- Origin: Set Origin, the corners of the box round the hatch, Use current origin, Store as default origin. -->
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Origin" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.hatch-ribbon.origin}"
+                />
                 <StackPanel Orientation="Horizontal">
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconSetOrigin.Color}"
-                        Content="Set Origin"
+                        Content="{local:T ui.hatch-ribbon.set-origin}"
                         IsEnabled="True"
                         Command="{Binding SetOriginCommand}"
-                        ToolTip="Pick the point the pattern is laid from"
+                        ToolTip="{local:T ui.hatch-ribbon.tip.pick-the-point-the-pattern-is}"
                     />
                     <StackPanel VerticalAlignment="Top" Margin="0,2,0,0">
                         <Button
                             Style="{DynamicResource GhFlatButton}"
                             Focusable="False"
-                            Content="Origin corner ▾"
+                            Content="{local:T ui.hatch-ribbon.origin-corner}"
                             Padding="6,2"
                             Margin="0,0,0,4"
                             HorizontalAlignment="Left"
                             Click="OnMenu"
-                            ToolTip="Lay the pattern from a corner of the box round the hatch, or its middle"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.lay-the-pattern-from-a-corner}"
                         >
                             <Button.ContextMenu>
                                 <ContextMenu
@@ -387,31 +430,31 @@
                                 >
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Bottom Left"
+                                        Header="{local:T ui.hatch-ribbon.bottom-left}"
                                         Command="{Binding OriginCornerCommand}"
                                         CommandParameter="L"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Bottom Right"
+                                        Header="{local:T ui.hatch-ribbon.bottom-right}"
                                         Command="{Binding OriginCornerCommand}"
                                         CommandParameter="R"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Top Right"
+                                        Header="{local:T ui.hatch-ribbon.top-right}"
                                         Command="{Binding OriginCornerCommand}"
                                         CommandParameter="I"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Top Left"
+                                        Header="{local:T ui.hatch-ribbon.top-left}"
                                         Command="{Binding OriginCornerCommand}"
                                         CommandParameter="E"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Center"
+                                        Header="{local:T ui.hatch-ribbon.center}"
                                         Command="{Binding OriginCornerCommand}"
                                         CommandParameter="C"
                                     />
@@ -421,26 +464,26 @@
                         <Button
                             Style="{DynamicResource GhFlatButton}"
                             Focusable="False"
-                            Content="Use current origin"
+                            Content="{local:T ui.hatch-ribbon.use-current-origin}"
                             Padding="6,2"
                             Margin="0,0,0,4"
                             HorizontalAlignment="Left"
                             Command="{Binding UseCurrentOriginCommand}"
                             Visibility="{Binding IsCreation, Converter={StaticResource Shown}}"
-                            ToolTip="Lay the pattern from the origin the settings hold"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.lay-the-pattern-from-the-origin}"
                         />
                         <CheckBox
                             Style="{StaticResource HatchCheck}"
-                            Content="Store as default origin"
+                            Content="{local:T ui.hatch-ribbon.store-as-default-origin}"
                             IsChecked="{Binding StoreAsDefaultOrigin}"
                             Visibility="{Binding IsCreation, Converter={StaticResource Shown}}"
-                            ToolTip="Keep the origin picked for the next hatches (HPORIGIN)"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.keep-the-origin-picked-for-the}"
                         />
                         <TextBlock
                             Foreground="{DynamicResource GhTextMuted}"
                             FontSize="11"
-                            Text="{Binding OriginText}"
-                            ToolTip="The origin the pattern is laid from"
+                            Text="{local:Shown OriginText}"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.the-origin-the-pattern-is-laid}"
                         />
                     </StackPanel>
                 </StackPanel>
@@ -450,29 +493,33 @@
         <!-- Options: Associative, Annotative, Match Properties, Gap tolerance, separate hatches, island detection, draw order. -->
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Options" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.hatch-ribbon.options}"
+                />
                 <StackPanel Orientation="Horizontal">
                     <StackPanel VerticalAlignment="Top" Margin="0,2,12,0">
                         <CheckBox
                             Style="{StaticResource HatchCheck}"
-                            Content="Associative"
+                            Content="{local:T ui.hatch-ribbon.associative}"
                             IsChecked="{Binding Associative}"
-                            ToolTip="The hatch follows the objects its loops are made of"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.the-hatch-follows-the-objects-its}"
                         />
                         <CheckBox
                             Style="{StaticResource HatchCheck}"
-                            Content="Annotative"
+                            Content="{local:T ui.hatch-ribbon.annotative}"
                             IsChecked="{Binding Annotative}"
-                            ToolTip="The pattern is drawn at the scale of the view"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.the-pattern-is-drawn-at-the}"
                         />
                         <Button
                             Style="{DynamicResource GhFlatButton}"
                             Focusable="False"
-                            Content="Match Properties ▾"
+                            Content="{local:T ui.hatch-ribbon.match-properties}"
                             Padding="6,2"
                             HorizontalAlignment="Left"
                             Click="OnMenu"
-                            ToolTip="Inherit Properties: pick a hatch, and the hatches made next take its pattern, scale and angle (in the Hatch Editor, the hatches being edited take them)"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.inherit-properties-pick-a-hatch-and}"
                         >
                             <Button.ContextMenu>
                                 <ContextMenu
@@ -481,13 +528,13 @@
                                 >
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Use Current Origin"
+                                        Header="{local:T ui.hatch-ribbon.use-current-origin-2}"
                                         Command="{Binding MatchPropertiesCommand}"
                                         CommandParameter="Current"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Use Source Hatch Origin"
+                                        Header="{local:T ui.hatch-ribbon.use-source-hatch-origin}"
                                         Command="{Binding MatchPropertiesCommand}"
                                         CommandParameter="Source"
                                     />
@@ -505,16 +552,24 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Style="{StaticResource HatchLabel}" Text="Gap tolerance" />
+                        <TextBlock
+                            Grid.Row="0"
+                            Style="{StaticResource HatchLabel}"
+                            Text="{local:T ui.hatch-ribbon.gap-tolerance}"
+                        />
                         <TextBox
                             Grid.Row="0"
                             Grid.Column="1"
                             Style="{StaticResource HatchField}"
                             HorizontalAlignment="Left"
                             Text="{Binding GapTolerance, UpdateSourceTrigger=LostFocus}"
-                            ToolTip="The widest gap in a boundary that is taken as closed, 0 to 5000 (HPGAPTOL)"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.the-widest-gap-in-a-boundary}"
                         />
-                        <TextBlock Grid.Row="1" Style="{StaticResource HatchLabel}" Text="Islands" />
+                        <TextBlock
+                            Grid.Row="1"
+                            Style="{StaticResource HatchLabel}"
+                            Text="{local:T ui.hatch-ribbon.islands}"
+                        />
                         <ComboBox
                             Grid.Row="1"
                             Grid.Column="1"
@@ -523,9 +578,13 @@
                             Width="170"
                             ItemsSource="{Binding IslandChoices}"
                             SelectedItem="{Binding IslandDetection, Mode=TwoWay}"
-                            ToolTip="Which areas inside the boundary are hatched"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.which-areas-inside-the-boundary-are}"
                         />
-                        <TextBlock Grid.Row="2" Style="{StaticResource HatchLabel}" Text="Draw order" />
+                        <TextBlock
+                            Grid.Row="2"
+                            Style="{StaticResource HatchLabel}"
+                            Text="{local:T ui.hatch-ribbon.draw-order}"
+                        />
                         <ComboBox
                             Grid.Row="2"
                             Grid.Column="1"
@@ -534,24 +593,24 @@
                             Width="170"
                             ItemsSource="{Binding OrderChoices}"
                             SelectedItem="{Binding DrawOrder, Mode=TwoWay}"
-                            ToolTip="Where the hatch goes in the draw order"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.where-the-hatch-goes-in-the}"
                         />
                     </Grid>
                     <StackPanel VerticalAlignment="Top" Margin="12,2,0,0">
                         <CheckBox
                             Style="{StaticResource HatchCheck}"
-                            Content="Create separate hatches"
+                            Content="{local:T ui.hatch-ribbon.create-separate-hatches}"
                             IsChecked="{Binding SeparateHatches}"
-                            ToolTip="A hatch of each area picked, not one of them all"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.a-hatch-of-each-area-picked}"
                         />
                         <Button
                             Style="{DynamicResource GhFlatButton}"
                             Focusable="False"
-                            Content="Hatch Settings…"
+                            Content="{local:T ui.hatch-ribbon.hatch-settings}"
                             Padding="6,2"
                             HorizontalAlignment="Left"
                             Command="{Binding SettingsCommand}"
-                            ToolTip="The Hatch dialog (HATCH seTtings, HATCHEDIT)"
+                            ToolTip="{local:T ui.hatch-ribbon.tip.the-hatch-dialog-hatch-settings-hatchedit}"
                         />
                     </StackPanel>
                 </StackPanel>
@@ -561,15 +620,19 @@
         <!-- Close. -->
         <Border Style="{DynamicResource GroupBorder}" BorderThickness="0">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Close" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.hatch-ribbon.close}"
+                />
                 <Button
                     Style="{DynamicResource BigButton}"
                     Tag="{DynamicResource IconCloseHatch.Color}"
-                    Content="{Binding CloseText}"
+                    Content="{local:Shown CloseText}"
                     IsEnabled="True"
                     Command="{Binding CloseCommand}"
                     Margin="0"
-                    ToolTip="Close the tab; Hatch Creation makes the hatch of the areas picked"
+                    ToolTip="{local:T ui.hatch-ribbon.tip.close-the-tab-hatch-creation-makes}"
                 />
             </DockPanel>
         </Border>

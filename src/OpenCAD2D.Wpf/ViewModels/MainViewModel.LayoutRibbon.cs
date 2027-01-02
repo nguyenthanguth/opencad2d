@@ -41,7 +41,11 @@ namespace OpenCAD2D.Wpf
             {
                 if (_layoutTab == null)
                 {
-                    _layoutTab = new CadBuiltInTab("Layout", new LayoutRibbonViewModel(this), IsLayoutShown);
+                    _layoutTab = new CadBuiltInTab(
+                        CadTexts.Get("ui.main.layout"),
+                        new LayoutRibbonViewModel(this),
+                        IsLayoutShown
+                    );
                     _builtInTabs.Add(_layoutTab);
                 }
 

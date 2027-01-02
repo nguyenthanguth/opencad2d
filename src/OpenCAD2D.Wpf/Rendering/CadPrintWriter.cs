@@ -111,14 +111,16 @@ namespace OpenCAD2D.Wpf
 
             if (page.IsEmpty)
             {
-                throw new InvalidOperationException("Nothing to plot: the plot area of " + space.Name + " is empty.");
+                throw new InvalidOperationException(
+                    CadTexts.Format("ui.print-writer.nothing-to-plot-the-plot-area", space.Name)
+                );
             }
 
             double dpi = DotsPerInch(page.SheetWidth, page.SheetHeight);
 
             if (!(dpi > 0.0) || double.IsInfinity(dpi))
             {
-                throw new InvalidOperationException("The sheet is too large to print.");
+                throw new InvalidOperationException(CadTexts.Get("ui.print-writer.the-sheet-is-too-large-to"));
             }
 
             double perMillimetre = dpi / 25.4;

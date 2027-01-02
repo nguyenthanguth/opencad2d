@@ -322,6 +322,7 @@ namespace OpenCAD2D.Wpf
         private static readonly Pen GripTipEdge = Frozen(new Pen(Solid(0x3A414C), 1.0));
         private static readonly Brush GripTipInk = Solid(0xC9D1DB);
         private static readonly Typeface GripTipFace = new Typeface(
+            // not translated: a font
             new FontFamily("JetBrains Mono, Consolas"),
             FontStyles.Normal,
             FontWeights.Normal,
@@ -366,12 +367,14 @@ namespace OpenCAD2D.Wpf
         private static readonly Brush TipInk = Solid(0xE6E9ED);
         private static readonly Brush TagInk = Solid(0x0B1220);
         private static readonly Typeface TipFace = new Typeface(
+            // not translated: a font
             new FontFamily("Inter, Segoe UI"),
             FontStyles.Normal,
             FontWeights.Normal,
             FontStretches.Normal
         );
         private static readonly Typeface TagFace = new Typeface(
+            // not translated: a font
             new FontFamily("Inter, Segoe UI"),
             FontStyles.Normal,
             FontWeights.SemiBold,
@@ -827,10 +830,10 @@ namespace OpenCAD2D.Wpf
                 aunits == 0 ? written + "°"
                 : aunits == 1 ? written.Replace('d', '°')
                 : written;
-            return (relative ? "Relative Polar: " : "Polar: ")
-                + CadUnits.Length(way.Length, database.Lunits, database.Luprec)
-                + " < "
-                + written;
+            string length = CadUnits.Length(way.Length, database.Lunits, database.Luprec);
+            return relative
+                ? CadTexts.Format("ui.canvas.relative-polar", length, written)
+                : CadTexts.Format("ui.canvas.polar", length, written);
         }
 
         /// <summary>Whether a snap is an object snap, whose marker the magnet holds the cursor on: not the grid, ortho, polar or a tracking line.</summary>
@@ -1618,7 +1621,7 @@ namespace OpenCAD2D.Wpf
             // As AutoCAD says it, once as the grid comes on or the view goes to where it is too dense, not at each redraw.
             if (dense && !_gridTooDense && Session != null)
             {
-                Session.Write("Grid too dense to display");
+                Session.Write(CadTexts.Get("ui.canvas.grid-too-dense-to-display"));
                 HistoryWritten?.Invoke(this, EventArgs.Empty);
             }
 
@@ -3256,7 +3259,11 @@ namespace OpenCAD2D.Wpf
                 // Under a meter that Esc stops, as a program's cancel does: nothing is written then.
                 using (
                     CadProgressMeter meter = ((CadCommandSession)sender)
-                        .Progress.Start("Writing " + Path.GetFileName(job.FileName), null, true)
+                        .Progress.Start(
+                            CadTexts.Format("ui.canvas.writing", Path.GetFileName(job.FileName)),
+                            null,
+                            true
+                        )
                         .MakeCurrent()
                 )
                 using (
@@ -3282,7 +3289,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (OperationCanceledException)
             {
-                ((CadCommandSession)sender).Write("*Cancel*");
+                ((CadCommandSession)sender).Write(CadTexts.Get("cmd.common.cancel"));
             }
             catch (Exception exception)
                 when (exception is IOException
@@ -3292,7 +3299,9 @@ namespace OpenCAD2D.Wpf
                 )
             {
                 GeometryHelperLog.Warn("CadCanvas: the image " + job.FileName + " was not written.", exception);
-                ((CadCommandSession)sender).Write("The image was not written: " + exception.Message);
+                ((CadCommandSession)sender).Write(
+                    CadTexts.Format("ui.canvas.the-image-was-not-written", exception.Message)
+                );
             }
         }
 
@@ -5469,7 +5478,7 @@ namespace OpenCAD2D.Wpf
             }
 
             var text = new FormattedText(
-                seen.ToolTip,
+                CadUiLanguage.Show(seen.ToolTip),
                 CultureInfo.InvariantCulture,
                 FlowDirection.LeftToRight,
                 GripTipFace,
@@ -7045,7 +7054,7 @@ namespace OpenCAD2D.Wpf
                     },
                     Header = new System.Windows.Controls.TextBlock
                     {
-                        Text = "Selection",
+                        Text = CadUiLanguage.Show(CadTexts.Get("ui.canvas.selection")),
                         FontSize = 11,
                         FontWeight = FontWeights.SemiBold,
                         Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0xA4, 0xB1)),
@@ -7110,7 +7119,11 @@ namespace OpenCAD2D.Wpf
 
             if (Session != null)
             {
-                Session.Write(LassoKindNow + " Lasso  Press Spacebar to cycle options");
+                Session.Write(
+                    LassoKindNow == CadLassoKind.Window ? CadTexts.Get("ui.canvas.window-lasso")
+                    : LassoKindNow == CadLassoKind.Crossing ? CadTexts.Get("ui.canvas.crossing-lasso")
+                    : CadTexts.Get("ui.canvas.fence-lasso")
+                );
                 HistoryWritten?.Invoke(this, EventArgs.Empty);
             }
         }
@@ -8040,8 +8053,8 @@ namespace OpenCAD2D.Wpf
             }
 
             return scale < 1.0
-                ? "VIEWPORT · 1:" + (1.0 / scale).ToString("0.##", CultureInfo.InvariantCulture)
-                : "VIEWPORT · " + scale.ToString("0.##", CultureInfo.InvariantCulture) + ":1";
+                ? CadTexts.Format("ui.canvas.viewport-1", (1.0 / scale).ToString("0.##", CultureInfo.InvariantCulture))
+                : CadTexts.Format("ui.canvas.viewport-1-2", scale.ToString("0.##", CultureInfo.InvariantCulture));
         }
 
         /// <summary>
@@ -8679,7 +8692,7 @@ namespace OpenCAD2D.Wpf
                 Point at = ToScreen(view, _grips[_hotGrip].Grip.Point, scale);
                 double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
                 var text = new FormattedText(
-                    _gripTip,
+                    CadUiLanguage.Show(_gripTip),
                     CultureInfo.InvariantCulture,
                     FlowDirection.LeftToRight,
                     GripTipFace,
@@ -8750,7 +8763,7 @@ namespace OpenCAD2D.Wpf
 
             if (grip.Grip.Kind == CadGripKind.TableBreak)
             {
-                return "Table breaking";
+                return CadTexts.Get("ui.canvas.table-breaking");
             }
 
             if (grip.Grip.Custom == null || !(document?.FindEntity(grip.Handle) is DxfBlockReference insert))
@@ -8779,12 +8792,12 @@ namespace OpenCAD2D.Wpf
 
                     if (snaps == null && allowed.Length > 0 && allowed[0] is double)
                     {
-                        snaps =
-                            " · snaps "
-                            + string.Join(
-                                " / ",
-                                allowed.Select(v => ((double)v).ToString("0.##", CultureInfo.InvariantCulture))
-                            );
+                        string values = string.Join(
+                            " / ",
+                            allowed.Select(v => ((double)v).ToString("0.##", CultureInfo.InvariantCulture))
+                        );
+                        // Shown before it is joined to the values of the grip, which are the drawing's.
+                        snaps = " " + CadUiLanguage.Show(CadTexts.Format("ui.canvas.snaps", values));
                     }
                 }
 
@@ -8824,7 +8837,7 @@ namespace OpenCAD2D.Wpf
             {
                 Point corner = ToScreen(view, new GeoPoint2(tag.Frame.MinX, tag.Frame.MaxY), scale);
                 var text = new FormattedText(
-                    tag.Text,
+                    CadUiLanguage.Show(tag.Text),
                     CultureInfo.InvariantCulture,
                     FlowDirection.LeftToRight,
                     TagFace,
@@ -8913,7 +8926,7 @@ namespace OpenCAD2D.Wpf
             if (tip.Length > 0)
             {
                 var text = new FormattedText(
-                    tip,
+                    CadUiLanguage.Show(tip),
                     CultureInfo.InvariantCulture,
                     FlowDirection.LeftToRight,
                     TipFace,
@@ -9052,7 +9065,7 @@ namespace OpenCAD2D.Wpf
             CadCommandSession session
         )
         {
-            string kind = snapped == null ? string.Empty : SnapName(snapped);
+            string kind = snapped == null ? string.Empty : CadUiLanguage.Show(SnapName(snapped));
 
             if (!basePoint.HasValue)
             {

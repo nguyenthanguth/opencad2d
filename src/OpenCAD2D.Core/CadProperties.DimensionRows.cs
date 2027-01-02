@@ -15,25 +15,32 @@ namespace OpenCAD2D
     {
         private static readonly string[] AngleChoices =
         {
-            "Decimal degrees",
-            "Degrees minutes seconds",
-            "Gradians",
-            "Radians",
+            Word.DecimalDegrees,
+            Word.DegreesMinutesSeconds,
+            Word.Gradians,
+            Word.Radians,
         };
-        private static readonly string[] CentreChoices = { "Mark", "Line", "None" };
+        private static readonly string[] CentreChoices = { Word.Mark, Word.CentreLine, Word.None };
         private static readonly string[] AlternateUnitChoices =
         {
-            "Scientific",
-            "Decimal",
-            "Engineering",
-            "Architectural (Stacked)",
-            "Fractional (Stacked)",
-            "Architectural",
-            "Fractional",
-            "Windows desktop",
+            Word.Scientific,
+            Word.Decimal,
+            Word.Engineering,
+            Word.ArchitecturalStacked,
+            Word.FractionalStacked,
+            Word.Architectural,
+            Word.Fractional,
+            Word.WindowsDesktop,
         };
-        private static readonly string[] ToleranceChoices = { "None", "Symmetrical", "Deviation", "Limits", "Basic" };
-        private static readonly string[] TolerancePlaceChoices = { "Bottom", "Middle", "Top" };
+        private static readonly string[] ToleranceChoices =
+        {
+            Word.None,
+            Word.Symmetrical,
+            Word.Deviation,
+            Word.Limits,
+            Word.Basic,
+        };
+        private static readonly string[] TolerancePlaceChoices = { Word.Bottom, Word.Middle, Word.Top };
 
         /// <summary>AutoCAD's own size of a centre mark, which one turned on again from none has.</summary>
         private const double CentreSize = 0.09;
@@ -49,28 +56,26 @@ namespace OpenCAD2D
         private static bool HasCentre(DxfDimension d) => IsRadius(d) || d is DxfDiametricDimension;
 
         // DIMTALN: tolerances lined up at their signs or at their decimal separators.
-        private static readonly string[] AlignmentChoices = { "Operational symbols", "Decimal separators" };
+        private static readonly string[] AlignmentChoices = { Word.OperationalSymbols, Word.DecimalSeparators };
 
         private static readonly string[] ArcSymbolChoices =
         {
-            "Preceding dimension text",
-            "Above dimension text",
-            "None",
+            Word.PrecedingDimensionText,
+            Word.AboveDimensionText,
+            Word.None,
         };
 
         // The turn of a jogged radius's cross line, DIMJOGANG, from 5 to 90 degrees as AutoCAD 2021 takes it.
         private static DimensionRow JogAngleRow() =>
             new DimensionRow(
-                "Lines & Arrows",
-                "Jog angle",
+                Word.LinesArrows,
+                Word.JogAngle,
                 (d, a) => a(d.Dimjogang),
                 (DxfDatabase db, string t, out Action<DxfDimension> w) =>
                 {
-                    bool number = CadPropertyEditor.Number("Jog angle", t, out double degrees);
+                    bool number = CadPropertyEditor.Number(Word.JogAngle, t, out double degrees);
                     w = d => d.Dimjogang = degrees * Math.PI / 180.0;
-                    return number && degrees >= 5.0 - 1E-9 && degrees <= 90.0 + 1E-9
-                        ? null
-                        : "Jog angle is from 5 to 90 degrees.";
+                    return number && degrees >= 5.0 - 1E-9 && degrees <= 90.0 + 1E-9 ? null : Word.JogAngleIsFrom5To;
                 }
             ).On(d => d is DxfRadialDimensionLarge);
 
@@ -86,7 +91,7 @@ namespace OpenCAD2D
             bool x
         ) =>
             new DimensionRow(
-                "Lines & Arrows",
+                Word.LinesArrows,
                 label,
                 (d, a) => Length(x ? read((DxfRadialDimensionLarge)d).X : read((DxfRadialDimensionLarge)d).Y),
                 (DxfDatabase db, string t, out Action<DxfDimension> w) =>
@@ -107,8 +112,8 @@ namespace OpenCAD2D
 
         private static DimensionRow CentreMarkRow() =>
             new DimensionRow(
-                "Lines & Arrows",
-                "Center mark",
+                Word.LinesArrows,
+                Word.CenterMark,
                 (d, a) => d.CenterMarkType.ToString(),
                 (DxfDatabase db, string t, out Action<DxfDimension> w) =>
                 {
@@ -127,65 +132,68 @@ namespace OpenCAD2D
                             : index == 1 ? -size
                             : 0.0;
                     };
-                    return index >= 0 ? null : "Center mark is one of " + string.Join(", ", CentreChoices) + ".";
+                    return index >= 0
+                        ? null
+                        : CadTexts.Format("cmd.properties.center-mark-is-one-of", string.Join(", ", CentreChoices));
                 },
                 CentreChoices
             ).On(HasCentre);
 
         private static DimensionRow CentreMarkSizeRow() =>
             new DimensionRow(
-                "Lines & Arrows",
-                "Center mark size",
+                Word.LinesArrows,
+                Word.CenterMarkSize,
                 (d, a) => Length(d.CenterMarkSize),
                 (DxfDatabase db, string t, out Action<DxfDimension> w) =>
-                    Real(t, true, true, (d, v) => d.Dimcen = d.Dimcen < 0.0 ? -v : v, out w, "Center mark size")
+                    Real(t, true, true, (d, v) => d.Dimcen = d.Dimcen < 0.0 ? -v : v, out w, Word.CenterMarkSize)
             )
                 .On(HasCentre)
                 .While(d => d.CenterMarkSize > 0.0);
 
         private static IEnumerable<DimensionRow> AlternateRows()
         {
-            const string group = "Alternate Units";
+            string group = Word.AlternateUnits;
             Func<DxfDimension, bool> on = d => d.Dimalt;
             var rows = new[]
             {
-                Switch(group, "Alt enabled", d => d.Dimalt, (d, v) => d.Dimalt = v),
-                Choice(group, "Alt format", AlternateUnitChoices, 1, d => d.Dimaltu, (d, v) => d.Dimaltu = v).While(on),
-                Places(group, "Alt precision", d => d.Dimaltd, (d, v) => d.Dimaltd = v).While(on),
-                Number(group, "Alt round", "Dimaltrnd", d => d.Dimaltrnd, (d, v) => d.Dimaltrnd = v).While(on),
-                Number(group, "Alt scale factor", "Dimaltf", d => d.Dimaltf, (d, v) => d.Dimaltf = v).While(on),
+                Switch(group, Word.AltEnabled, d => d.Dimalt, (d, v) => d.Dimalt = v),
+                Choice(group, Word.AltFormat, AlternateUnitChoices, 1, d => d.Dimaltu, (d, v) => d.Dimaltu = v)
+                    .While(on),
+                Places(group, Word.AltPrecision, d => d.Dimaltd, (d, v) => d.Dimaltd = v).While(on),
+                Number(group, Word.AltRound, "Dimaltrnd", d => d.Dimaltrnd, (d, v) => d.Dimaltrnd = v).While(on),
+                Number(group, Word.AltScaleFactor, "Dimaltf", d => d.Dimaltf, (d, v) => d.Dimaltf = v).While(on),
                 Zeros(
                         group,
-                        "Alt suppress leading zeros",
+                        Word.AltSuppressLeadingZeros,
                         d => d.AltSuppressLeadingZeros,
                         (d, v) => d.AltSuppressLeadingZeros = v
                     )
                     .While(on),
                 Zeros(
                         group,
-                        "Alt suppress trailing zeros",
+                        Word.AltSuppressTrailingZeros,
                         d => d.AltSuppressTrailingZeros,
                         (d, v) => d.AltSuppressTrailingZeros = v
                     )
                     .While(on),
-                Zeros(group, "Alt suppress zero feet", d => d.AltSuppressZeroFeet, (d, v) => d.AltSuppressZeroFeet = v)
+                Zeros(group, Word.AltSuppressZeroFeet, d => d.AltSuppressZeroFeet, (d, v) => d.AltSuppressZeroFeet = v)
                     .While(on),
                 Zeros(
                         group,
-                        "Alt suppress zero inches",
+                        Word.AltSuppressZeroInches,
                         d => d.AltSuppressZeroInches,
                         (d, v) => d.AltSuppressZeroInches = v
                     )
                     .While(on),
-                Affix(group, "Alt prefix", true).While(on),
-                Affix(group, "Alt suffix", false).While(on),
+                Affix(group, Word.AltPrefix, true).While(on),
+                Affix(group, Word.AltSuffix, false).While(on),
             };
             // Read only, as AutoCAD 2021 gives it: the factor of DIMALTMZF.
             return rows.Select(r => r.On(IsLength))
                 .Concat(
                     new[]
                     {
-                        new DimensionRow(group, "Alt sub-units scale", (d, a) => Factor(d.Dimaltmzf), null).On(
+                        new DimensionRow(group, Word.AltSubUnitsScale, (d, a) => Factor(d.Dimaltmzf), null).On(
                             HasSubUnits
                         ),
                     }
@@ -194,7 +202,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<DimensionRow> ToleranceRows()
         {
-            const string group = "Tolerances";
+            string group = Word.Tolerances;
 
             // Tolerances beside the measurement or limits in its place are written; Basic only boxes the words.
             Func<DxfDimension, bool> shown = d => d.Dimlim || d.Dimtol;
@@ -214,16 +222,16 @@ namespace OpenCAD2D
             {
                 new DimensionRow(
                     group,
-                    "Tolerance display",
+                    Word.ToleranceDisplay,
                     (d, a) => ToleranceMethod(d),
                     ParseTolerance,
                     ToleranceChoices
                 ),
-                Choice(group, "Tolerance alignment", AlignmentChoices, 0, d => d.Dimtaln, (d, v) => d.Dimtaln = v),
-                Places(group, "Tolerance precision", d => d.Dimtdec, (d, v) => d.Dimtdec = v).While(shown),
+                Choice(group, Word.ToleranceAlignment, AlignmentChoices, 0, d => d.Dimtaln, (d, v) => d.Dimtaln = v),
+                Places(group, Word.TolerancePrecision, d => d.Dimtdec, (d, v) => d.Dimtdec = v).While(shown),
                 new DimensionRow(
                     group,
-                    "Tolerance limit upper",
+                    Word.ToleranceLimitUpper,
                     (d, a) => Length(d.Dimtp),
                     (DxfDatabase db, string t, out Action<DxfDimension> w) =>
                         Real(
@@ -242,52 +250,53 @@ namespace OpenCAD2D
                                 }
                             },
                             out w,
-                            "Tolerance limit upper"
+                            Word.ToleranceLimitUpper
                         )
                 ).While(shown),
                 new DimensionRow(
                     group,
-                    "Tolerance limit lower",
+                    Word.ToleranceLimitLower,
                     (d, a) => Length(d.Dimtm),
                     (DxfDatabase db, string t, out Action<DxfDimension> w) =>
-                        Real(t, false, false, (d, v) => d.Dimtm = v, out w, "Tolerance limit lower")
+                        Real(t, false, false, (d, v) => d.Dimtm = v, out w, Word.ToleranceLimitLower)
                 ).While(lower),
-                Choice(group, "Tolerance pos vert", TolerancePlaceChoices, 0, d => d.Dimtolj, (d, v) => d.Dimtolj = v),
-                Number(group, "Tolerance text height", "Dimtfac", d => d.Dimtfac, (d, v) => d.Dimtfac = v).While(shown),
+                Choice(group, Word.TolerancePosVert, TolerancePlaceChoices, 0, d => d.Dimtolj, (d, v) => d.Dimtolj = v),
+                Number(group, Word.ToleranceTextHeight, "Dimtfac", d => d.Dimtfac, (d, v) => d.Dimtfac = v)
+                    .While(shown),
                 Zeros(
                         group,
-                        "Tolerance suppress leading zeros",
+                        Word.ToleranceSuppressLeadingZeros,
                         d => d.ToleranceSuppressLeadingZeros,
                         (d, v) => d.ToleranceSuppressLeadingZeros = v
                     )
                     .While(decimals),
                 Zeros(
                         group,
-                        "Tolerance suppress trailing zeros",
+                        Word.ToleranceSuppressTrailingZeros,
                         d => d.ToleranceSuppressTrailingZeros,
                         (d, v) => d.ToleranceSuppressTrailingZeros = v
                     )
                     .While(decimals),
                 Zeros(
                         group,
-                        "Tolerance suppress zero feet",
+                        Word.ToleranceSuppressZeroFeet,
                         d => d.ToleranceSuppressZeroFeet,
                         (d, v) => d.ToleranceSuppressZeroFeet = v
                     )
                     .While(feet),
                 Zeros(
                         group,
-                        "Tolerance suppress zero inches",
+                        Word.ToleranceSuppressZeroInches,
                         d => d.ToleranceSuppressZeroInches,
                         (d, v) => d.ToleranceSuppressZeroInches = v
                     )
                     .While(feet),
-                Places(group, "Alt Tolerance precision", d => d.Dimalttd, (d, v) => d.Dimalttd = v)
+                Places(group, Word.AltTolerancePrecision, d => d.Dimalttd, (d, v) => d.Dimalttd = v)
                     .On(IsLength)
                     .While(alternate),
                 Zeros(
                         group,
-                        "Alt tolerance suppress leading zeros",
+                        Word.AltToleranceSuppressLeadingZeros,
                         d => d.AltToleranceSuppressLeadingZeros,
                         (d, v) => d.AltToleranceSuppressLeadingZeros = v
                     )
@@ -295,7 +304,7 @@ namespace OpenCAD2D
                     .While(alternateDecimals),
                 Zeros(
                         group,
-                        "Alt tolerance suppress trailing zeros",
+                        Word.AltToleranceSuppressTrailingZeros,
                         d => d.AltToleranceSuppressTrailingZeros,
                         (d, v) => d.AltToleranceSuppressTrailingZeros = v
                     )
@@ -303,7 +312,7 @@ namespace OpenCAD2D
                     .While(alternateDecimals),
                 Zeros(
                         group,
-                        "Alt tolerance suppress zero feet",
+                        Word.AltToleranceSuppressZeroFeet,
                         d => d.AltToleranceSuppressZeroFeet,
                         (d, v) => d.AltToleranceSuppressZeroFeet = v
                     )
@@ -311,7 +320,7 @@ namespace OpenCAD2D
                     .While(alternateFeet),
                 Zeros(
                         group,
-                        "Alt tolerance suppress zero inches",
+                        Word.AltToleranceSuppressZeroInches,
                         d => d.AltToleranceSuppressZeroInches,
                         (d, v) => d.AltToleranceSuppressZeroInches = v
                     )
@@ -326,12 +335,12 @@ namespace OpenCAD2D
         /// exactly; else a negative DIMGAP the box of a basic dimension.
         /// </summary>
         private static string ToleranceMethod(DxfDimension d) =>
-            d.Dimlim ? "Limits"
+            d.Dimlim ? Word.Limits
             : d.Dimtol
-                ? d.Dimtm.Equals(d.Dimtp) ? "Symmetrical"
-                    : "Deviation"
-            : d.Dimgap < 0.0 ? "Basic"
-            : "None";
+                ? d.Dimtm.Equals(d.Dimtp) ? Word.Symmetrical
+                    : Word.Deviation
+            : d.Dimgap < 0.0 ? Word.Basic
+            : Word.None;
 
         private static string ParseTolerance(DxfDatabase db, string text, out Action<DxfDimension> write)
         {
@@ -357,7 +366,9 @@ namespace OpenCAD2D
                 d.Dimlim = method == "Limits";
                 d.Dimtol = method == "Symmetrical" || method == "Deviation";
             };
-            return method != null ? null : "Tolerance display is one of " + string.Join(", ", ToleranceChoices) + ".";
+            return method != null
+                ? null
+                : CadTexts.Format("cmd.properties.tolerance-display-is-one-of", string.Join(", ", ToleranceChoices));
         }
 
         private static DimensionRow Places(
@@ -430,7 +441,7 @@ namespace OpenCAD2D
                         bool marked = prefix || before.Length > 0 || d.Dimapost?.Contains("[]") == true;
                         d.Dimapost = marked ? before + "[]" + after : after;
                     };
-                    return t.IndexOf('\n') >= 0 || t.IndexOf('\r') >= 0 ? "A prefix or suffix is on one line." : null;
+                    return t.IndexOf('\n') >= 0 || t.IndexOf('\r') >= 0 ? Word.APrefixOrSuffixIsOn : null;
                 }
             );
     }

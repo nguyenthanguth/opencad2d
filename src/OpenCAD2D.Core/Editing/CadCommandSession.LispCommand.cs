@@ -207,7 +207,7 @@ namespace OpenCAD2D
                     // A refused argument ends the line of the call, and its words come under it.
                     if (muted && fed == LispFeed.Refused)
                     {
-                        _history.Add(tail + MutedEcho(argument, false));
+                        _history.Add(CadTexts.Keep(CadTexts.Join(tail, MutedEcho(argument, false))));
                     }
 
                     if (keepLast)
@@ -227,7 +227,8 @@ namespace OpenCAD2D
 
             if (muted)
             {
-                _lispPrefix = fed == LispFeed.Refused || keepLast ? null : tail + MutedEcho(argument, true);
+                _lispPrefix =
+                    fed == LispFeed.Refused || keepLast ? null : CadTexts.Join(tail, MutedEcho(argument, true));
             }
             else if (fed == LispFeed.Refused)
             {
@@ -237,7 +238,7 @@ namespace OpenCAD2D
             {
                 // AutoCAD writes the next prompt as soon as it is asked: what the routine writes while the next argument is
                 // evaluated, and the prompt of a get function there, follow it.
-                _lispPrefix = Prompt.Text + " ";
+                _lispPrefix = CadTexts.Join(Prompt.Text, " ");
             }
 
             // A snap word of the routine is the override of its next argument: the refresh the window makes here must not end it.
@@ -283,21 +284,17 @@ namespace OpenCAD2D
         /// </summary>
         private string TakeLispTail()
         {
-            string text = (_lispPrefix ?? string.Empty) + Lisp.TakeOutput();
+            string text = CadTexts.Join(_lispPrefix, Lisp.TakeOutput());
             _lispPrefix = null;
-            int cut = text.LastIndexOf('\n');
+            // A prompt held here may have a line break: each line keeps saying where it came from.
+            string[] lines = CadTexts.SplitLines(text);
 
-            if (cut < 0)
+            for (int i = 0; i < lines.Length - 1; i++)
             {
-                return text;
+                Write(lines[i]);
             }
 
-            foreach (string line in text.Substring(0, cut).Split('\n'))
-            {
-                Write(line);
-            }
-
-            return text.Substring(cut + 1);
+            return lines[lines.Length - 1];
         }
 
         /// <summary>Writes what the routine wrote before this call of <c>command</c>, so that it comes before the lines the call makes; the text left on the last line stays where the routine wrote nothing.</summary>
@@ -463,7 +460,7 @@ namespace OpenCAD2D
             }
             else if (open)
             {
-                _history[mark - 1] += rest;
+                _history[mark - 1] = CadTexts.Keep(CadTexts.Join(_history[mark - 1], rest));
                 _extendedFrom = Math.Min(_extendedFrom, mark - 1);
             }
             else
@@ -562,20 +559,20 @@ namespace OpenCAD2D
 
             if (command == null)
             {
-                string message = string.Format(CultureInfo.InvariantCulture, Unknown, given.ToUpperInvariant());
+                string message = CadTexts.Format("cmd.common.unknown-command", given.ToUpperInvariant());
 
                 if (repeated)
                 {
-                    WriteEcho(open + given);
+                    WriteEcho(CadTexts.Join(open, given));
                     Write(message);
                 }
                 else
                 {
-                    WriteEcho(open + given + " " + message);
+                    WriteEcho(CadTexts.Join(CadTexts.Join(open, given), " ", message));
                 }
 
                 unknown = true;
-                _lispPrefix = CommandEchoOn ? "Command: " : null;
+                _lispPrefix = CommandEchoOn ? CommandLead : null;
                 return;
             }
 
@@ -586,13 +583,13 @@ namespace OpenCAD2D
             {
                 command = Registry.FindTwin(command) ?? command;
             }
-            WriteEcho(open + given);
+            WriteEcho(CadTexts.Join(open, given));
 
             if (Document.BlockEditor != null && CadCommands.LeavesBlockEditor(command.Name))
             {
-                Write(CadBlockEditor.NotAllowed);
+                Write(CadBlockEditor.NotAllowedSaid);
                 unknown = true;
-                _lispPrefix = CommandEchoOn ? "Command: " : null;
+                _lispPrefix = CommandEchoOn ? CommandLead : null;
                 return;
             }
 
@@ -600,7 +597,7 @@ namespace OpenCAD2D
             {
                 Write(Document.RefEdit.NotAllowedFor(command.Name));
                 unknown = true;
-                _lispPrefix = CommandEchoOn ? "Command: " : null;
+                _lispPrefix = CommandEchoOn ? CommandLead : null;
                 return;
             }
 
@@ -608,7 +605,7 @@ namespace OpenCAD2D
             {
                 Write(dryRun);
                 unknown = true;
-                _lispPrefix = CommandEchoOn ? "Command: " : null;
+                _lispPrefix = CommandEchoOn ? CommandLead : null;
                 return;
             }
 
@@ -620,7 +617,7 @@ namespace OpenCAD2D
             _commandStepRoutine =
                 _routineName == null ? null
                 : _routineCommands++ == 0 ? _routineName
-                : "(Lisp Expression)";
+                : "(Lisp Expression)"; // not translated: the name of AutoLISP's undo step
 
             // A command refused as it starts (MSPACE on the Model tab) is not run: no step, as AutoCAD 2021 makes none.
             bool wasWatchingStart = _watchingStartRefusal;
@@ -828,7 +825,7 @@ namespace OpenCAD2D
 
             string last = _history[_history.Count - 1];
             TakeBackHistory(_history.Count - 1, 1);
-            _lispPrefix = last + " ";
+            _lispPrefix = CadTexts.Join(last, " ");
             Changed();
         }
 
@@ -854,8 +851,8 @@ namespace OpenCAD2D
             }
             else
             {
-                Write("*Cancel*");
-                _lispPrefix = CommandEchoOn ? "Command: " : null;
+                Write(CadTexts.Get("cmd.common.cancel"));
+                _lispPrefix = CommandEchoOn ? CommandLead : null;
             }
 
             Changed();
@@ -890,7 +887,7 @@ namespace OpenCAD2D
         {
             if (HasLispCommand && !Prompt.IsCodeAtWork && CommandEchoOn && !PromptsMuted)
             {
-                _lispPrefix = Prompt.Text + " ";
+                _lispPrefix = CadTexts.Join(Prompt.Text, " ");
             }
         }
 
@@ -977,7 +974,7 @@ namespace OpenCAD2D
             // The tool's command asks: as after any argument, its prompt is where the routine's next text goes on from.
             if (_pauseForCode && HasLispCommand && CommandEchoOn && !PromptsMuted)
             {
-                _lispPrefix = Prompt.Text + " ";
+                _lispPrefix = CadTexts.Join(Prompt.Text, " ");
             }
 
             _pauseForCode = false;

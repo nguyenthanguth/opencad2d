@@ -133,7 +133,7 @@ namespace OpenCAD2D
             });
         }
 
-        private const string WindowHasNoSize = "The window has no width or no height.";
+        private static readonly string WindowHasNoSize = CadTexts.Get("cmd.editor.the-window-has-no-width-or");
 
         /// <summary>
         /// Zooms to objects, as ZOOM Object: the box of the objects as the space shown draws them, fitted with a margin of 1/180 on each side.
@@ -354,7 +354,7 @@ namespace OpenCAD2D
 
             if (box.IsEmpty || CadZoom.IsFlat(box))
             {
-                throw new InvalidOperationException("There is no view to save.");
+                throw new InvalidOperationException(CadTexts.Get("cmd.editor.there-is-no-view-to-save"));
             }
 
             CadCommandContext c = ViewContext();
@@ -581,11 +581,7 @@ namespace OpenCAD2D
 
             if (through != null && !Document.IsViewLocked(through))
             {
-                throw new InvalidOperationException(
-                    "ZOOM "
-                        + option
-                        + " works in model space or on the paper: through a viewport ZOOM offers All, Extents, Previous and Window."
-                );
+                throw new InvalidOperationException(CadTexts.Format("cmd.editor.zoom-works-in-model-space-or", option));
             }
         }
 

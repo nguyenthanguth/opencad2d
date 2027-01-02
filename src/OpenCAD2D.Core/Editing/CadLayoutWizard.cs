@@ -362,7 +362,7 @@ namespace OpenCAD2D
             {
                 CadEditResult brought = document.ApplyEdit(
                     Step,
-                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Insert block", null, name) },
+                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Insert block", null, name) }, // not translated: the name of an edit, read by programs
                     s =>
                     {
                         using IDisposable lent = CadDefinitionWords.Measuring(s.Document, s.Database, other.ModelSpace);
@@ -444,7 +444,7 @@ namespace OpenCAD2D
             CadLayouts.Written(
                 document.ApplyEdit(
                     Step,
-                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Attach xref", null, name) },
+                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Attach xref", null, name) }, // not translated: the name of an edit, read by programs
                     s =>
                     {
                         DxfBlockTableRecord block = existing == null ? s.Database.AttachXref(saved, name) : existing;
@@ -623,7 +623,7 @@ namespace OpenCAD2D
 
                 if (!c.Session.Request("LAYOUTWIZARD", c.Document, request))
                 {
-                    c.Write("LAYOUTWIZARD is shown by the window.");
+                    c.Write(CadTexts.Get("cmd.layout-wizard.layoutwizard-is-shown-by-the-window"));
                     yield break;
                 }
 
@@ -652,12 +652,12 @@ namespace OpenCAD2D
                         Viewports = CadWizardViewports.None,
                     };
                     CadLayoutWizard.Create(document, sheet);
-                    yield return CadPrompt.ForPoint("Specify first corner");
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-corner"));
 
                     if (c.Input.IsPoint)
                     {
                         GeoPoint2 first = c.Input.Point;
-                        yield return CadPrompt.ForPoint("Specify opposite corner", first);
+                        yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), first);
 
                         if (c.Input.IsPoint)
                         {

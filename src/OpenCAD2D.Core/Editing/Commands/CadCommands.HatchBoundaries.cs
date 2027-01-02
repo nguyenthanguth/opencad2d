@@ -27,15 +27,15 @@ namespace OpenCAD2D
             "DIsassociate",
             "Style",
             "Properties",
-            "DRaw order",
-            "ADd boundaries",
-            "Remove boundaries",
-            "recreate Boundary",
+            "DRaw order", // not translated: keywords
+            "ADd boundaries", // not translated: keywords
+            "Remove boundaries", // not translated: keywords
+            "recreate Boundary", // not translated: keywords
             "ASsociate",
-            "separate Hatches",
+            "separate Hatches", // not translated: keywords
             "Origin",
             "ANnotative",
-            "hatch COlor",
+            "hatch COlor", // not translated: keywords
             "LAyer",
             "Transparency",
         };
@@ -50,7 +50,10 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> HatchGenerateBoundary(CadCommandContext c)
         {
             foreach (
-                CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select hatch objects"), e => e is DxfHatch)
+                CadPrompt prompt in c.SelectFirst(
+                    CadPrompt.ForSelection(CadTexts.Get("cmd.hatch-boundaries.select-hatch-objects")),
+                    e => e is DxfHatch
+                )
             )
             {
                 yield return prompt;
@@ -114,12 +117,7 @@ namespace OpenCAD2D
         {
             if (passed > 0)
             {
-                c.Write(
-                    Count(passed, "loop", "loops")
-                        + " of ellipses, splines or a tilted hatch cannot be made a boundary and "
-                        + (passed == 1 ? "was" : "were")
-                        + " passed over."
-                );
+                c.Write(CadTexts.Plural("cmd.hatch-boundaries.loops-cannot-be-made-a-boundary", passed));
             }
         }
 
@@ -133,7 +131,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> HatchSetBoundary(CadCommandContext c)
         {
             yield return CadPrompt
-                .ForEntity("Select hatch object")
+                .ForEntity(CadTexts.Get("cmd.hatch-boundaries.select-hatch-object"))
                 .Expecting("Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon");
             string handle = c.Input.Handles.FirstOrDefault();
 
@@ -144,13 +142,13 @@ namespace OpenCAD2D
 
             if (!(c.Document.FindEntity(handle) is DxfHatch hatch))
             {
-                c.Write("Selected object is not a hatch.");
+                c.Write(CadTexts.Get("cmd.hatch-boundaries.selected-object-is-not-a-hatch"));
                 yield break;
             }
 
             if (CadLayerEditor.IsLocked(c.Database, hatch.Layer))
             {
-                c.Write("1 was on a locked layer.");
+                c.Write(CadCommandContext.LockedLine(1));
                 yield break;
             }
 
@@ -161,11 +159,11 @@ namespace OpenCAD2D
 
             if (!c.Document.EditGate.Allows(c.Document, hatch, planned[0], out string reason))
             {
-                c.Write(reason ?? "The hatch " + handle + " may not be changed.");
+                c.Write(reason ?? CadTexts.Format("cmd.hatch-boundaries.the-hatch-may-not-be-changed", handle));
                 yield break;
             }
 
-            yield return CadPrompt.ForSelection("Select objects to be used for the new boundary");
+            yield return CadPrompt.ForSelection(CadTexts.Get("cmd.hatch-boundaries.select-objects-to-be-used-for"));
             // One closed loop is what it takes, so the loose lines of a block are joined into the area they close.
             IReadOnlyList<CadBoundaryLoop> loops = CadBoundaryFinder.LoopsOfObjects(
                 c.Document,
@@ -179,24 +177,30 @@ namespace OpenCAD2D
             if (passed > 0)
             {
                 c.Write(
-                    passed.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                        + (passed == 1 ? " object is" : " objects are")
-                        + " not closed and cannot be a hatch boundary."
+                    CadTexts.Plural(
+                        "cmd.hatch-boundaries.objects-are-not-closed-and-cannot",
+                        passed,
+                        passed.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    )
                 );
             }
 
             if (loops.Count == 0)
             {
-                c.Write("Valid hatch boundary not found.");
+                c.Write(CadTexts.Get("cmd.hatch-boundaries.valid-hatch-boundary-not-found"));
                 yield break;
             }
 
-            yield return CadPrompt.ForKeyword("Erase selected linework?", new[] { "Yes", "No" }, "N");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.hatch-boundaries.erase-selected-linework"),
+                new[] { "Yes", "No" },
+                "N"
+            );
             bool erase = c.Input.Is("Yes");
 
             if (loops.Count > 1)
             {
-                c.Write("Unable to hatch the boundary.");
+                c.Write(CadTexts.Get("cmd.hatch-boundaries.unable-to-hatch-the-boundary"));
                 yield break;
             }
 
@@ -308,7 +312,7 @@ namespace OpenCAD2D
 
                     if (!c.Document.EditGate.Allows(c.Document, candidate, candidateRecord, out string gateReason))
                     {
-                        c.Write(gateReason ?? "The hatch " + h + " may not be changed.");
+                        c.Write(gateReason ?? CadTexts.Format("cmd.hatch-boundaries.the-hatch-may-not-be-changed", h));
                         continue;
                     }
 
@@ -317,10 +321,7 @@ namespace OpenCAD2D
 
                 if (locked > 0)
                 {
-                    c.Write(
-                        locked.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                            + (locked == 1 ? " was on a locked layer." : " were on a locked layer.")
-                    );
+                    c.Write(CadCommandContext.LockedLine(locked));
                 }
 
                 if (hatches.Count == 0)
@@ -333,7 +334,7 @@ namespace OpenCAD2D
                 foreach (
                     CadPrompt first in c.SelectOneFirst(
                         CadPrompt
-                            .ForEntity("Select hatch object")
+                            .ForEntity(CadTexts.Get("cmd.hatch-boundaries.select-hatch-object"))
                             .Expecting("Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon"),
                         e => e is DxfHatch
                     )
@@ -351,13 +352,13 @@ namespace OpenCAD2D
 
                 if (!(c.Document.FindEntity(handle) is DxfHatch hatch))
                 {
-                    c.Write("Selected object is not a hatch.");
+                    c.Write(CadTexts.Get("cmd.hatch-boundaries.selected-object-is-not-a-hatch"));
                     yield break;
                 }
 
                 if (CadLayerEditor.IsLocked(c.Database, hatch.Layer))
                 {
-                    c.Write("1 was on a locked layer.");
+                    c.Write(CadCommandContext.LockedLine(1));
                     yield break;
                 }
 
@@ -365,7 +366,7 @@ namespace OpenCAD2D
 
                 if (!c.Document.EditGate.Allows(c.Document, hatch, record, out string reason))
                 {
-                    c.Write(reason ?? "The hatch " + handle + " may not be changed.");
+                    c.Write(reason ?? CadTexts.Format("cmd.hatch-boundaries.the-hatch-may-not-be-changed", handle));
                     yield break;
                 }
 
@@ -373,8 +374,8 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt
-                .ForKeyword("Enter hatch option", HatchEditOptions, "Properties")
-                .Hiding("Inherit properties");
+                .ForKeyword(CadTexts.Get("cmd.hatch-boundaries.enter-hatch-option"), HatchEditOptions, "Properties")
+                .Hiding("Inherit properties"); // not translated: keywords
             IEnumerable<CadPrompt> option;
 
             if (c.Input.Is("DIsassociate"))
@@ -477,14 +478,14 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> HatchDisassociate(CadCommandContext c, List<DxfHatch> hatches)
         {
             HatchEditApply(c, hatches, (s, h) => h.Associative = false);
-            c.Write("Hatch boundary associativity removed.");
+            c.Write(CadTexts.Get("cmd.hatch-boundaries.hatch-boundary-associativity-removed"));
             yield break;
         }
 
         private static IEnumerable<CadPrompt> HatchStyleAsked(CadCommandContext c, List<DxfHatch> hatches)
         {
             yield return CadPrompt.ForKeyword(
-                "Enter hatching style",
+                CadTexts.Get("cmd.hatch-boundaries.enter-hatching-style"),
                 new[] { "Ignore", "Outer", "Normal" },
                 hatches[0].HatchStyle.ToString()
             );
@@ -656,7 +657,11 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> HatchEditOrder(CadCommandContext c, List<DxfHatch> hatches)
         {
-            yield return CadPrompt.ForKeyword("Enter draw order", HatchOrders, HatchOrders[3]);
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.hatch-boundaries.enter-draw-order"),
+                HatchOrders,
+                HatchOrders[3]
+            );
             int order = Array.FindIndex(HatchOrders, o => c.Input.Is(o));
 
             if (order > 0)
@@ -745,13 +750,17 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("Specify internal point", null, new[] { "Select objects" });
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.hatch-boundaries.specify-internal-point"),
+                    null,
+                    new[] { "Select objects" }
+                );
 
                 if (c.Input.IsPoint)
                 {
                     IReadOnlyList<CadBoundaryLoop> loops;
 
-                    using (c.LongWork("Hatching"))
+                    using (c.LongWork(CadTexts.Get("cmd.hatch-boundaries.hatching")))
                     {
                         loops = CadBoundaryFinder.Find(
                             c.Document,
@@ -768,7 +777,7 @@ namespace OpenCAD2D
 
                     if (loops == null)
                     {
-                        c.Write("Valid hatch boundary not found.");
+                        c.Write(CadTexts.Get("cmd.hatch-boundaries.valid-hatch-boundary-not-found"));
                     }
                     else
                     {
@@ -788,9 +797,11 @@ namespace OpenCAD2D
                     if (passed > 0)
                     {
                         c.Write(
-                            passed.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                                + (passed == 1 ? " object is" : " objects are")
-                                + " not closed and cannot be a hatch boundary."
+                            CadTexts.Plural(
+                                "cmd.hatch-boundaries.objects-are-not-closed-and-cannot",
+                                passed,
+                                passed.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            )
                         );
                     }
 
@@ -854,7 +865,7 @@ namespace OpenCAD2D
 
             if (!any)
             {
-                c.Write("No boundary of the hatch is made of the objects selected.");
+                c.Write(CadTexts.Get("cmd.hatch-boundaries.no-boundary-of-the-hatch-is"));
                 yield break;
             }
 
@@ -917,7 +928,7 @@ namespace OpenCAD2D
         {
             bool region = c.Remembered(HatchRecreateRegionKey, 0.0) != 0.0;
             yield return CadPrompt.ForKeyword(
-                "Enter type of boundary object",
+                CadTexts.Get("cmd.hatch-boundaries.enter-type-of-boundary-object"),
                 new[] { "Region", "Polyline" },
                 region ? "Region" : "Polyline"
             );
@@ -928,7 +939,11 @@ namespace OpenCAD2D
                 c.Remember(HatchRecreateRegionKey, region ? 1.0 : 0.0);
             }
 
-            yield return CadPrompt.ForKeyword("Reassociate hatch with new boundary?", new[] { "Yes", "No" }, "N");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.hatch-boundaries.reassociate-hatch-with-new-boundary"),
+                new[] { "Yes", "No" },
+                "N"
+            );
             bool follow = c.Input.Is("Yes") && !region;
             int passed = 0;
 
@@ -954,7 +969,11 @@ namespace OpenCAD2D
                 }
 
                 int made = MakeRegions(c, curves);
-                c.Write(made > 0 ? "Created " + Count(made, "region", "regions") + "." : "No region was made.");
+                c.Write(
+                    made > 0
+                        ? CadTexts.Plural("cmd.hatch-boundaries.created-regions", made)
+                        : CadTexts.Get("cmd.hatch-boundaries.no-region-was-made")
+                );
                 SayPassedLoops(c, passed);
                 yield break;
             }
@@ -1019,7 +1038,7 @@ namespace OpenCAD2D
 
             if (matched.Count == 0)
             {
-                c.Write("Valid hatch boundary not found.");
+                c.Write(CadTexts.Get("cmd.hatch-boundaries.valid-hatch-boundary-not-found"));
                 yield break;
             }
 
@@ -1267,7 +1286,7 @@ namespace OpenCAD2D
 
             if (chosen == choices[1])
             {
-                yield return CadPrompt.ForPoint("Select point");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.hatch-boundaries.select-point"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -1293,7 +1312,14 @@ namespace OpenCAD2D
                 mode = (CadHatchOriginMode)(Array.IndexOf(HatchCorners, corner) + 1);
             }
 
-            foreach (CadPrompt prompt in YesNoKept(c, "Store as default origin?", HatchOriginStoreKey, 0.0))
+            foreach (
+                CadPrompt prompt in YesNoKept(
+                    c,
+                    CadTexts.Get("cmd.hatch-boundaries.store-as-default-origin"),
+                    HatchOriginStoreKey,
+                    0.0
+                )
+            )
             {
                 yield return prompt;
             }

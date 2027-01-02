@@ -16,11 +16,11 @@ namespace OpenCAD2D
             "Close",
             "Join",
             "Width",
-            "Edit vertex",
+            "Edit vertex", // not translated: a keyword
             "Fit",
             "Spline",
             "Decurve",
-            "Ltype gen",
+            "Ltype gen", // not translated: a keyword
             "Reverse",
             "Undo",
         };
@@ -29,11 +29,11 @@ namespace OpenCAD2D
             "Open",
             "Join",
             "Width",
-            "Edit vertex",
+            "Edit vertex", // not translated: a keyword
             "Fit",
             "Spline",
             "Decurve",
-            "Ltype gen",
+            "Ltype gen", // not translated: a keyword
             "Reverse",
             "Undo",
         };
@@ -46,7 +46,7 @@ namespace OpenCAD2D
             "Fit",
             "Spline",
             "Decurve",
-            "Ltype gen",
+            "Ltype gen", // not translated: a keyword
             "Reverse",
             "Undo",
         };
@@ -86,7 +86,7 @@ namespace OpenCAD2D
                 foreach (
                     CadPrompt asked in c.SelectOneFirst(
                         CadPrompt
-                            .ForEntity("Select polyline", new[] { "Multiple" })
+                            .ForEntity(CadTexts.Get("cmd.pedit.select-polyline"), new[] { "Multiple" })
                             .Expecting("Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Multiple]:")
                             .MissingQuietly()
                     )
@@ -134,8 +134,8 @@ namespace OpenCAD2D
                 {
                     c.Write(
                         entity is DxfPolygonMesh || entity is DxfPolyFaceMesh
-                            ? "PEDIT edits polylines and 3D polylines here; meshes are not edited yet."
-                            : "Object selected is not a polyline"
+                            ? CadTexts.Get("cmd.pedit.pedit-edits-polylines-and-3d-polylines")
+                            : CadTexts.Get("cmd.pedit.object-selected-is-not-a-polyline")
                     );
                     continue;
                 }
@@ -166,9 +166,9 @@ namespace OpenCAD2D
 
                 if (!yes.Value)
                 {
-                    c.Write("Object selected is not a polyline");
+                    c.Write(CadTexts.Get("cmd.pedit.object-selected-is-not-a-polyline"));
 
-                    foreach (CadPrompt prompt in PeditYesNo(c, "Do you want to turn it into one?", yes))
+                    foreach (CadPrompt prompt in PeditYesNo(c, CadTexts.Get("cmd.pedit.do-you-want-to-turn-it"), yes))
                     {
                         yield return prompt;
                     }
@@ -182,7 +182,12 @@ namespace OpenCAD2D
                     if (entity is DxfSpline spline)
                     {
                         foreach (
-                            CadPrompt prompt in PeditPrecision(c, new[] { spline }, "Specify a precision", precision)
+                            CadPrompt prompt in PeditPrecision(
+                                c,
+                                new[] { spline },
+                                CadTexts.Get("cmd.pedit.specify-a-precision"),
+                                precision
+                            )
                         )
                         {
                             yield return prompt;
@@ -206,7 +211,7 @@ namespace OpenCAD2D
                 }
 
                 yield return CadPrompt.ForKeywordOrText(
-                    "Enter an option",
+                    CadTexts.Get("cmd.common.enter-an-option"),
                     polyline.Closed ? PeditClosedOptions : PeditOpenOptions,
                     null
                 );
@@ -218,7 +223,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind != CadInputKind.Keyword)
                 {
-                    c.Write("Invalid option keyword.");
+                    c.Write(CadTexts.Get("cmd.common.invalid-option"));
                     continue;
                 }
 
@@ -231,7 +236,7 @@ namespace OpenCAD2D
                 {
                     if (polyline.Closed)
                     {
-                        c.Write("Can't join to a closed polyline");
+                        c.Write(CadTexts.Get("cmd.pedit.cant-join-to-a-closed-polyline"));
                         continue;
                     }
 
@@ -271,7 +276,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Ltype gen"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter polyline linetype generation option",
+                        CadTexts.Get("cmd.pedit.enter-polyline-linetype-generation-option"),
                         new[] { "ON", "OFF" },
                         PeditLinetypeGeneration(polyline) ? "On" : "Off"
                     );
@@ -279,6 +284,7 @@ namespace OpenCAD2D
                     if (c.Input.Is("ON") || c.Input.Is("OFF"))
                     {
                         bool on = c.Input.Is("ON");
+                        // not translated: the name of an edit, read by programs
                         PeditEach(c, new[] { handle }, "Ltype gen", marks, (s, p) => PeditSetLinetypeGeneration(p, on));
                     }
                 }
@@ -323,7 +329,11 @@ namespace OpenCAD2D
                 if (!yes.Value)
                 {
                     foreach (
-                        CadPrompt prompt in PeditYesNo(c, "Convert Lines, Arcs and Splines to polylines [Yes/No]?", yes)
+                        CadPrompt prompt in PeditYesNo(
+                            c,
+                            CadTexts.Prompt("cmd.pedit.convert-lines-arcs-and-splines-to", "[Yes/No]", null),
+                            yes
+                        )
                     )
                     {
                         yield return prompt;
@@ -342,7 +352,7 @@ namespace OpenCAD2D
                             CadPrompt prompt in PeditPrecision(
                                 c,
                                 splines,
-                                "Specify a precision for spline conversion",
+                                CadTexts.Get("cmd.pedit.specify-a-precision-for-spline-conversion"),
                                 precision
                             )
                         )
@@ -359,7 +369,7 @@ namespace OpenCAD2D
             {
                 if (others.Count == 0 && c.Selected.Count > 0)
                 {
-                    c.Write("No valid objects selected.");
+                    c.Write(CadTexts.Get("cmd.pedit.no-valid-objects-selected"));
                 }
 
                 yield break;
@@ -385,7 +395,11 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                yield return CadPrompt.ForKeywordOrText("Enter an option", PeditManyOptions, null);
+                yield return CadPrompt.ForKeywordOrText(
+                    CadTexts.Get("cmd.common.enter-an-option"),
+                    PeditManyOptions,
+                    null
+                );
 
                 if (c.Input.IsNone || PeditExit(c.Input))
                 {
@@ -394,7 +408,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind != CadInputKind.Keyword)
                 {
-                    c.Write("Invalid option keyword.");
+                    c.Write(CadTexts.Get("cmd.common.invalid-option"));
                     continue;
                 }
 
@@ -406,12 +420,12 @@ namespace OpenCAD2D
                 {
                     int type = (int)c.Remembered("pedit.jointype", 0.0);
                     double fuzz = c.Remembered("pedit.fuzz", 0.0);
-                    c.Write("Join Type = " + PeditJoinTypeName(type));
+                    c.Write(CadTexts.Format("cmd.pedit.join-type", PeditJoinTypeName(type)));
 
                     while (true)
                     {
                         yield return CadPrompt.ForDistance(
-                            "Enter fuzz distance",
+                            CadTexts.Get("cmd.pedit.enter-fuzz-distance"),
                             null,
                             new[] { "Jointype" },
                             Length(c, fuzz)
@@ -419,16 +433,20 @@ namespace OpenCAD2D
 
                         if (c.Input.Is("Jointype"))
                         {
-                            yield return CadPrompt.ForKeyword("Enter join type", PeditJoinTypes, PeditJoinTypes[type]);
+                            yield return CadPrompt.ForKeyword(
+                                CadTexts.Get("cmd.pedit.enter-join-type"),
+                                PeditJoinTypes,
+                                PeditJoinTypes[type]
+                            );
                             int chosen = Array.FindIndex(PeditJoinTypes, k => c.Input.Is(k));
                             type = chosen >= 0 ? chosen : type;
-                            c.Write("Join Type = " + PeditJoinTypeName(type));
+                            c.Write(CadTexts.Format("cmd.pedit.join-type", PeditJoinTypeName(type)));
                             continue;
                         }
 
                         if (c.Input.Kind == CadInputKind.Number && c.Input.Number < 0.0)
                         {
-                            c.Write("Value must be positive.");
+                            c.Write(CadTexts.Get("cmd.common.value-positive"));
                             continue;
                         }
 
@@ -461,12 +479,16 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Ltype gen"))
                 {
                     yield return CadPrompt
-                        .ForKeyword("Enter polyline linetype generation option", new[] { "ON", "OFF" })
+                        .ForKeyword(
+                            CadTexts.Get("cmd.pedit.enter-polyline-linetype-generation-option"),
+                            new[] { "ON", "OFF" }
+                        )
                         .WithoutColon();
 
                     if (c.Input.Is("ON") || c.Input.Is("OFF"))
                     {
                         bool on = c.Input.Is("ON");
+                        // not translated: the name of an edit, read by programs
                         PeditEach(c, live, "Ltype gen", marks, (s, p) => PeditSetLinetypeGeneration(p, on));
                     }
                 }
@@ -504,7 +526,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Yes or No, please.");
+                c.Write(CadTexts.Get("cmd.common.yes-or-no"));
             }
         }
 
@@ -513,7 +535,7 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForDistance("Specify new width for all segments");
+                yield return CadPrompt.ForDistance(CadTexts.Get("cmd.pedit.specify-new-width-for-all-segments"));
 
                 if (c.Input.Kind != CadInputKind.Number)
                 {
@@ -522,7 +544,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Number < 0.0)
                 {
-                    c.Write("Value must be positive.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive"));
                     continue;
                 }
 
@@ -544,7 +566,7 @@ namespace OpenCAD2D
         {
             if (marks.Count == 0)
             {
-                c.Write("Command has been completely undone.");
+                c.Write(CadTexts.Get("cmd.common.completely-undone"));
                 return;
             }
 
@@ -555,8 +577,8 @@ namespace OpenCAD2D
         }
 
         private static string PeditJoinTypeName(int type) =>
-            type == 1 ? "Add segment"
-            : type == 2 ? "Both (Extend or Add)"
+            type == 1 ? CadTexts.Get("cmd.pedit.add-segment")
+            : type == 2 ? CadTexts.Get("cmd.pedit.both-extend-or-add")
             : "Extend";
 
         /// <summary>
@@ -574,7 +596,7 @@ namespace OpenCAD2D
             var flat = new List<string>();
             var polylines = new Dictionary<string, DxfPolyline>(StringComparer.OrdinalIgnoreCase);
 
-            using CadProgressMeter meter = c.LongWork("Converting to polylines");
+            using CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.pedit.converting-to-polylines"));
 
             foreach (string handle in handles)
             {
@@ -677,13 +699,13 @@ namespace OpenCAD2D
                 }
                 else if (!c.Input.IsNone)
                 {
-                    c.Write("Requires an integer between 0 and 99.");
+                    c.Write(CadTexts.Get("cmd.pedit.requires-an-integer-between-0-and"));
                     continue;
                 }
 
                 if (precision < 0 || precision > 99)
                 {
-                    c.Write("Requires an integer between 0 and 99.");
+                    c.Write(CadTexts.Get("cmd.pedit.requires-an-integer-between-0-and"));
                     continue;
                 }
 
@@ -696,9 +718,12 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt.ForKeywordOrText(
-                            "Using a precision value greater than "
-                                + limit.ToString(CultureInfo.InvariantCulture)
-                                + " may cause performance problems.  Do you want to continue? [Yes/No]:",
+                            CadTexts.Prompt(
+                                "cmd.pedit.using-a-precision-value-greater-than",
+                                "[Yes/No]",
+                                null,
+                                limit.ToString(CultureInfo.InvariantCulture)
+                            ),
                             Array.Empty<string>(),
                             "N"
                         );
@@ -718,7 +743,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("Yes or No, please.");
+                        c.Write(CadTexts.Get("cmd.common.yes-or-no"));
                     }
 
                     if (!go.Value)
@@ -792,7 +817,7 @@ namespace OpenCAD2D
             Action<CadEditScope, DxfCurve> change
         )
         {
-            using CadProgressMeter meter = c.LongWork("Editing polylines");
+            using CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.pedit.editing-polylines"));
             c.OpenUndoStep();
             CadGroupMark mark = c.Document.MarkGroup();
             var spaces = handles.Select(h => c.Document.FindSpace(h)?.Name).ToList();
@@ -1046,7 +1071,7 @@ namespace OpenCAD2D
                 || (polyline is DxfPolyline2d fitted && (fitted.PolyType != DxfPoly2dType.SimplePoly || !fitted.Any()))
             )
             {
-                c.Write("0 segments added to polyline");
+                c.Write(CadTexts.Plural("cmd.pedit.segments-added-to-polyline", 0));
                 return;
             }
 
@@ -1057,7 +1082,7 @@ namespace OpenCAD2D
 
             if (willTake.Count == 0)
             {
-                c.Write("0 segments added to polyline");
+                c.Write(CadTexts.Plural("cmd.pedit.segments-added-to-polyline", 0));
                 return;
             }
 
@@ -1119,7 +1144,7 @@ namespace OpenCAD2D
             if (result.Succeeded)
             {
                 marks.Add(mark);
-                c.Write(added.ToString(CultureInfo.InvariantCulture) + " segments added to polyline");
+                c.Write(CadTexts.Plural("cmd.pedit.segments-added-to-polyline", added));
             }
         }
 
@@ -1193,7 +1218,7 @@ namespace OpenCAD2D
             var changed = new List<PeditChain>();
 
             // Esc is asked about before each look for what joins.
-            using CadProgressMeter meter = c.LongWork("Joining polylines");
+            using CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.pedit.joining-polylines"));
 
             // Whatever the join type, what joins has an end within twice the fuzz of an end of the seed: a segment added is
             // no longer than the fuzz, and ends run on meet within the fuzz of both. Only the chains with an end that near are
@@ -1328,7 +1353,7 @@ namespace OpenCAD2D
 
             if (changed.Count == 0)
             {
-                c.Write("0 segments added to polyline");
+                c.Write(CadTexts.Plural("cmd.pedit.segments-added-to-polyline", 0));
                 return;
             }
 
@@ -1367,7 +1392,7 @@ namespace OpenCAD2D
             if (result.Succeeded)
             {
                 marks.Add(mark);
-                c.Write(added.ToString(CultureInfo.InvariantCulture) + " segments added to polyline");
+                c.Write(CadTexts.Plural("cmd.pedit.segments-added-to-polyline", added));
             }
             else
             {
@@ -1723,7 +1748,7 @@ namespace OpenCAD2D
 
                 if (at < 0)
                 {
-                    c.Write("No visible vertices");
+                    c.Write(CadTexts.Get("cmd.pedit.no-visible-vertices"));
                     yield break;
                 }
             }
@@ -1750,7 +1775,7 @@ namespace OpenCAD2D
                 at = Math.Max(0, Math.Min(at, frame.Count - 1));
                 GeoPoint2 here = PeditWorld(polyline, frame[at].At);
                 yield return CadPrompt
-                    .ForKeyword("Enter a vertex editing option", PeditVertexOptions, way)
+                    .ForKeyword(CadTexts.Get("cmd.pedit.enter-a-vertex-editing-option"), PeditVertexOptions, way)
                     .BreakingBeforeKeywords()
                     .Marking(here);
 
@@ -1772,7 +1797,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt.ForDistance(
-                            "Specify starting width for next segment",
+                            CadTexts.Get("cmd.pedit.specify-starting-width-for-next-segment"),
                             null,
                             null,
                             Length(c, frame[at].Start)
@@ -1782,7 +1807,7 @@ namespace OpenCAD2D
                         {
                             if (c.Input.Number < 0.0)
                             {
-                                c.Write("Value must be positive.");
+                                c.Write(CadTexts.Get("cmd.common.value-positive"));
                                 continue;
                             }
 
@@ -1797,7 +1822,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt.ForDistance(
-                            "Specify ending width for next segment",
+                            CadTexts.Get("cmd.pedit.specify-ending-width-for-next-segment"),
                             null,
                             null,
                             Length(c, start)
@@ -1807,7 +1832,7 @@ namespace OpenCAD2D
                         {
                             if (c.Input.Number < 0.0)
                             {
-                                c.Write("Value must be positive.");
+                                c.Write(CadTexts.Get("cmd.common.value-positive"));
                                 continue;
                             }
 
@@ -1823,7 +1848,10 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Tangent"))
                 {
-                    yield return CadPrompt.ForAngle("Specify direction of vertex tangent", here);
+                    yield return CadPrompt.ForAngle(
+                        CadTexts.Get("cmd.pedit.specify-direction-of-vertex-tangent"),
+                        here
+                    );
 
                     if (c.Input.Kind == CadInputKind.Number)
                     {
@@ -1852,7 +1880,9 @@ namespace OpenCAD2D
                 {
                     bool insert = c.Input.Is("Insert");
                     yield return CadPrompt.ForPoint(
-                        insert ? "Specify location for new vertex" : "Specify new location for marked vertex",
+                        insert
+                            ? CadTexts.Get("cmd.pedit.specify-location-for-new-vertex")
+                            : CadTexts.Get("cmd.pedit.specify-new-location-for-marked-vertex"),
                         here
                     );
 
@@ -1906,7 +1936,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt
-                            .ForKeyword("Enter an option", PeditGoOptions, go)
+                            .ForKeyword(CadTexts.Get("cmd.common.enter-an-option"), PeditGoOptions, go)
                             .Marking(PeditWorld(polyline, frame[other].At));
 
                         if (c.Input.Is("Next") || c.Input.Is("Previous"))
@@ -1938,7 +1968,7 @@ namespace OpenCAD2D
 
                         if (invalid)
                         {
-                            c.Write("*Invalid*");
+                            c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                             continue;
                         }
 
@@ -2104,6 +2134,7 @@ namespace OpenCAD2D
                 state.Value = c.Document.MarkGroup();
             }
 
+            // not translated: the name of an edit, read by programs
             c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Edit vertex") }, change);
         }
 

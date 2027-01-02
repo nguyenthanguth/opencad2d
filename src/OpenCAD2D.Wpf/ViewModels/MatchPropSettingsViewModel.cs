@@ -67,7 +67,11 @@ namespace OpenCAD2D.Wpf
     public sealed class MatchPropSettingsViewModel
     {
         /// <summary>The prompt MATCHPROP answered with Settings, shown at the foot of the dialog.</summary>
-        public const string Prompt = "Select destination object(s) or [Settings]: S";
+        public static readonly string Prompt = CadTexts.Prompt(
+            "ui.match-prop-settings.select-destination-object-s-or-s",
+            "[Settings]",
+            null
+        );
 
         /// <summary>Makes the dialog over the settings MATCHPROP has.</summary>
         /// <param name="settings">The settings: a box is checked where its property is among them.</param>
@@ -100,33 +104,38 @@ namespace OpenCAD2D.Wpf
 
             Basic = new[]
             {
-                Box("Color", CadMatchProperties.Color, entity == null ? (int?)null : Swatch(entity.Color)),
-                Box("Layer", CadMatchProperties.Layer),
-                Box("Linetype", CadMatchProperties.Linetype),
-                Box("Linetype Scale", CadMatchProperties.LinetypeScale),
-                Box("Lineweight", CadMatchProperties.Lineweight),
-                Box("Transparency", CadMatchProperties.Transparency),
-                Box("Thickness", CadMatchProperties.Thickness),
-                Box("Plot Style", CadMatchProperties.PlotStyle, null, named),
+                Box(
+                    CadTexts.Get("ui.match-prop-settings.color"),
+                    CadMatchProperties.Color,
+                    entity == null ? (int?)null : Swatch(entity.Color)
+                ),
+                Box(CadTexts.Get("ui.match-prop-settings.layer"), CadMatchProperties.Layer),
+                Box(CadTexts.Get("ui.match-prop-settings.linetype"), CadMatchProperties.Linetype),
+                Box(CadTexts.Get("ui.match-prop-settings.linetype-scale"), CadMatchProperties.LinetypeScale),
+                Box(CadTexts.Get("ui.match-prop-settings.lineweight"), CadMatchProperties.Lineweight),
+                Box(CadTexts.Get("ui.match-prop-settings.transparency"), CadMatchProperties.Transparency),
+                Box(CadTexts.Get("ui.match-prop-settings.thickness"), CadMatchProperties.Thickness),
+                Box(CadTexts.Get("ui.match-prop-settings.plot-style"), CadMatchProperties.PlotStyle, null, named),
             };
 
             Special = new[]
             {
-                Box("Dimension", CadMatchProperties.Dimension),
-                Box("Text", CadMatchProperties.Text),
-                Box("Hatch", CadMatchProperties.Hatch),
-                Box("Polyline", CadMatchProperties.Polyline),
-                Box("Viewport", CadMatchProperties.Viewport),
-                Box("Table", CadMatchProperties.Table),
-                Box("Material", CadMatchProperties.None),
-                Box("Shadow display", CadMatchProperties.None),
-                Box("Multileader", CadMatchProperties.Multileader),
-                Box("Center object", CadMatchProperties.None),
+                Box(CadTexts.Get("ui.match-prop-settings.dimension"), CadMatchProperties.Dimension),
+                Box(CadTexts.Get("ui.match-prop-settings.text"), CadMatchProperties.Text),
+                Box(CadTexts.Get("ui.match-prop-settings.hatch"), CadMatchProperties.Hatch),
+                Box(CadTexts.Get("ui.match-prop-settings.polyline"), CadMatchProperties.Polyline),
+                Box(CadTexts.Get("ui.match-prop-settings.viewport"), CadMatchProperties.Viewport),
+                Box(CadTexts.Get("ui.match-prop-settings.table"), CadMatchProperties.Table),
+                Box(CadTexts.Get("ui.match-prop-settings.material"), CadMatchProperties.None),
+                Box(CadTexts.Get("ui.match-prop-settings.shadow-display"), CadMatchProperties.None),
+                Box(CadTexts.Get("ui.match-prop-settings.multileader"), CadMatchProperties.Multileader),
+                Box(CadTexts.Get("ui.match-prop-settings.center-object"), CadMatchProperties.None),
             };
 
             SourceText =
-                (entity == null ? string.Empty : "Source: " + kind + " on layer " + (entity.Layer ?? "0") + ". ")
-                + "The ticks are kept for the session (and the next MATCHPROP), as AutoCAD keeps them.";
+                entity == null
+                    ? CadTexts.Get("ui.match-prop-settings.the-ticks-are-kept")
+                    : CadTexts.Format("ui.match-prop-settings.source-on-layer", kind, entity.Layer ?? "0");
         }
 
         /// <summary>Gets the boxes of Basic Properties, in AutoCAD's order.</summary>
@@ -176,12 +185,13 @@ namespace OpenCAD2D.Wpf
             }
 
             CadSelectionInfo info = CadProperties.Describe(document, null, new[] { entity.Handle });
-            int count = info.Label.LastIndexOf(" (", StringComparison.Ordinal);
-            kind = count > 0 ? info.Label.Substring(0, count) : info.Label;
+            // The palette's name of the kind, itself: cut out of the label it would lose its source.
+            kind = CadProperties.KindOf(entity);
 
             foreach (CadPropertyRow row in info.Groups.Where(g => g.Title == "General").SelectMany(g => g.Rows))
             {
-                string name = row.Label == "Linetype scale" ? "Linetype Scale" : row.Label;
+                string name =
+                    row.Label == "Linetype scale" ? CadTexts.Get("ui.match-prop-settings.linetype-scale") : row.Label;
                 values[name] = row.Value;
             }
 

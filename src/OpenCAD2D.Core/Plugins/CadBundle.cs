@@ -107,7 +107,10 @@ namespace OpenCAD2D.Plugins
             if (any && !matched)
             {
                 bundle.LeftOut.Add(
-                    new KeyValuePair<string, string>("every part", "none is for AutoCAD R24.0 on Windows")
+                    new KeyValuePair<string, string>(
+                        CadTexts.Get("cmd.bundle.every-part"),
+                        CadTexts.Get("cmd.bundle.none-is-for-autocad-r24-0")
+                    )
                 );
             }
 
@@ -122,7 +125,7 @@ namespace OpenCAD2D.Plugins
             {
                 if (stream.Length > MostBytes)
                 {
-                    throw new XmlException(FileName + " is larger than 4 MB.");
+                    throw new XmlException(CadTexts.Format("cmd.bundle.is-larger-than-4-mb", FileName));
                 }
 
                 var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
@@ -187,7 +190,9 @@ namespace OpenCAD2D.Plugins
 
             if (!CadPluginManager.IsIn(path, Folder) || !File.Exists(path))
             {
-                LeftOut.Add(new KeyValuePair<string, string>(module, "there is no such file in the bundle"));
+                LeftOut.Add(
+                    new KeyValuePair<string, string>(module, CadTexts.Get("cmd.bundle.there-is-no-such-file-in"))
+                );
                 return;
             }
 
@@ -198,12 +203,13 @@ namespace OpenCAD2D.Plugins
             if (!lisp && !menu && extension != ".dll")
             {
                 string why =
-                    extension == ".cui" || extension == ".mnu" ? "an old menu file is not read: only a CUIX is"
-                    : extension == ".mnl" ? "the AutoLISP of a menu is not loaded"
+                    extension == ".cui" || extension == ".mnu" ? CadTexts.Get("cmd.bundle.an-old-menu-file-is-not")
+                    : extension == ".mnl" ? CadTexts.Get("cmd.bundle.the-autolisp-of-a-menu-is")
                     : extension == ".arx" || extension == ".dbx" || extension == ".crx"
-                        ? "a native module of AutoCAD does not run"
-                    : extension == ".fas" || extension == ".vlx" ? "compiled AutoLISP does not run"
-                    : "not a file OpenCAD2D loads";
+                        ? CadTexts.Get("cmd.bundle.a-native-module-of-autocad-does")
+                    : extension == ".fas" || extension == ".vlx"
+                        ? CadTexts.Get("cmd.bundle.compiled-autolisp-does-not-run")
+                    : CadTexts.Get("cmd.bundle.not-a-file-opencad2d-loads");
                 LeftOut.Add(new KeyValuePair<string, string>(module, why));
                 return;
             }

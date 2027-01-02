@@ -25,7 +25,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                Name = "Blank";
+                Name = CadTexts.Get("ui.geometric-tolerance.blank");
             }
         }
 

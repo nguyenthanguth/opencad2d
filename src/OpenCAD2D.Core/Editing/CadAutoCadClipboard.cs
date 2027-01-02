@@ -158,17 +158,16 @@ namespace OpenCAD2D
 
             if (clip == null)
             {
-                problem =
-                    "The objects AutoCAD put on the Clipboard could not be read: its record is not one this knows.";
+                problem = CadTexts.Get("error.auto-cad-clipboard.the-objects-autocad-put-on-the");
                 return null;
             }
 
             if (!File.Exists(clip.TempFile))
             {
-                problem =
-                    "The drawing AutoCAD copied the objects to, "
-                    + clip.TempFile
-                    + ", is gone: copy the objects in AutoCAD again.";
+                problem = CadTexts.Format(
+                    "error.auto-cad-clipboard.the-drawing-autocad-copied-the-objects",
+                    clip.TempFile
+                );
                 return null;
             }
 
@@ -192,7 +191,10 @@ namespace OpenCAD2D
                     "CadAutoCadClipboard: the drawing " + clip.TempFile + " AutoCAD copied to could not be read.",
                     exception
                 );
-                problem = "The drawing AutoCAD copied the objects to could not be read: " + exception.Message;
+                problem = CadTexts.Format(
+                    "error.auto-cad-clipboard.the-drawing-autocad-copied-the-objects-2",
+                    exception.Message
+                );
                 return null;
             }
         }

@@ -76,19 +76,19 @@ namespace OpenCAD2D.Wpf
                     : found.FromBundled(bundledFolder);
             }
 
-            found.Source = "Options";
+            found.Source = CadTexts.Get("ui.python-installation.options");
             string exe = Directory.Exists(setting) ? Path.Combine(setting, "python.exe") : setting;
 
             if (!File.Exists(exe))
             {
-                return found.Fail("The Python set in Options (" + setting + ") was not found.");
+                return found.Fail(CadTexts.Format("ui.python-installation.the-python-set-in-options-was", setting));
             }
 
             string reason = Ask(exe, out string version);
 
             if (reason != null)
             {
-                return found.Fail(reason.Replace("{path}", exe));
+                return found.Fail(reason);
             }
 
             found.Executable = Path.GetFullPath(exe);
@@ -97,6 +97,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <inheritdoc/>
+        // not translated: a name
         public override string ToString() => IsUsable ? "Python " + Version + " (" + Executable + ")" : Problem;
 
         private PythonInstallation Fail(string problem)
@@ -122,7 +123,7 @@ namespace OpenCAD2D.Wpf
                 : 0;
         }
 
-        /// <summary>Runs the interpreter once to ask its version and its width; the reason it cannot be used (with {path} for its name), or null with the version.</summary>
+        /// <summary>Runs the interpreter once to ask its version and its width; the reason it cannot be used, which names it, or null with the version.</summary>
         private static string Ask(string exe, out string version)
         {
             version = null;
@@ -136,6 +137,7 @@ namespace OpenCAD2D.Wpf
                     {
                         "-I",
                         "-c",
+                        // not translated: a name and a script
                         "import sys; print(sys.version.split()[0], 64 if sys.maxsize > 2**32 else 32)",
                     },
                     60000
@@ -143,28 +145,30 @@ namespace OpenCAD2D.Wpf
             }
             catch (Win32Exception)
             {
-                return "{path} did not run: it is not a Python program.";
+                return CadTexts.Format("ui.python-installation.did-not-run-it-is-not", exe);
             }
 
             string[] parts = run.Output.Trim().Split(' ');
 
             if (run.ExitCode != 0 || parts.Length != 2 || MinorOf(parts[0]) == 0)
             {
-                return "{path} did not run as Python.";
+                return CadTexts.Format("ui.python-installation.did-not-run-as-python", exe);
             }
 
             int minor = MinorOf(parts[0]);
 
             if (minor < OldestMinor || minor > NewestMinor)
             {
-                return "{path} is Python 3."
-                    + minor.ToString(CultureInfo.InvariantCulture)
-                    + ": OpenCAD2D needs 3.11 to 3.15.";
+                return CadTexts.Format(
+                    "ui.python-installation.is-python-3-needs",
+                    exe,
+                    minor.ToString(CultureInfo.InvariantCulture)
+                );
             }
 
             if (parts[1] != "64")
             {
-                return "{path} is a 32-bit Python: OpenCAD2D needs a 64-bit one.";
+                return CadTexts.Format("ui.python-installation.is-a-32-bit-needs", exe);
             }
 
             version = parts[0];
@@ -185,13 +189,13 @@ namespace OpenCAD2D.Wpf
 
             if (reason != null)
             {
-                _passedOver.Add("Bundled: " + reason.Replace("{path}", exe));
+                _passedOver.Add(CadTexts.Format("ui.python-installation.bundled", reason));
                 return this;
             }
 
             Executable = Path.GetFullPath(exe);
             Version = version;
-            Source = "Bundled with OpenCAD2D";
+            Source = CadTexts.Get("ui.python-installation.bundled-with-opencad2d");
             Problem = null;
             return this;
         }
@@ -235,16 +239,16 @@ namespace OpenCAD2D.Wpf
                 return this;
             }
 
-            _passedOver.Add(Version + ": " + reason.Replace("{path}", Executable));
+            _passedOver.Add(CadTexts.Join(Version, ": ", reason));
             Executable = Path.GetFullPath(exe);
             Version = version;
-            Source = "Bundled with OpenCAD2D";
+            Source = CadTexts.Get("ui.python-installation.bundled-with-opencad2d");
             return this;
         }
 
         private PythonInstallation FromRegistry(IReadOnlyList<PythonRegistration> registered)
         {
-            Source = "Registry (PEP 514)";
+            Source = CadTexts.Get("ui.python-installation.registry-pep-514");
             var usable = new List<Candidate>();
 
             foreach (PythonRegistration entry in registered)
@@ -253,7 +257,7 @@ namespace OpenCAD2D.Wpf
 
                 if (reason != null)
                 {
-                    _passedOver.Add(Name(entry, registered) + ": " + reason);
+                    _passedOver.Add(CadTexts.Join(Name(entry, registered), ": ", reason));
                 }
                 else
                 {
@@ -282,10 +286,11 @@ namespace OpenCAD2D.Wpf
                 if (!ReferenceEquals(candidate, chosen))
                 {
                     _passedOver.Add(
-                        Name(candidate.Entry, registered)
-                            + ": "
-                            + Name(chosen.Entry, registered)
-                            + " was chosen instead"
+                        CadTexts.Format(
+                            "ui.python-installation.was-chosen-instead",
+                            Name(candidate.Entry, registered),
+                            Name(chosen.Entry, registered)
+                        )
                     );
                 }
             }
@@ -293,9 +298,7 @@ namespace OpenCAD2D.Wpf
             if (chosen == null)
             {
                 Source = null;
-                return Fail(
-                    "No Python 3.11 to 3.15 (64-bit) was found. Install one from python.org, or set its python.exe in Options > Files > Python."
-                );
+                return Fail(CadTexts.Get("ui.python-installation.no-python-3-11-to-3"));
             }
 
             Executable = Path.GetFullPath(chosen.Executable);
@@ -339,7 +342,7 @@ namespace OpenCAD2D.Wpf
 
                 if (string.IsNullOrEmpty(entry.InstallPath) && string.IsNullOrEmpty(entry.ExecutablePath))
                 {
-                    return "no InstallPath";
+                    return CadTexts.Get("ui.python-installation.no-installpath");
                 }
 
                 string exe;
@@ -352,12 +355,12 @@ namespace OpenCAD2D.Wpf
                 }
                 catch (ArgumentException)
                 {
-                    return "invalid InstallPath";
+                    return CadTexts.Get("ui.python-installation.invalid-installpath");
                 }
 
                 if (!File.Exists(exe))
                 {
-                    return exe + " is missing";
+                    return CadTexts.Format("ui.python-installation.is-missing", exe);
                 }
 
                 bool is32 =
@@ -366,7 +369,7 @@ namespace OpenCAD2D.Wpf
 
                 if (is32)
                 {
-                    return exe + " is a 32-bit Python";
+                    return CadTexts.Format("ui.python-installation.is-a-32-bit-python", exe);
                 }
 
                 int minor = MinorOf(entry.Version ?? entry.Tag);
@@ -374,8 +377,11 @@ namespace OpenCAD2D.Wpf
                 if (minor < OldestMinor || minor > NewestMinor)
                 {
                     return minor == 0
-                        ? "its version is not 3.x"
-                        : "Python 3." + minor.ToString(CultureInfo.InvariantCulture) + " is outside 3.11 to 3.15";
+                        ? CadTexts.Get("ui.python-installation.its-version-is-not-3-x")
+                        : CadTexts.Format(
+                            "ui.python-installation.python-3-is-outside-3-11",
+                            minor.ToString(CultureInfo.InvariantCulture)
+                        );
                 }
 
                 candidate = new Candidate

@@ -28,9 +28,7 @@ namespace OpenCAD2D
 
             if (!c.Session.Request("STANDARDS", c.Document, request))
             {
-                c.Write(
-                    "STANDARDS is the Configure Standards dialog of the window; -STANDARDS is its command line form."
-                );
+                c.Write(CadTexts.Get("cmd.standards.standards-is-the-configure-standards-dialog"));
                 yield break;
             }
 
@@ -64,9 +62,7 @@ namespace OpenCAD2D
 
             if (!c.Session.Request("CHECKSTANDARDS", c.Document, request))
             {
-                c.Write(
-                    "CHECKSTANDARDS is the Check Standards dialog of the window; -CHECKSTANDARDS is its command line form."
-                );
+                c.Write(CadTexts.Get("cmd.standards.checkstandards-is-the-check-standards-dialog"));
             }
         }
 
@@ -74,7 +70,10 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter an option", new[] { "?", "Add", "Remove", "Up", "Down" });
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.common.enter-an-option"),
+                    new[] { "?", "Add", "Remove", "Up", "Down" }
+                );
 
                 if (c.Input.Kind != CadInputKind.Keyword)
                 {
@@ -92,7 +91,9 @@ namespace OpenCAD2D
 
                 if (option == "Add")
                 {
-                    yield return CadPrompt.ForString("Enter path of standards file").AllowingSpaces();
+                    yield return CadPrompt
+                        .ForString(CadTexts.Get("cmd.standards.enter-path-of-standards-file"))
+                        .AllowingSpaces();
                     string path = c.Input.Text?.Trim().Trim('"');
 
                     if (string.IsNullOrEmpty(path))
@@ -102,7 +103,7 @@ namespace OpenCAD2D
 
                     if (CadDrawingFile.IsStandardsName(path) && CadDwsCheck.Resolve(c.Document, path) == null)
                     {
-                        c.Write(path + " (File not found)");
+                        c.Write(CadTexts.Format("cmd.standards.file-not-found", path));
                         continue;
                     }
 
@@ -114,12 +115,14 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    yield return CadPrompt.ForString("Enter number or name of standards file").AllowingSpaces();
+                    yield return CadPrompt
+                        .ForString(CadTexts.Get("cmd.standards.enter-number-or-name-of-standards"))
+                        .AllowingSpaces();
                     int index = StandardsIndex(request.Paths, c.Input.Text);
 
                     if (index < 0)
                     {
-                        c.Write("No standards file of that number or name is associated with the current drawing.");
+                        c.Write(CadTexts.Get("cmd.standards.no-standards-file-of-that-number"));
                         continue;
                     }
 
@@ -177,29 +180,33 @@ namespace OpenCAD2D
 
             if (files.Count == 0)
             {
-                c.Write("There are no standards files associated with the current drawing.");
+                c.Write(CadTexts.Get("cmd.standards.there-are-no-standards-files-associated"));
                 return;
             }
 
             for (int i = 0; i < files.Count; i++)
             {
+                string number = (i + 1).ToString(CultureInfo.InvariantCulture);
                 c.Write(
-                    (i + 1).ToString(CultureInfo.InvariantCulture)
-                        + ". "
-                        + files[i].Path
-                        + (files[i].Found ? string.Empty : " (File not found)")
+                    files[i].Found
+                        ? number + ". " + files[i].Path
+                        : CadTexts.Format("cmd.cad-standards.file-not-found-item", number, files[i].Path)
                 );
             }
         }
 
         private static IEnumerable<CadPrompt> CheckStandardsTyped(CadCommandContext c)
         {
-            yield return CadPrompt.ForKeyword("Enter an option", new[] { "Report", "Fix", "All", "Ignore" }, "Report");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.common.enter-an-option"),
+                new[] { "Report", "Fix", "All", "Ignore" },
+                "Report"
+            );
             string option = c.Input.Kind == CadInputKind.Keyword ? c.Input.Text : "Report";
 
             if (CadDwsCheck.Paths(c.Document.Database).Count == 0)
             {
-                c.Write("There are no standards files associated with the current drawing.");
+                c.Write(CadTexts.Get("cmd.standards.there-are-no-standards-files-associated"));
                 yield break;
             }
 
@@ -207,9 +214,15 @@ namespace OpenCAD2D
 
             if (option == "Report")
             {
-                yield return CadPrompt.ForKeyword("Enter report format", new[] { "Text", "Json" }, "Text");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.standards.enter-report-format"),
+                    new[] { "Text", "Json" },
+                    "Text"
+                );
                 bool json = c.Input.Kind == CadInputKind.Keyword && c.Input.Text == "Json";
-                yield return CadPrompt.ForString("Enter report file name or <screen>").AllowingSpaces();
+                yield return CadPrompt
+                    .ForString(CadTexts.Prompt("cmd.standards.enter-report-file-name-or", null, "<screen>"))
+                    .AllowingSpaces();
                 string file = c.Input.Text?.Trim().Trim('"');
                 CadDwsReport report = CadDwsCheck.Check(c.Document);
                 string text = json ? report.ToJson() : report.ToText();
@@ -232,13 +245,13 @@ namespace OpenCAD2D
             {
                 int count = CadDwsCheck.FixRecommended(c.Document, CadDwsCheck.Check(c.Document)).Count;
                 c.Write(
-                    count.ToString(CultureInfo.InvariantCulture) + (count == 1 ? " problem fixed." : " problems fixed.")
+                    CadTexts.Plural("cmd.standards.problems-fixed", count, count.ToString(CultureInfo.InvariantCulture))
                 );
                 yield break;
             }
 
             CadDwsReport found = CadDwsCheck.Check(c.Document, new CadDwsOptions { ShowIgnored = option == "Ignore" });
-            yield return CadPrompt.ForString("Enter problem number");
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.standards.enter-problem-number"));
 
             if (
                 !int.TryParse(c.Input.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int number)
@@ -246,7 +259,7 @@ namespace OpenCAD2D
                 || number > found.Problems.Count
             )
             {
-                c.Write("There is no problem of that number.");
+                c.Write(CadTexts.Get("cmd.standards.there-is-no-problem-of-that"));
                 yield break;
             }
 
@@ -263,15 +276,20 @@ namespace OpenCAD2D
                 );
                 c.Write(
                     !marked.Succeeded ? marked.Message
-                    : problem.IsIgnored ? "Marked as ignored."
-                    : "No longer ignored."
+                    : problem.IsIgnored ? CadTexts.Get("cmd.standards.marked-as-ignored")
+                    : CadTexts.Get("cmd.standards.no-longer-ignored")
                 );
                 yield break;
             }
 
             string recommended = problem.Recommended?.Name;
             yield return CadPrompt
-                .ForString("Enter replacement name" + (recommended == null ? string.Empty : " <" + recommended + ">"))
+                .ForString(
+                    CadTexts.Format(
+                        "cmd.standards.enter-replacement-name",
+                        (recommended == null ? string.Empty : " <" + recommended + ">")
+                    )
+                )
                 .AllowingSpaces();
             string name = c.Input.Text?.Trim();
 
@@ -291,18 +309,20 @@ namespace OpenCAD2D
             {
                 c.Write(
                     name == null
-                        ? "There is no recommended replacement; give one of: "
-                            + string.Join(", ", problem.Replacements.Select(r => r.Name))
-                            + "."
-                        : "No standard of that name: give one of "
-                            + string.Join(", ", problem.Replacements.Select(r => r.Name))
-                            + "."
+                        ? CadTexts.Format(
+                            "cmd.standards.there-is-no-recommended-replacement-give",
+                            string.Join(", ", problem.Replacements.Select(r => r.Name))
+                        )
+                        : CadTexts.Format(
+                            "cmd.standards.no-standard-of-that-name-give",
+                            string.Join(", ", problem.Replacements.Select(r => r.Name))
+                        )
                 );
                 yield break;
             }
 
             CadEditResult done = CadDwsCheck.Fix(c.Document, problem, replacement);
-            c.Write(done.Succeeded ? "1 problem fixed." : done.Message);
+            c.Write(done.Succeeded ? CadTexts.Get("cmd.standards.1-problem-fixed") : done.Message);
         }
 
         private static string WriteStandardsReport(CadCommandContext c, string file, string text)
@@ -315,7 +335,7 @@ namespace OpenCAD2D
             try
             {
                 File.WriteAllText(file, text);
-                return "Report written to " + file + ".";
+                return CadTexts.Format("cmd.standards.report-written-to", file);
             }
             catch (Exception exception)
                 when (exception is IOException
@@ -324,7 +344,7 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                return "Cannot write " + file + ": " + exception.Message;
+                return CadTexts.Format("cmd.standards.cannot-write", file, exception.Message);
             }
         }
     }

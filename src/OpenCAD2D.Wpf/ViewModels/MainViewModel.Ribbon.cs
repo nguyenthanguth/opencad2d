@@ -131,7 +131,8 @@ namespace OpenCAD2D.Wpf
         public bool HasGallery => _gallery.Count > 0;
 
         /// <summary>Gets the line above the tiles: "Current drawing · plan-level2.dxf".</summary>
-        public string GalleryTitle => "Current drawing · " + (Model.Document?.Title ?? string.Empty);
+        public string GalleryTitle =>
+            CadTexts.Format("ui.main.title.current-drawing", (Model.Document?.Title ?? string.Empty));
 
         /// <summary>Drops the cached gallery tiles so a closed or switched drawing's database is not retained.</summary>
         private void ClearGallery()
@@ -329,7 +330,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (_insertTab == null)
                 {
-                    _insertTab = new CadBuiltInTab("Insert", new InsertRibbonViewModel(this));
+                    _insertTab = new CadBuiltInTab(CadTexts.Get("ui.main.insert"), new InsertRibbonViewModel(this));
                     _builtInTabs.Add(_insertTab);
                 }
 
@@ -344,7 +345,10 @@ namespace OpenCAD2D.Wpf
             {
                 if (_annotateTab == null)
                 {
-                    _annotateTab = new CadBuiltInTab("Annotate", new AnnotateRibbonViewModel(this));
+                    _annotateTab = new CadBuiltInTab(
+                        CadTexts.Get("ui.main.annotate"),
+                        new AnnotateRibbonViewModel(this)
+                    );
                     _builtInTabs.Add(_annotateTab);
                 }
 
@@ -359,7 +363,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (_viewTab == null)
                 {
-                    _viewTab = new CadBuiltInTab("View", new ViewRibbonViewModel(this));
+                    _viewTab = new CadBuiltInTab(CadTexts.Get("ui.main.view"), new ViewRibbonViewModel(this));
                     _builtInTabs.Add(_viewTab);
                 }
 
@@ -910,7 +914,11 @@ namespace OpenCAD2D.Wpf
         private IEnumerable<CadPrompt> ToggleBody(CadCommandContext c, string name)
         {
             StatusToggleViewModel toggle = FindToggle(name);
-            yield return CadPrompt.ForKeyword("Enter mode", new[] { "ON", "OFF" }, toggle.IsOn ? "ON" : "OFF");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("ui.main.enter-mode"),
+                new[] { "ON", "OFF" },
+                toggle.IsOn ? "ON" : "OFF"
+            );
 
             if (c.Input.Is("ON") || c.Input.Is("OFF"))
             {
@@ -930,10 +938,10 @@ namespace OpenCAD2D.Wpf
         {
             var plane = (CadIsoplane)Layout.Isoplane;
             var next = (CadIsoplane)(((int)plane + 1) % 3);
-            c.Write("Current isoplane: " + plane);
+            c.Write(CadTexts.Format("ui.main.current-isoplane", plane));
             yield return CadPrompt.ForKeyword(
-                "Enter isometric plane setting",
-                new[] { "Left", "Top", "Right" },
+                CadTexts.Get("ui.main.enter-isometric-plane-setting"),
+                new[] { "Left", "Top", "Right" }, // not translated: keywords of the command
                 next.ToString()
             );
 
@@ -949,7 +957,7 @@ namespace OpenCAD2D.Wpf
                     v => v.SnapPair = taken,
                     v => v.SnapIsoPair = taken
                 );
-                c.Write("Current isoplane: " + (CadIsoplane)taken);
+                c.Write(CadTexts.Format("ui.main.current-isoplane", (CadIsoplane)taken));
             }
         }
     }

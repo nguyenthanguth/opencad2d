@@ -39,14 +39,16 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
-        private const string PlotStyleReadOnlyReason = "Cannot change CPLOTSTYLE while in color-dependent mode.";
+        private static readonly string PlotStyleReadOnlyReason = CadTexts.Get(
+            "cmd.plot-style.cannot-change-cplotstyle-while-in-color"
+        );
 
         private static readonly string[] PlotStyleColorDependentNote =
         {
-            "Plot styles are mapped to an object's color property when in color-dependent",
-            "plot style mode.  Change the color to change the plot style, or use the plot",
-            "style editor to change the properties of color dependent plot styles in the",
-            "plot style table attached to your drawing.",
+            CadTexts.Get("cmd.plot-style.plot-styles-are-mapped-to-an"),
+            CadTexts.Get("cmd.plot-style.plot-style-mode-change-the-color"),
+            CadTexts.Get("cmd.plot-style.style-editor-to-change-the-properties"),
+            CadTexts.Get("cmd.plot-style.plot-style-table-attached-to-your"),
         };
 
         private static CadSystemVariable CurrentPlotStyleVariable() =>
@@ -69,11 +71,11 @@ namespace OpenCAD2D
             if (!CadCurrentPlotStyle.Find(c.Document, typed, out string name))
             {
                 string table = CadCurrentPlotStyle.TableName(c.Document);
-                return "\""
-                    + typed
-                    + "\" is not defined in active plot style table <\""
-                    + (table.Length == 0 ? "None" : table)
-                    + "\">.\nCannot set CPLOTSTYLE to that value.\n*Invalid*";
+                return CadTexts.Format(
+                    "cmd.plot-style.is-not-defined-in-active-plot",
+                    typed,
+                    table.Length == 0 ? CadTexts.Get("ui.common.none") : table
+                );
             }
 
             if (!string.Equals(name, CadCurrentPlotStyle.Text(c.Database), StringComparison.Ordinal))
@@ -154,7 +156,7 @@ namespace OpenCAD2D
             // With every object on a locked layer there is none left to set, and none is not the drawing's own setting.
             if (open.Count > 0)
             {
-                CadEditResult result = CadPropertyEditor.Set(c.Document, open, "Plot style", request.PlotStyle);
+                CadEditResult result = CadPropertyEditor.Set(c.Document, open, "Plot style", request.PlotStyle); // not translated: a property's name, handed to the editor
 
                 if (!result.Succeeded)
                 {
@@ -182,12 +184,12 @@ namespace OpenCAD2D
 
             while (true)
             {
-                c.Write("Current plot style is \"" + CadCurrentPlotStyle.Text(c.Database) + "\"");
-                yield return CadPrompt.ForKeyword("Enter an option", new[] { "?", "Current" });
+                c.Write(CadTexts.Line("cmd.plot-style.current-plot-style-is", CadCurrentPlotStyle.Text(c.Database)));
+                yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.common.enter-an-option"), new[] { "?", "Current" });
 
                 if (c.Input.Is("?"))
                 {
-                    c.Write("Plot Styles:");
+                    c.Write(CadTexts.Get("cmd.plot-style.plot-styles"));
                     c.Write("-----------------");
 
                     foreach (string listed in CadCurrentPlotStyle.Names(c.Document))
@@ -205,7 +207,9 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForString("Set current plot style").AllowingSpaces();
+                    yield return CadPrompt
+                        .ForString(CadTexts.Get("cmd.plot-style.set-current-plot-style"))
+                        .AllowingSpaces();
 
                     if (c.Input.Kind != CadInputKind.Text)
                     {
@@ -214,7 +218,7 @@ namespace OpenCAD2D
 
                     if (!CadCurrentPlotStyle.Find(c.Document, c.Input.Text, out string name))
                     {
-                        c.Write("Unknown plot style.");
+                        c.Write(CadTexts.Get("cmd.common.unknown-plot-style"));
                         continue;
                     }
 

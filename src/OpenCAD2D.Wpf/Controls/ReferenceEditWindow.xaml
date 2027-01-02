@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.ReferenceEditWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Reference Edit"
+    Title="{local:T ui.reference-edit.title.reference-edit}"
     Width="460"
     SizeToContent="Height"
     WindowStyle="None"
@@ -47,23 +48,35 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close, same as Cancel"
+                        ToolTip="{local:T ui.reference-edit.tip.close-same-as-cancel}"
                     />
-                    <TextBlock Text="Reference Edit" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.reference-edit.reference-edit}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
             <StackPanel Margin="16,10,16,14">
-                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Identify Reference">
+                <HeaderedContentControl
+                    Style="{StaticResource BlockGroup}"
+                    Header="{local:T ui.reference-edit.identify-reference}"
+                >
                     <StackPanel>
-                        <TextBlock Text="Reference name" Foreground="{StaticResource GhTextMuted}" Margin="0,0,0,4" />
+                        <TextBlock
+                            Text="{local:T ui.reference-edit.reference-name}"
+                            Foreground="{StaticResource GhTextMuted}"
+                            Margin="0,0,0,4"
+                        />
                         <ListBox
                             Height="110"
                             Background="{StaticResource GhInput}"
                             BorderBrush="{StaticResource GhBorder}"
                             Foreground="{StaticResource GhText}"
                             ItemContainerStyle="{StaticResource StyleListItem}"
-                            AutomationProperties.Name="Reference name"
+                            AutomationProperties.Name="{local:T ui.reference-edit.reader.reference-name}"
                             ItemsSource="{Binding References}"
                             SelectedItem="{Binding Picked, Mode=TwoWay}"
                         >
@@ -72,11 +85,11 @@
                                     <DockPanel>
                                         <TextBlock
                                             DockPanel.Dock="Right"
-                                            Text="{Binding Kind}"
+                                            Text="{local:Shown Kind}"
                                             Foreground="{StaticResource GhTextMuted}"
                                         />
                                         <TextBlock
-                                            Text="{Binding Name}"
+                                            Text="{local:Shown Name}"
                                             Margin="{Binding Indent}"
                                             FontFamily="{StaticResource GhMonoFont}"
                                         />
@@ -84,46 +97,54 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <TextBlock Text="Path" Foreground="{StaticResource GhTextMuted}" Margin="0,8,0,2" />
                         <TextBlock
-                            Text="{Binding PathText}"
+                            Text="{local:T ui.reference-edit.path}"
+                            Foreground="{StaticResource GhTextMuted}"
+                            Margin="0,8,0,2"
+                        />
+                        <TextBlock
+                            Text="{local:Shown PathText}"
                             FontFamily="{StaticResource GhMonoFont}"
                             FontSize="11"
                             TextTrimming="CharacterEllipsis"
-                            ToolTip="{Binding PathText}"
+                            ToolTip="{local:Shown PathText}"
                         />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
-                            Content="Automatically select all nested objects"
+                            Content="{local:T ui.reference-edit.automatically-select-all-nested-objects}"
                             IsChecked="{Binding IsAutomatic, Mode=TwoWay}"
                             Margin="0,10,0,0"
                         />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
-                            Content="Prompt to select nested objects"
+                            Content="{local:T ui.reference-edit.prompt-to-select-nested-objects}"
                             IsChecked="{Binding IsPrompt, Mode=TwoWay}"
                             Margin="0"
                         />
                     </StackPanel>
                 </HeaderedContentControl>
 
-                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Settings" Margin="0,8,0,0">
+                <HeaderedContentControl
+                    Style="{StaticResource BlockGroup}"
+                    Header="{local:T ui.reference-edit.settings}"
+                    Margin="0,8,0,0"
+                >
                     <StackPanel>
                         <CheckBox
                             Style="{StaticResource BlockCheck}"
-                            Content="Enable unique layer and symbol names"
+                            Content="{local:T ui.reference-edit.enable-unique-layer-and-symbol-names}"
                             IsEnabled="{Binding IsExternal}"
                             IsChecked="{Binding UniqueNames, Mode=TwoWay}"
                         />
                         <CheckBox
                             Style="{StaticResource BlockCheck}"
-                            Content="Display attribute definitions for editing"
+                            Content="{local:T ui.reference-edit.display-attribute-definitions-for-editing}"
                             IsEnabled="{Binding HasAttributeDefinitions}"
                             IsChecked="{Binding DisplayAttributeDefinitions, Mode=TwoWay}"
                         />
                         <CheckBox
                             Style="{StaticResource BlockCheck}"
-                            Content="Lock objects not in working set"
+                            Content="{local:T ui.reference-edit.lock-objects-not-in-working-set}"
                             IsChecked="{Binding LockObjects, Mode=TwoWay}"
                         />
                     </StackPanel>
@@ -134,7 +155,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.reference-edit.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -143,7 +164,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.reference-edit.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"

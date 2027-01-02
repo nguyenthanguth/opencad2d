@@ -14,16 +14,16 @@ namespace OpenCAD2D.Wpf
         internal static readonly IReadOnlyList<string> General = new[] { "Color", "Layer" };
 
         /// <summary>The Quick Properties key for a three-point angular dimension (<c>AcDb3PointAngularDimension</c>).</summary>
-        internal const string Point3AngularDimension = "3 Point Angular Dimension";
+        internal const string Point3AngularDimension = "3 Point Angular Dimension"; // not translated: a name a row or a kind is found by
 
         private static readonly IReadOnlyList<string> DimensionLabels = new[]
         {
             "Associative",
-            "Dim style",
+            "Dim style", // not translated: a name a row or a kind is found by
             "Annotative",
-            "Annotative scale",
+            "Annotative scale", // not translated: a name a row or a kind is found by
             "Measurement",
-            "Text override",
+            "Text override", // not translated: a name a row or a kind is found by
         };
 
         private static readonly IReadOnlyList<string> OldPolylineLabels = new[] { "Color", "Layer", "Closed" };
@@ -33,7 +33,7 @@ namespace OpenCAD2D.Wpf
             "Layer",
             "Name",
             "Rotation",
-            "Annotative scale",
+            "Annotative scale", // not translated: a name a row or a kind is found by
         };
 
         private static readonly IReadOnlyList<string> ImageOrUnderlayLabels = new[]
@@ -64,8 +64,8 @@ namespace OpenCAD2D.Wpf
                 "Circumference",
                 "Area",
             },
-            ["Ellipse"] = new[] { "Color", "Layer", "Linetype", "Major radius", "Minor radius" },
-            ["Polyline"] = new[] { "Color", "Layer", "Linetype", "Global width", "Closed" },
+            ["Ellipse"] = new[] { "Color", "Layer", "Linetype", "Major radius", "Minor radius" }, // not translated: a name a row or a kind is found by
+            ["Polyline"] = new[] { "Color", "Layer", "Linetype", "Global width", "Closed" }, // not translated: a name a row or a kind is found by
             ["2D Polyline"] = OldPolylineLabels,
             ["3D Polyline"] = OldPolylineLabels,
             ["Spline"] = new[]
@@ -73,8 +73,8 @@ namespace OpenCAD2D.Wpf
                 "Color",
                 "Layer",
                 "Linetype",
-                "Knot parameterization",
-                "CV frame",
+                "Knot parameterization", // not translated: a name a row or a kind is found by
+                "CV frame", // not translated: a name a row or a kind is found by
                 "Method",
                 "Closed",
             },
@@ -84,12 +84,12 @@ namespace OpenCAD2D.Wpf
                 "Contents",
                 "Style",
                 "Annotative",
-                "Annotative scale",
+                "Annotative scale", // not translated: a name a row or a kind is found by
                 "Justify",
-                "Paper text height",
+                "Paper text height", // not translated: a name a row or a kind is found by
                 "Height",
-                "Model text height",
-                "Match orientation to layout",
+                "Model text height", // not translated: a name a row or a kind is found by
+                "Match orientation to layout", // not translated: a name a row or a kind is found by
                 "Rotation",
             },
             ["MText"] = new[]
@@ -98,95 +98,95 @@ namespace OpenCAD2D.Wpf
                 "Contents",
                 "Style",
                 "Annotative",
-                "Annotative scale",
+                "Annotative scale", // not translated: a name a row or a kind is found by
                 "Justify",
-                "Text height",
-                "Paper text height",
-                "Model text height",
-                "Match orientation to layout",
+                "Text height", // not translated: a name a row or a kind is found by
+                "Paper text height", // not translated: a name a row or a kind is found by
+                "Model text height", // not translated: a name a row or a kind is found by
+                "Match orientation to layout", // not translated: a name a row or a kind is found by
                 "Rotation",
             },
             // AutoCAD's CUIX names the default value "Value"; our Properties palette emits it as "Contents".
-            ["Attribute Definition"] = new[] { "Color", "Layer", "Tag", "Prompt", "Contents", "Style", "Height" },
-            ["Rotated Dimension"] = DimensionLabels,
-            ["Aligned Dimension"] = DimensionLabels,
-            ["Radial Dimension"] = DimensionLabels,
-            ["Radial Dimension Large"] = DimensionLabels,
-            ["Diametric Dimension"] = DimensionLabels,
-            ["Arc Dimension"] = DimensionLabels,
-            ["Ordinate Dimension"] = DimensionLabels,
-            ["Angular Dimension"] = DimensionLabels,
+            ["Attribute Definition"] = new[] { "Color", "Layer", "Tag", "Prompt", "Contents", "Style", "Height" }, // not translated: a name a row or a kind is found by
+            ["Rotated Dimension"] = DimensionLabels, // not translated: a name a row or a kind is found by
+            ["Aligned Dimension"] = DimensionLabels, // not translated: a name a row or a kind is found by
+            ["Radial Dimension"] = DimensionLabels, // not translated: a name a row or a kind is found by
+            ["Radial Dimension Large"] = DimensionLabels, // not translated: a name a row or a kind is found by
+            ["Diametric Dimension"] = DimensionLabels, // not translated: a name a row or a kind is found by
+            ["Arc Dimension"] = DimensionLabels, // not translated: a name a row or a kind is found by
+            ["Ordinate Dimension"] = DimensionLabels, // not translated: a name a row or a kind is found by
+            ["Angular Dimension"] = DimensionLabels, // not translated: a name a row or a kind is found by
             [Point3AngularDimension] = new[]
             {
                 "Color",
                 "Layer",
                 "Associative",
-                "Dim style",
+                "Dim style", // not translated: a name a row or a kind is found by
                 "Annotative",
-                "Annotative scale",
+                "Annotative scale", // not translated: a name a row or a kind is found by
                 "Measurement",
-                "Text override",
+                "Text override", // not translated: a name a row or a kind is found by
             },
             ["Dimension"] = DimensionLabels,
             ["Leader"] = new[]
             {
                 "Associative",
-                "Dim style",
+                "Dim style", // not translated: a name a row or a kind is found by
                 "Type",
                 "Annotative",
-                "Annotative scale",
+                "Annotative scale", // not translated: a name a row or a kind is found by
                 "Arrow",
-                "Arrow size",
+                "Arrow size", // not translated: a name a row or a kind is found by
             },
             // AutoCAD's CUIX writes "Horizontal Landing"; our Properties palette emits "Horizontal landing".
             ["Multileader"] = new[]
             {
-                "Multileader style",
+                "Multileader style", // not translated: a name a row or a kind is found by
                 "Annotative",
-                "Annotative scale",
-                "Source block",
+                "Annotative scale", // not translated: a name a row or a kind is found by
+                "Source block", // not translated: a name a row or a kind is found by
                 "Contents",
-                "Text style",
-                "Landing gap",
-                "Text frame",
-                "Leader type",
-                "Horizontal landing",
-                "Landing distance",
+                "Text style", // not translated: a name a row or a kind is found by
+                "Landing gap", // not translated: a name a row or a kind is found by
+                "Text frame", // not translated: a name a row or a kind is found by
+                "Leader type", // not translated: a name a row or a kind is found by
+                "Horizontal landing", // not translated: a name a row or a kind is found by
+                "Landing distance", // not translated: a name a row or a kind is found by
             },
-            ["Block Reference"] = BlockReferenceLabels,
-            ["MInsert Block"] = BlockReferenceLabels,
-            ["External Reference"] = new[] { "Color", "Layer", "Name", "Path", "Rotation" },
+            ["Block Reference"] = BlockReferenceLabels, // not translated: a name a row or a kind is found by
+            ["MInsert Block"] = BlockReferenceLabels, // not translated: a name a row or a kind is found by
+            ["External Reference"] = new[] { "Color", "Layer", "Name", "Path", "Rotation" }, // not translated: a name a row or a kind is found by
             ["Hatch"] = new[]
             {
                 "Color",
                 "Layer",
                 "Type",
-                "Pattern name",
-                "Gradient name",
+                "Pattern name", // not translated: a name a row or a kind is found by
+                "Gradient name", // not translated: a name a row or a kind is found by
                 "Annotative",
                 "Angle",
                 "Scale",
                 "Associative",
                 "Color 1",
                 "Color 2",
-                "Gradient Angle",
-                "Background color",
+                "Gradient Angle", // not translated: a name a row or a kind is found by
+                "Background color", // not translated: a name a row or a kind is found by
             },
-            ["Table"] = new[] { "Layer", "Table style", "Direction", "Table width", "Table height" },
-            ["MLine"] = new[] { "Color", "Layer", "Mline style", "Mline justification" },
+            ["Table"] = new[] { "Layer", "Table style", "Direction", "Table width", "Table height" }, // not translated: a name a row or a kind is found by
+            ["MLine"] = new[] { "Color", "Layer", "Mline style", "Mline justification" }, // not translated: a name a row or a kind is found by
             ["Viewport"] = new[]
             {
                 "Layer",
-                "Display locked",
-                "Annotation scale",
-                "Standard scale",
-                "Custom scale",
-                "Layer property overrides",
-                "Visual style",
-                "Shade plot",
+                "Display locked", // not translated: a name a row or a kind is found by
+                "Annotation scale", // not translated: a name a row or a kind is found by
+                "Standard scale", // not translated: a name a row or a kind is found by
+                "Custom scale", // not translated: a name a row or a kind is found by
+                "Layer property overrides", // not translated: a name a row or a kind is found by
+                "Visual style", // not translated: a name a row or a kind is found by
+                "Shade plot", // not translated: a name a row or a kind is found by
             },
-            ["Raster Image"] = ImageOrUnderlayLabels,
-            ["PDF Underlay"] = ImageOrUnderlayLabels,
+            ["Raster Image"] = ImageOrUnderlayLabels, // not translated: a name a row or a kind is found by
+            ["PDF Underlay"] = ImageOrUnderlayLabels, // not translated: a name a row or a kind is found by
         };
 
         /// <summary>Gets the property labels for <paramref name="kind"/> in display order, or <see cref="General"/> when unknown.</summary>

@@ -2090,7 +2090,13 @@ namespace OpenCAD2D
                 return;
             }
 
-            using (CadProgressMeter meter = session.Progress.Start("Regenerating model", "objects", true))
+            using (
+                CadProgressMeter meter = session.Progress.Start(
+                    CadTexts.Get("cmd.zoom.regenerating-model"),
+                    "objects",
+                    true
+                )
+            )
             {
                 session.Document.RegenHeard(meter, session.Document.WorkingSpace);
             }

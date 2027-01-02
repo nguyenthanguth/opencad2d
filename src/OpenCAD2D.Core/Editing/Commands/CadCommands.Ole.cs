@@ -85,7 +85,11 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> OleOpen(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select OLE objects", e => e is DxfOle2Frame))
+            foreach (
+                CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.ole.select-ole-objects"), e =>
+                    e is DxfOle2Frame
+                )
+            )
             {
                 yield return prompt;
             }
@@ -94,7 +98,7 @@ namespace OpenCAD2D
 
             if (frames.Count == 0)
             {
-                c.Write("No OLE object was selected.");
+                c.Write(CadTexts.Get("cmd.ole.no-ole-object-was-selected"));
                 yield break;
             }
 
@@ -102,12 +106,7 @@ namespace OpenCAD2D
 
             if (frames.Count > 1)
             {
-                c.Write(
-                    frames.Count.ToString(CultureInfo.InvariantCulture)
-                        + " OLE objects are selected: the first, "
-                        + frame.Handle
-                        + ", is opened."
-                );
+                c.Write(CadTexts.Plural("cmd.ole.ole-objects-are-selected-the-first", frames.Count, frame.Handle));
             }
 
             string file = CadOleFrames.DocumentOf(frame, c.Document.OleToken, out bool embedded, out string why);
@@ -122,7 +121,7 @@ namespace OpenCAD2D
 
             if (asked.Handled && asked.Answer != null)
             {
-                c.Write("The file " + file + " could not be opened.");
+                c.Write(CadTexts.Format("cmd.ole.the-file-could-not-be-opened", file));
             }
             else if (asked.Handled)
             {
@@ -133,25 +132,17 @@ namespace OpenCAD2D
                 }
 
                 c.Write(
-                    "Opening "
-                        + file
-                        + (
-                            embedded
-                                ? ". What is saved there is put back into the drawing, its picture as it was."
-                                : "."
-                        )
+                    embedded
+                        ? CadTexts.Format("cmd.ole.opening-and-put-back", file)
+                        : CadTexts.Format("cmd.ole.opening", file)
                 );
             }
             else
             {
                 c.Write(
-                    (
-                        embedded
-                            ? "The document of the OLE object " + frame.Handle + " is written to "
-                            : "The OLE object is linked to "
-                    )
-                        + file
-                        + "."
+                    embedded
+                        ? CadTexts.Format("cmd.ole.the-document-is-written-to", frame.Handle, file)
+                        : CadTexts.Format("cmd.ole.the-ole-object-is-linked-to", file)
                 );
             }
         }
@@ -165,7 +156,11 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> OleReset(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select OLE objects", e => e is DxfOle2Frame))
+            foreach (
+                CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.ole.select-ole-objects"), e =>
+                    e is DxfOle2Frame
+                )
+            )
             {
                 yield return prompt;
             }
@@ -174,7 +169,7 @@ namespace OpenCAD2D
 
             if (frames.Count == 0)
             {
-                c.Write("No OLE object was selected.");
+                c.Write(CadTexts.Get("cmd.ole.no-ole-object-was-selected"));
                 yield break;
             }
 
@@ -215,10 +210,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write(
-                reset.ToString(CultureInfo.InvariantCulture)
-                    + (reset == 1 ? " OLE object reset." : " OLE objects reset.")
-            );
+            c.Write(CadTexts.Plural("cmd.ole.ole-objects-reset", reset));
         }
 
         /// <summary>The OLE frames among the objects selected, in the order of their handles.</summary>
@@ -237,7 +229,10 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> InsertObject(CadCommandContext c)
         {
-            var job = new CadExportJob("Insert Object", new[] { PictureType }, PictureType, null) { Opens = true };
+            var job = new CadExportJob(CadTexts.Get("cmd.ole.insert-object"), new[] { PictureType }, PictureType, null)
+            {
+                Opens = true,
+            };
             string file;
 
             if (c.Session.FileDialogs && c.Session.Request("INSERTOBJ", c.Document, job))
@@ -251,7 +246,7 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return CadPrompt.ForString("Enter name of picture file to insert");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.ole.enter-name-of-picture-file-to"));
 
                 if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
                 {
@@ -263,7 +258,7 @@ namespace OpenCAD2D
 
             if (!IsUsablePathText(file))
             {
-                c.Write("Can't find file.");
+                c.Write(CadTexts.Get("cmd.ole.cant-find-file"));
                 yield break;
             }
 
@@ -282,7 +277,7 @@ namespace OpenCAD2D
 
             if (!there)
             {
-                c.Write("Can't find file.");
+                c.Write(CadTexts.Get("cmd.ole.cant-find-file"));
                 yield break;
             }
 
@@ -294,7 +289,7 @@ namespace OpenCAD2D
             }
             catch (ArgumentException)
             {
-                c.Write("Can't find file.");
+                c.Write(CadTexts.Get("cmd.ole.cant-find-file"));
                 yield break;
             }
 
@@ -304,8 +299,9 @@ namespace OpenCAD2D
             )
             {
                 c.Write(
-                    (extension.Length == 0 ? "A file of no type" : extension.ToUpperInvariant() + " files")
-                        + " cannot be inserted by the presenter, which takes a bitmap or a PNG picture: nothing was inserted."
+                    extension.Length == 0
+                        ? CadTexts.Get("cmd.ole.a-file-of-no-type-cannot-be-inserted")
+                        : CadTexts.Format("cmd.ole.files-cannot-be-inserted", extension.ToUpperInvariant())
                 );
                 yield break;
             }
@@ -318,7 +314,7 @@ namespace OpenCAD2D
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
-                c.Write("The file cannot be read: " + exception.Message);
+                c.Write(CadTexts.Format("cmd.ole.the-file-cannot-be-read", exception.Message));
                 yield break;
             }
 

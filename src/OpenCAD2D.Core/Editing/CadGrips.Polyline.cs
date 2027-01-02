@@ -77,7 +77,7 @@ namespace OpenCAD2D
 
             if (!own.IsValid)
             {
-                return CadEditResult.Refuse("The vertex point is not valid.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-vertex-point-is-not-valid"));
             }
 
             int after = VertexAfter(document, polyline, grip, gripIndex);
@@ -85,7 +85,7 @@ namespace OpenCAD2D
             return Reshape(
                 document,
                 handle,
-                "Add vertex",
+                "Add vertex", // not translated: the name of an edit, read by programs
                 CadCommands.Values(grip.Point.X, grip.Point.Y),
                 CadCommands.Values(point.X, point.Y),
                 () => InsertVertexAfter((DxfPolyline)document.FindEntity(handle), after, own)
@@ -150,13 +150,13 @@ namespace OpenCAD2D
 
             if (polyline.NumberOfVertices <= 2)
             {
-                return CadEditResult.Refuse("A polyline keeps two vertices at least.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.a-polyline-keeps-two-vertices-at"));
             }
 
             return Reshape(
                 document,
                 handle,
-                "Remove vertex",
+                "Remove vertex", // not translated: the name of an edit, read by programs
                 CadCommands.Values(grip.Point.X, grip.Point.Y),
                 null,
                 () =>
@@ -226,27 +226,27 @@ namespace OpenCAD2D
 
             if (grip.Kind != CadGripKind.SegmentMiddle)
             {
-                return CadEditResult.Refuse("Only the middle of a segment converts to an arc.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.only-the-middle-of-a-segment"));
             }
 
             int segment = gripIndex - polyline.NumberOfVertices;
 
             if (Math.Abs(polyline.GetBulgeAt(segment)) >= 1E-12)
             {
-                return CadEditResult.Refuse("The segment is an arc already.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-segment-is-an-arc-already"));
             }
 
             GeoPoint2 own = Own(point, polyline.Normal.Z < 0.0);
 
             if (!BendSegment(polyline, segment, own, out double bulge))
             {
-                return CadEditResult.Refuse("The three points of the arc lie in a line.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-three-points-of-the-arc"));
             }
 
             return Reshape(
                 document,
                 handle,
-                "Convert to arc",
+                "Convert to arc", // not translated: the name of an edit, read by programs
                 CadCommands.Values(grip.Point.X, grip.Point.Y),
                 CadCommands.Values(point.X, point.Y),
                 () =>
@@ -293,13 +293,13 @@ namespace OpenCAD2D
 
             if (grip.Kind != CadGripKind.SegmentMiddle || Math.Abs(polyline.GetBulgeAt(segment)) < 1E-12)
             {
-                return CadEditResult.Refuse("Only the middle of an arc segment converts to a line.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.only-the-middle-of-an-arc"));
             }
 
             return Reshape(
                 document,
                 handle,
-                "Convert to line",
+                "Convert to line", // not translated: the name of an edit, read by programs
                 CadCommands.Values(grip.Point.X, grip.Point.Y),
                 null,
                 () =>
@@ -331,26 +331,26 @@ namespace OpenCAD2D
 
             if (polyline == null)
             {
-                return CadEditResult.Refuse("The drawing has no polyline " + handle + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.grips.the-drawing-has-no-polyline", handle));
             }
 
             if (CadLayerEditor.IsLocked(document.Database, polyline.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             IReadOnlyList<CadGrip> grips = Of(polyline);
 
             if (gripIndex < 0 || gripIndex >= grips.Count)
             {
-                return CadEditResult.Refuse("The polyline has no grip " + gripIndex + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.grips.the-polyline-has-no-grip", gripIndex));
             }
 
             grip = grips[gripIndex];
 
             if (vertexOnly && grip.Kind != CadGripKind.Vertex)
             {
-                return CadEditResult.Refuse("Only a vertex can be taken out.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.only-a-vertex-can-be-taken"));
             }
 
             return null;

@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-    Title="Parameters Manager"
+    Title="{local:T ui.parameters-palette.title.parameters-manager}"
     Width="520"
     Height="380"
     MinWidth="360"
@@ -48,17 +48,17 @@
                         Grid.Column="0"
                         Style="{StaticResource Cell}"
                         Text="{Binding Name, UpdateSourceTrigger=LostFocus}"
-                        AutomationProperties.Name="Name"
+                        AutomationProperties.Name="{local:T ui.parameters-palette.reader.name}"
                     />
                     <TextBox
                         Grid.Column="1"
                         Style="{StaticResource Cell}"
                         Text="{Binding Expression, UpdateSourceTrigger=LostFocus}"
-                        AutomationProperties.Name="Expression"
+                        AutomationProperties.Name="{local:T ui.parameters-palette.reader.expression}"
                     />
                     <TextBlock
                         Grid.Column="2"
-                        Text="{Binding Value}"
+                        Text="{local:Shown Value}"
                         Foreground="{StaticResource GhText}"
                         FontFamily="{StaticResource GhMonoFont}"
                         VerticalAlignment="Center"
@@ -66,7 +66,7 @@
                     />
                     <TextBlock
                         Grid.Column="3"
-                        Text="{Binding Kind}"
+                        Text="{local:Shown Kind}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                         Padding="6,0,0,0"
@@ -113,28 +113,28 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close (PARAMETERSCLOSE)"
+                        ToolTip="{local:T ui.parameters-palette.tip.close-parametersclose}"
                     />
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Delete"
+                        Content="{local:T ui.parameters-palette.delete}"
                         Padding="10,3"
                         Margin="0,0,8,0"
                         Command="{Binding DeleteCommand}"
-                        ToolTip="Delete the user parameter selected"
+                        ToolTip="{local:T ui.parameters-palette.tip.delete-the-user-parameter-selected}"
                     />
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhDialogButton}"
-                        Content="New User Parameter"
+                        Content="{local:T ui.parameters-palette.new-user-parameter}"
                         Padding="10,3"
                         Margin="0,0,8,0"
                         Command="{Binding NewCommand}"
-                        ToolTip="Make a user parameter, valued 1"
+                        ToolTip="{local:T ui.parameters-palette.tip.make-a-user-parameter-valued-1}"
                     />
                     <TextBlock
-                        Text="Parameters Manager"
+                        Text="{local:T ui.parameters-palette.parameters-manager}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -144,7 +144,7 @@
 
             <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="12,6">
                 <TextBlock
-                    Text="{Binding Status}"
+                    Text="{local:Shown Status}"
                     Foreground="{StaticResource GhWarn}"
                     TextWrapping="Wrap"
                     MinHeight="16"
@@ -158,10 +158,14 @@
                     <ColumnDefinition Width="90" />
                     <ColumnDefinition Width="80" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="Name" Style="{StaticResource Head}" />
-                <TextBlock Grid.Column="1" Text="Expression" Style="{StaticResource Head}" />
-                <TextBlock Grid.Column="2" Text="Value" Style="{StaticResource Head}" />
-                <TextBlock Grid.Column="3" Text="Type" Style="{StaticResource Head}" />
+                <TextBlock Grid.Column="0" Text="{local:T ui.parameters-palette.name}" Style="{StaticResource Head}" />
+                <TextBlock
+                    Grid.Column="1"
+                    Text="{local:T ui.parameters-palette.expression}"
+                    Style="{StaticResource Head}"
+                />
+                <TextBlock Grid.Column="2" Text="{local:T ui.parameters-palette.value}" Style="{StaticResource Head}" />
+                <TextBlock Grid.Column="3" Text="{local:T ui.parameters-palette.type}" Style="{StaticResource Head}" />
             </Grid>
 
             <ListBox
@@ -172,7 +176,7 @@
                 Background="{StaticResource GhInput}"
                 BorderBrush="{StaticResource GhBorder}"
                 HorizontalContentAlignment="Stretch"
-                AutomationProperties.Name="Parameters"
+                AutomationProperties.Name="{local:T ui.parameters-palette.reader.parameters}"
             />
         </DockPanel>
     </Border>

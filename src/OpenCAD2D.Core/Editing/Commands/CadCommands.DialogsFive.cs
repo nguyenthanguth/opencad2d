@@ -115,7 +115,7 @@ namespace OpenCAD2D
 
             if (locked > 0)
             {
-                c.Write("The image is on a locked layer.");
+                c.Write(CadTexts.Get("cmd.common.image-on-locked-layer"));
             }
 
             if (changed.Count == 0)
@@ -173,7 +173,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                yield return CadPrompt.ForSelection("Select objects");
+                yield return CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects"));
 
                 if (c.Input.Kind == CadInputKind.Selection)
                 {
@@ -191,7 +191,7 @@ namespace OpenCAD2D
 
             if (output.Length == 0)
             {
-                c.Write("Enter an output file.");
+                c.Write(CadTexts.Get("cmd.dialogs-five.enter-an-output-file"));
                 yield break;
             }
 
@@ -206,9 +206,10 @@ namespace OpenCAD2D
                 if (templatePath == null || !FileThere(c, templatePath))
                 {
                     c.Write(
-                        "\""
-                            + (templatePath == null ? string.Empty : Path.GetFileName(templatePath))
-                            + "\": Can't find file."
+                        CadTexts.Format(
+                            "cmd.common.file-not-found",
+                            (templatePath == null ? string.Empty : Path.GetFileName(templatePath))
+                        )
                     );
                     yield break;
                 }
@@ -221,7 +222,7 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    c.Write("The template and extract files cannot be the same.");
+                    c.Write(CadTexts.Get("cmd.dialogs-five.the-template-and-extract-files-cannot"));
                     yield break;
                 }
 
@@ -233,7 +234,7 @@ namespace OpenCAD2D
                 }
                 catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
                 {
-                    c.Write("Cannot read \"" + templatePath + "\": " + exception.Message);
+                    c.Write(CadTexts.Format("cmd.dialogs-five.cannot-read", templatePath, exception.Message));
                     yield break;
                 }
 
@@ -301,12 +302,35 @@ namespace OpenCAD2D
                 }
 
                 int bound = kind[1] == "BLOCK" ? BindBlocks(c, patterns) : BindSymbols(c, kind[1], patterns);
-                string noun = XbindKinds.First(k => k[1] == kind[1])[2];
-                c.Write(
-                    bound == 0
-                        ? "No matching " + noun + " names found."
-                        : bound.ToString(CultureInfo.InvariantCulture) + " " + noun + "(s) bound."
-                );
+                c.Write(XbindBound(kind[1], bound));
+            }
+        }
+
+        // What -XBIND says of the names of one kind: a sentence of the language files for each kind.
+        private static string XbindBound(string kind, int bound)
+        {
+            switch (kind)
+            {
+                case "BLOCK":
+                    return bound == 0
+                        ? CadTexts.Line("cmd.dialogs-five.no-matching-block-names")
+                        : CadTexts.Plural("cmd.dialogs-five.block-bound", bound);
+                case "DIMSTYLE":
+                    return bound == 0
+                        ? CadTexts.Line("cmd.dialogs-five.no-matching-dimstyle-names")
+                        : CadTexts.Plural("cmd.dialogs-five.dimstyle-bound", bound);
+                case "LAYER":
+                    return bound == 0
+                        ? CadTexts.Line("cmd.dialogs-five.no-matching-layer-names")
+                        : CadTexts.Plural("cmd.dialogs-five.layer-bound", bound);
+                case "LTYPE":
+                    return bound == 0
+                        ? CadTexts.Line("cmd.dialogs-five.no-matching-linetype-names")
+                        : CadTexts.Plural("cmd.dialogs-five.linetype-bound", bound);
+                default:
+                    return bound == 0
+                        ? CadTexts.Line("cmd.dialogs-five.no-matching-style-names")
+                        : CadTexts.Plural("cmd.dialogs-five.style-bound", bound);
             }
         }
 

@@ -629,7 +629,7 @@ namespace OpenCAD2D.Wpf
                         || !TryNumber(pair[1], out double y)
                     )
                     {
-                        error = item.Keyword + ": the tool gave a point the app cannot read.";
+                        error = CadTexts.Format("ui.tool-snaps.the-tool-gave-a-point-the", item.Keyword);
                         break;
                     }
 
@@ -645,7 +645,7 @@ namespace OpenCAD2D.Wpf
             }
 
             item.Entry.State = State.Failed;
-            string line = error ?? item.Keyword + ": the app cannot read the answer of the tool " + _tool + ".";
+            string line = error ?? CadTexts.Format("ui.tool-snaps.the-app-cannot-read-the-answer", item.Keyword, _tool);
             string prefix = item.Keyword + ": ";
             _failures[item.Keyword] = line.StartsWith(prefix, StringComparison.Ordinal)
                 ? line.Substring(prefix.Length)

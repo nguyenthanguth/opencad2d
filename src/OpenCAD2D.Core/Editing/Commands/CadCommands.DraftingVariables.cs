@@ -70,7 +70,7 @@ namespace OpenCAD2D
                         }
                         else
                         {
-                            c.Write("Cannot set SNAPUNIT to that value.");
+                            c.Write(CadTexts.Get("cmd.drafting-variables.cannot-set-snapunit-to-that-value"));
                         }
                     },
                     "$SNAPUNIT"

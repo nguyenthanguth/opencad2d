@@ -18,7 +18,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter option", new[] { "Display", "ON", "OFF", "Reset" });
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.time.enter-option"),
+                    new[] { "Display", "ON", "OFF", "Reset" }
+                );
                 CadDocumentTimes times = c.Document.Times;
 
                 if (c.Input.Is("Display"))
@@ -28,17 +31,17 @@ namespace OpenCAD2D
                 else if (c.Input.Is("ON"))
                 {
                     times.SetTimer(true);
-                    c.Write("Timer on.");
+                    c.Write(CadTexts.Get("cmd.time.timer-on"));
                 }
                 else if (c.Input.Is("OFF"))
                 {
                     times.SetTimer(false);
-                    c.Write("Timer off.");
+                    c.Write(CadTexts.Get("cmd.time.timer-off"));
                 }
                 else if (c.Input.Is("Reset"))
                 {
                     times.ResetTimer();
-                    c.Write("Timer reset to zero.");
+                    c.Write(CadTexts.Get("cmd.time.timer-reset-to-zero"));
                 }
                 else
                 {
@@ -70,29 +73,36 @@ namespace OpenCAD2D
 
             TimeSpan? autosave = minutes > 0 ? times.NextAutosave(minutes) : null;
             c.Write(string.Empty);
-            c.Write(TimeLine("Current time:", CadDocumentTimes.Show(times.Clock())));
-            c.Write("Times for this drawing:");
-            c.Write(TimeLine("  Created:", CadDocumentTimes.Show(times.Created)));
-            c.Write(TimeLine("  Last updated:", CadDocumentTimes.Show(times.Updated)));
-            c.Write(TimeLine("  Total editing time:", CadDocumentTimes.Show(times.Editing)));
+            c.Write(
+                TimeLine(string.Empty, CadTexts.Get("cmd.time.current-time"), CadDocumentTimes.Show(times.Clock()))
+            );
+            c.Write(CadTexts.Get("cmd.time.times-for-this-drawing"));
+            c.Write(TimeLine("  ", CadTexts.Get("cmd.time.created"), CadDocumentTimes.Show(times.Created)));
+            c.Write(TimeLine("  ", CadTexts.Get("cmd.time.last-updated"), CadDocumentTimes.Show(times.Updated)));
+            c.Write(TimeLine("  ", CadTexts.Get("cmd.time.total-editing-time"), CadDocumentTimes.Show(times.Editing)));
             c.Write(
                 TimeLine(
-                    "  Elapsed timer (" + (times.TimerRunning ? "on" : "off") + "):",
+                    "  ",
+                    times.TimerRunning
+                        ? CadTexts.Get("cmd.time.elapsed-timer-on")
+                        : CadTexts.Get("cmd.time.elapsed-timer-off"),
                     CadDocumentTimes.Show(times.Timer)
                 )
             );
             c.Write(
                 TimeLine(
-                    "  Next automatic save in:",
-                    minutes == 0 ? "<disabled>"
+                    "  ",
+                    CadTexts.Get("cmd.time.next-automatic-save-in"),
+                    minutes == 0 ? CadTexts.Get("cmd.time.disabled")
                         : autosave.HasValue ? CadDocumentTimes.Show(autosave.Value)
-                        : "<no modifications yet>"
+                        : CadTexts.Get("cmd.time.no-modifications-yet")
                 )
             );
             c.Write(string.Empty);
         }
 
         /// <summary>A label padded to the column the values of TIME start at.</summary>
-        private static string TimeLine(string label, string value) => label.PadRight(26) + value;
+        private static string TimeLine(string indent, string label, string value) =>
+            CadTexts.Join(indent, CadTexts.Pad(label, 26 - indent.Length, CadTexts.TimeColumns), value);
     }
 }

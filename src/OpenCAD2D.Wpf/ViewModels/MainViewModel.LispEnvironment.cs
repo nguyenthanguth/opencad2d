@@ -24,6 +24,7 @@ namespace OpenCAD2D.Wpf
         private void UseLispEnvironmentSettings() => _lispEnvironment.Load(_settings.LispEnvironment);
 
         private void OnLispEnvironmentChanged(object sender, EventArgs e) =>
+            // not translated: the reason a log of the settings gives
             ChangeSettings(s => s.SetLispEnvironment(_lispEnvironment.Entries), "a SETENV or SETCFG of a routine");
 
         /// <summary>GRAPHSCR: puts the text window away where it is open; it is handled where the workspace listens to it.</summary>

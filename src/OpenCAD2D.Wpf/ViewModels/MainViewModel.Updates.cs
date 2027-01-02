@@ -59,10 +59,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the words of Options' Updates group: <c>Last checked: 2026-12-13 15:52</c> in local time, or <c>Last checked: never</c>.</summary>
         public string LastUpdateCheckText =>
-            "Last checked: "
-            + (
+            CadTexts.Format(
+                "ui.main.last-checked",
                 _settings.LastUpdateCheck == null
-                    ? "never"
+                    ? CadTexts.Get("ui.main.never")
                     : DateTime
                         .SpecifyKind(_settings.LastUpdateCheck.Value, DateTimeKind.Utc)
                         .ToLocalTime()
@@ -117,7 +117,7 @@ namespace OpenCAD2D.Wpf
         {
             if (ShowCheckForUpdates == null)
             {
-                Say("Check for Updates is shown by the window.");
+                Say(CadTexts.Get("ui.main.check-for-updates-is-shown-by"));
                 return null;
             }
 
@@ -218,12 +218,16 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Keeps the time of an answer about the latest release in the settings: the start-up check waits 24 hours after it.</summary>
+        // not translated: the reason a log of the settings gives
         internal void NoteUpdateChecked() => ChangeSettings(s => s.LastUpdateCheck = UpdateClock(), "an update check");
 
         /// <summary>Skip This Version: keeps the release's version in the settings, so that the notice at start is not shown for it.</summary>
         /// <param name="release">The release skipped.</param>
         internal void SkipUpdate(UpdateRelease release) =>
-            ChangeSettings(s => s.SkippedUpdateVersion = release.Version.ToString(), "Skip This Version");
+            ChangeSettings(
+                s => s.SkippedUpdateVersion = release.Version.ToString(),
+                CadTexts.Get("ui.main.skip-this-version")
+            );
 
         /// <summary>The notice's Details: its release shown in Check for Updates with no new request, and the notice hidden.</summary>
         internal void ShowUpdateNoticeDetails()
@@ -284,7 +288,7 @@ namespace OpenCAD2D.Wpf
         {
             if (IsSaving)
             {
-                Say("A drawing is being saved: choose Install and Restart again when it is done.");
+                Say(CadTexts.Get("ui.main.a-drawing-is-being-saved-choose"));
                 return false;
             }
 

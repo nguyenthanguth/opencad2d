@@ -52,8 +52,7 @@ namespace OpenCAD2D.Wpf
         public ICommand CloseCommand { get; }
 
         /// <summary>Gets the line under the levels: how many images are selected.</summary>
-        public string Caption =>
-            _handles.Length == 1 ? "1 image selected." : _handles.Length.ToString() + " images selected.";
+        public string Caption => CadTexts.Plural("ui.image-tab.images-counted", _handles.Length);
 
         /// <summary>Gets whether the levels can be set: false where an image selected is bitonal, which has none to adjust.</summary>
         public bool CanAdjust => !_bitonal;

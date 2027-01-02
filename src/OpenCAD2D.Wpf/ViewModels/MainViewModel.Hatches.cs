@@ -28,7 +28,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (_hatchCreationTab == null)
                 {
-                    _hatchCreationTab = new CadHatchTab("Hatch Creation");
+                    _hatchCreationTab = new CadHatchTab(CadTexts.Get("ui.main.hatch-creation"));
                     _builtInTabs.Add(_hatchCreationTab);
                 }
 
@@ -43,7 +43,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (_hatchEditorTab == null)
                 {
-                    _hatchEditorTab = new CadHatchTab("Hatch Editor");
+                    _hatchEditorTab = new CadHatchTab(CadTexts.Get("ui.main.hatch-editor"));
                     _builtInTabs.Add(_hatchEditorTab);
                 }
 

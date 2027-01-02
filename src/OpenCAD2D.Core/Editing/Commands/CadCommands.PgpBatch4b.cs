@@ -57,14 +57,14 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForPoint("Specify base point or displacement");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.pgp-batch4b.specify-base-point-or-displacement"));
 
                 if (!typed || !c.Input.IsNone)
                 {
                     yield break;
                 }
 
-                c.Write("Requires two points, or a displacement followed by ENTER.");
+                c.Write(CadTexts.Get("cmd.pgp-batch4b.requires-two-points-or-a-displacement"));
             }
         }
 
@@ -81,11 +81,15 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> LayoutTyped(CadCommandContext c)
         {
-            yield return CadPrompt.ForKeyword("Enter layout option", LayoutChoices, "set");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.pgp-batch4b.enter-layout-option"),
+                LayoutChoices,
+                "set"
+            );
 
             if (c.Input.Is("?"))
             {
-                c.Write("Active Layouts:");
+                c.Write(CadTexts.Get("cmd.pgp-batch4b.active-layouts"));
                 c.Write(string.Empty);
 
                 foreach (
@@ -94,7 +98,9 @@ namespace OpenCAD2D
                         .ThenBy(s => s.Name, StringComparer.Ordinal)
                 )
                 {
-                    c.Write("Layout: " + space.Name.PadRight(12) + "  Block name: " + space.Block.Name + ".");
+                    c.Write(
+                        CadTexts.Line("cmd.pgp-batch4b.layout-block-name", space.Name.PadRight(12), space.Block.Name)
+                    );
                 }
 
                 yield break;
@@ -115,13 +121,13 @@ namespace OpenCAD2D
 
             if (option == "Set")
             {
-                yield return CadPrompt.ForString("Enter layout to make current", offered);
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.pgp-batch4b.enter-layout-to-make-current"), offered);
                 string typed = Typed(c, offered);
                 CadSpace space = FindLayout(c, typed);
 
                 if (space == null)
                 {
-                    c.Write("Cannot find layout \"" + typed + "\".");
+                    c.Write(CadTexts.Format("cmd.pgp-batch4b.cannot-find-layout", typed));
                     yield break;
                 }
 
@@ -137,7 +143,7 @@ namespace OpenCAD2D
                 }
 
                 string proposed = "Layout" + next.ToString(CultureInfo.InvariantCulture);
-                yield return CadPrompt.ForString("Enter new Layout name", proposed);
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.pgp-batch4b.enter-new-layout-name"), proposed);
                 string name = Typed(c, proposed);
 
                 if (!LayoutNameFits(c, name))
@@ -153,6 +159,7 @@ namespace OpenCAD2D
                 CadEditResult made = c.Apply(
                     new[]
                     {
+                        // not translated: the name of an edit, read by programs
                         new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layout", null, name)
                         {
                             ChangesLayouts = true,
@@ -181,17 +188,21 @@ namespace OpenCAD2D
             }
             else if (option == "Rename")
             {
-                yield return CadPrompt.ForString("Enter layout to rename", offered);
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.pgp-batch4b.enter-layout-to-rename"), offered);
                 string old = Typed(c, offered);
                 CadSpace space = FindLayout(c, old);
 
                 if (space == null || space.IsModel)
                 {
-                    c.Write(space == null ? "Layout \"" + old + "\" does not exist." : "May not rename Model Tab.");
+                    c.Write(
+                        space == null
+                            ? CadTexts.Format("cmd.pgp-batch4b.layout-does-not-exist", old)
+                            : CadTexts.Get("cmd.pgp-batch4b.may-not-rename-model-tab")
+                    );
                     yield break;
                 }
 
-                yield return CadPrompt.ForString("Enter new layout name");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.pgp-batch4b.enter-new-layout-name-2"));
                 string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                 if (!LayoutNameFits(c, name))
@@ -203,7 +214,7 @@ namespace OpenCAD2D
 
                 if (taken != null && taken != space)
                 {
-                    c.Write("Layout \"" + name + "\" already exists, not renamed.");
+                    c.Write(CadTexts.Format("cmd.pgp-batch4b.layout-already-exists-not-renamed", name));
                     yield break;
                 }
 
@@ -211,6 +222,7 @@ namespace OpenCAD2D
                 CadEditResult renamed = c.Apply(
                     new[]
                     {
+                        // not translated: the name of an edit, read by programs
                         new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename layout", space.Name, name)
                         {
                             ChangesLayouts = true,
@@ -221,23 +233,27 @@ namespace OpenCAD2D
 
                 if (renamed.Succeeded)
                 {
-                    c.Write("Layout \"" + old + "\" renamed to \"" + name + "\".");
+                    c.Write(CadTexts.Format("cmd.pgp-batch4b.layout-renamed-to", old, name));
                 }
             }
             else if (option == "Copy")
             {
-                yield return CadPrompt.ForString("Enter name of layout to copy", offered);
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.pgp-batch4b.enter-name-of-layout-to-copy"), offered);
                 string from = Typed(c, offered);
                 CadSpace space = FindLayout(c, from);
 
                 if (space == null || space.IsModel)
                 {
-                    c.Write(space == null ? "Layout \"" + from + "\" does not exist." : "May not copy Model tab.");
+                    c.Write(
+                        space == null
+                            ? CadTexts.Format("cmd.pgp-batch4b.layout-does-not-exist", from)
+                            : CadTexts.Get("cmd.pgp-batch4b.may-not-copy-model-tab")
+                    );
                     yield break;
                 }
 
                 string proposed = NextCopyLayoutName(c.Database, from);
-                yield return CadPrompt.ForString("Enter layout name for copy", proposed);
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.pgp-batch4b.enter-layout-name-for-copy"), proposed);
                 string name = Typed(c, proposed);
 
                 if (!LayoutNameFits(c, name))
@@ -247,7 +263,7 @@ namespace OpenCAD2D
 
                 if (FindLayout(c, name) != null)
                 {
-                    c.Write("Layout \"" + name + "\" already exists, not copied.");
+                    c.Write(CadTexts.Format("cmd.pgp-batch4b.layout-already-exists-not-copied", name));
                     yield break;
                 }
 
@@ -255,6 +271,7 @@ namespace OpenCAD2D
                 CadEditResult copied = c.Apply(
                     new[]
                     {
+                        // not translated: the name of an edit, read by programs
                         new CadEditRecord(CadEditRecordKind.TableChanged, null, "Copy layout", space.Name, name)
                         {
                             ChangesLayouts = true,
@@ -265,7 +282,7 @@ namespace OpenCAD2D
 
                 if (copied.Succeeded)
                 {
-                    c.Write("Layout \"" + from + "\" copied to \"" + name + "\".");
+                    c.Write(CadTexts.Format("cmd.pgp-batch4b.layout-copied-to", from, name));
 
                     // The blocks the sheet places stay the drawing's own: only what the sheet itself keeps is left behind.
                     if (c.Database.UnreadEntitiesNotCopied(new[] { source.BlockTableRecord }) is string unread)
@@ -276,7 +293,10 @@ namespace OpenCAD2D
             }
             else if (option == "Delete")
             {
-                yield return CadPrompt.ForString("Enter name of layout to delete", offered);
+                yield return CadPrompt.ForString(
+                    CadTexts.Get("cmd.pgp-batch4b.enter-name-of-layout-to-delete"),
+                    offered
+                );
                 string typed = Typed(c, offered);
                 CadSpace space = FindLayout(c, typed);
 
@@ -284,8 +304,8 @@ namespace OpenCAD2D
                 {
                     c.Write(
                         space == null
-                            ? "Cannot find layout \"" + typed + "\", nothing deleted."
-                            : "May not delete Model tab."
+                            ? CadTexts.Format("cmd.pgp-batch4b.cannot-find-layout-nothing-deleted", typed)
+                            : CadTexts.Get("cmd.pgp-batch4b.may-not-delete-model-tab")
                     );
                     yield break;
                 }
@@ -294,6 +314,7 @@ namespace OpenCAD2D
                 CadEditResult deleted = c.Apply(
                     new[]
                     {
+                        // not translated: the name of an edit, read by programs
                         new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", space.Name, null)
                         {
                             ChangesLayouts = true,
@@ -304,7 +325,7 @@ namespace OpenCAD2D
 
                 if (deleted.Succeeded)
                 {
-                    c.Write("Layout \"" + typed + "\" deleted.");
+                    c.Write(CadTexts.Format("cmd.pgp-batch4b.layout-deleted", typed));
                 }
             }
         }
@@ -322,14 +343,14 @@ namespace OpenCAD2D
         {
             if (name.Length == 0 || name.Length > 255)
             {
-                c.Write("Invalid layout name.");
+                c.Write(CadTexts.Get("cmd.pgp-batch4b.invalid-layout-name"));
                 return false;
             }
 
             if (name.IndexOfAny(LayoutBadCharacters.ToCharArray()) >= 0)
             {
-                c.Write("Invalid characters in Layout name: \"" + name + "\".");
-                c.Write("The following characters are not valid in layout names:  " + LayoutBadCharacters);
+                c.Write(CadTexts.Format("cmd.pgp-batch4b.invalid-characters-in-layout-name", name));
+                c.Write(CadTexts.Format("cmd.pgp-batch4b.the-following-characters-are-not-valid", LayoutBadCharacters));
                 return false;
             }
 
@@ -606,7 +627,10 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> XBind(CadCommandContext c)
         {
-            yield return CadPrompt.ForKeyword("Enter symbol type to bind", XbindKinds.Select(k => k[0]).ToArray());
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.pgp-batch4b.enter-symbol-type-to-bind"),
+                XbindKinds.Select(k => k[0]).ToArray()
+            );
 
             string[] kind = c.Input.Kind == CadInputKind.Keyword ? XbindKinds.First(k => c.Input.Is(k[0])) : null;
 
@@ -615,7 +639,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForString("Enter dependent " + kind[2] + " name(s)");
+            yield return CadPrompt.ForString(XbindAsked(kind[1]));
 
             if (c.Input.Kind != CadInputKind.Text && c.Input.Kind != CadInputKind.None)
             {
@@ -629,11 +653,25 @@ namespace OpenCAD2D
                 : kind[1] == "BLOCK" ? BindBlocks(c, patterns)
                 : BindSymbols(c, kind[1], patterns);
 
-            c.Write(
-                bound == 0
-                    ? "No matching " + kind[2] + " names found."
-                    : bound.ToString(CultureInfo.InvariantCulture) + " " + kind[2] + "(s) bound."
-            );
+            c.Write(XbindBound(kind[1], bound));
+        }
+
+        // What -XBIND asks for the names of one kind.
+        private static string XbindAsked(string kind)
+        {
+            switch (kind)
+            {
+                case "BLOCK":
+                    return CadTexts.Get("cmd.pgp-batch4b.enter-dependent-block-names");
+                case "DIMSTYLE":
+                    return CadTexts.Get("cmd.pgp-batch4b.enter-dependent-dimstyle-names");
+                case "LAYER":
+                    return CadTexts.Get("cmd.pgp-batch4b.enter-dependent-layer-names");
+                case "LTYPE":
+                    return CadTexts.Get("cmd.pgp-batch4b.enter-dependent-linetype-names");
+                default:
+                    return CadTexts.Get("cmd.pgp-batch4b.enter-dependent-style-names");
+            }
         }
 
         /// <summary>The names of the records of a table that an external reference brought, in ordinal order.</summary>
@@ -678,7 +716,7 @@ namespace OpenCAD2D
             XbindEnds(c, matched, result.Succeeded);
             if (!result.Succeeded)
             {
-                c.Write("Cannot bind: " + result.Message);
+                c.Write(CadTexts.Format("cmd.pgp-batch4b.cannot-bind", result.Message));
             }
 
             return result.Succeeded ? bound : 0;
@@ -793,7 +831,7 @@ namespace OpenCAD2D
 
             if (!result.Succeeded)
             {
-                c.Write("Cannot bind: " + result.Message);
+                c.Write(CadTexts.Format("cmd.pgp-batch4b.cannot-bind", result.Message));
             }
 
             return result.Succeeded ? bound : 0;
@@ -1172,7 +1210,7 @@ namespace OpenCAD2D
                 offered = Path.ChangeExtension(offered, offeredDwg ? ".dwg" : ".dxf");
             }
 
-            yield return CadPrompt.ForString("Save drawing as", offered);
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.pgp-batch4b.save-drawing-as"), offered);
             string file = Typed(c, offered).Trim('"');
 
             if (file.Length == 0)
@@ -1234,7 +1272,7 @@ namespace OpenCAD2D
             }
 
             var job = new CadExportJob(
-                "Save Drawing As",
+                CadTexts.Get("cmd.pgp-batch4b.save-drawing-as-2"),
                 CadExportJob.DwgSaveTypes.Concat(CadExportJob.DxfSaveTypes).ToList(),
                 dxf ? CadExportJob.DxfTypeOfVersion(version) : CadExportJob.DwgTypeOfVersion(version ?? "AC1032"),
                 file
@@ -1261,12 +1299,12 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("Cannot save " + file + ": " + exception.Message);
+                c.Write(CadTexts.Format("cmd.common.cannot-save", file, exception.Message));
                 yield break;
             }
 
             WarnOfLowPrecision(c, choice.DxfOptions);
-            c.Write("Saved " + c.Document.FileName + ".");
+            c.Write(CadTexts.Format("cmd.pgp-batch4b.saved", c.Document.FileName));
             SayLeftOut(c);
         }
 
@@ -1306,16 +1344,16 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("Cannot save " + file + ": " + exception.Message);
+                c.Write(CadTexts.Format("cmd.common.cannot-save", file, exception.Message));
                 return;
             }
 
             WarnOfLowPrecision(c, dxfOptions);
-            c.Write("Saved " + full + ".");
+            c.Write(CadTexts.Format("cmd.pgp-batch4b.saved", full));
 
             if (left.LeftOutOfDwg.Length > 0)
             {
-                c.Write("Left out of the DWG: " + left.LeftOutOfDwg + ".");
+                c.Write(CadTexts.Format("cmd.pgp-batch4b.left-out-of-the-dwg", left.LeftOutOfDwg));
             }
 
             foreach (string sentence in left.LeftOutOfDxf)

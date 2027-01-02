@@ -114,14 +114,15 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Filter = "Sheet set data (*.dst)|*.dst|All files (*.*)|*.*",
-                Title = "Open Sheet Set",
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.sheet-set-manager.sheet-set-data-dst-dst-all")),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.sheet-set-manager.title.open-sheet-set")),
             };
             return dialog.ShowDialog(Host) == true ? dialog.FileName : null;
         }
 
         /// <summary>Asks for the folder of Add New Location.</summary>
-        private string AskLocationFolder() => CadFolderDialog.Pick(Host, "Add New Location");
+        private string AskLocationFolder() =>
+            CadFolderDialog.Pick(Host, CadTexts.Get("ui.sheet-set-manager.title.add-new-location"));
 
         private bool ShowViewCategory(ViewCategoryDialogViewModel dialog) => ViewCategoryWindow.Show(Host, dialog);
 
@@ -210,8 +211,13 @@ namespace OpenCAD2D.Wpf
         }
 
         private bool ConfirmRemove(string question) =>
-            MessageBox.Show(Host, question, "Sheet Set Manager", MessageBoxButton.YesNo, MessageBoxImage.Question)
-            == MessageBoxResult.Yes;
+            MessageBox.Show(
+                Host,
+                CadUiLanguage.Show(question),
+                CadUiLanguage.Show(CadTexts.Get("ui.sheet-set-manager.sheet-set-manager")),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question
+            ) == MessageBoxResult.Yes;
 
         private void OnHeaderDown(object sender, MouseButtonEventArgs e)
         {
@@ -227,7 +233,8 @@ namespace OpenCAD2D.Wpf
         {
             if (Model != null)
             {
-                Model.Tab = (string)((RadioButton)sender).Content;
+                // The tab's name is the English one, whatever language its words are shown in.
+                Model.Tab = (string)((RadioButton)sender).Tag;
             }
         }
 

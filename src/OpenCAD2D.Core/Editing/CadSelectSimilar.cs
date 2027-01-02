@@ -48,14 +48,14 @@ namespace OpenCAD2D
         /// <summary>The settings, in the order the dialog lists them, each with its bit.</summary>
         internal static readonly KeyValuePair<string, int>[] Settings =
         {
-            new KeyValuePair<string, int>("Color", Color),
-            new KeyValuePair<string, int>("Layer", Layer),
-            new KeyValuePair<string, int>("Linetype", Linetype),
-            new KeyValuePair<string, int>("Linetype scale", LinetypeScale),
-            new KeyValuePair<string, int>("Lineweight", Lineweight),
-            new KeyValuePair<string, int>("Plot style", PlotStyle),
-            new KeyValuePair<string, int>("Object style", ObjectStyle),
-            new KeyValuePair<string, int>("Name", Name),
+            new KeyValuePair<string, int>(CadTexts.Get("prop.properties.color-2"), Color),
+            new KeyValuePair<string, int>(CadTexts.Get("prop.properties.layer"), Layer),
+            new KeyValuePair<string, int>(CadTexts.Get("prop.properties.linetype"), Linetype),
+            new KeyValuePair<string, int>(CadTexts.Get("prop.properties.linetype-scale"), LinetypeScale),
+            new KeyValuePair<string, int>(CadTexts.Get("prop.properties.lineweight"), Lineweight),
+            new KeyValuePair<string, int>(CadTexts.Get("prop.properties.plot-style"), PlotStyle),
+            new KeyValuePair<string, int>(CadTexts.Get("ui.select-similar-settings.object-style"), ObjectStyle),
+            new KeyValuePair<string, int>(CadTexts.Get("prop.properties.name"), Name),
         };
 
         /// <summary>

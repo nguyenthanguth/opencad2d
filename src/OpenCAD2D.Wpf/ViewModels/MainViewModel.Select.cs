@@ -112,7 +112,7 @@ namespace OpenCAD2D.Wpf
             }
             else if (dialog.IsSelectingObjects)
             {
-                e.Answer = "Select objects";
+                e.Answer = CadTexts.Get("ui.main.select-objects");
             }
 
             e.Handled = true;

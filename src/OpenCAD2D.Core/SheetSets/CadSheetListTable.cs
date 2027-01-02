@@ -132,23 +132,23 @@ namespace OpenCAD2D.SheetSets
             switch (data)
             {
                 case CadSheetListData.SheetNumber:
-                    return "Sheet Number";
+                    return "Sheet Number"; // not translated: written into the drawing
                 case CadSheetListData.SheetTitle:
-                    return "Sheet Title";
+                    return "Sheet Title"; // not translated: written into the drawing
                 case CadSheetListData.SheetDescription:
-                    return "Sheet Description";
+                    return "Sheet Description"; // not translated: written into the drawing
                 case CadSheetListData.SubsetName:
                     return "Subset";
                 case CadSheetListData.RevisionNumber:
-                    return "Revision Number";
+                    return "Revision Number"; // not translated: written into the drawing
                 case CadSheetListData.RevisionDate:
-                    return "Revision Date";
+                    return "Revision Date"; // not translated: written into the drawing
                 case CadSheetListData.IssuePurpose:
-                    return "Issue Purpose";
+                    return "Issue Purpose"; // not translated: written into the drawing
                 case CadSheetListData.Category:
                     return "Category";
                 case CadSheetListData.DrawingFileName:
-                    return "Drawing File";
+                    return "Drawing File"; // not translated: written into the drawing
                 default:
                     return "Layout";
             }
@@ -163,7 +163,7 @@ namespace OpenCAD2D.SheetSets
     public sealed class CadSheetListTableSettings
     {
         /// <summary>Gets or sets the title text, the first row of the table: "Sheet List Table" by default.</summary>
-        public string Title { get; set; } = "Sheet List Table";
+        public string Title { get; set; } = "Sheet List Table"; // not translated: written into the drawing
 
         /// <summary>Gets or sets whether a row with the subset's name heads the sheets of each subset (Include subsets as headers in output).</summary>
         public bool IncludeSubsetHeaders { get; set; }
@@ -249,7 +249,7 @@ namespace OpenCAD2D.SheetSets
 
             if (document.CurrentSpace == null || document.CurrentSpace.IsModel)
             {
-                throw new InvalidOperationException("A sheet list table is put in a layout, not in model space.");
+                throw new InvalidOperationException(CadTexts.Get("cmd.sheet-list-table.a-sheet-list-table-is-put"));
             }
 
             document.EnsureNamedObjectsDictionary();
@@ -306,7 +306,7 @@ namespace OpenCAD2D.SheetSets
                 if (!File.Exists(kept.SetFile))
                 {
                     throw new FileNotFoundException(
-                        "The sheet set " + kept.SetFile + " of the sheet list table is not there.",
+                        CadTexts.Format("cmd.sheet-list-table.the-sheet-set-of-the-sheet", kept.SetFile),
                         kept.SetFile
                     );
                 }
@@ -417,7 +417,7 @@ namespace OpenCAD2D.SheetSets
             IReadOnlyList<CadEditRecord> planned =
                 replaced == null ? null : new[] { new CadEditRecord(CadEditRecordKind.Erased, replaced.Handle) };
             string drawingFolder = CadSheetSetDrawings.DirectoryOf(document.FileName);
-            CadEditResult result = document.ApplyEdit("Sheet list table", planned, s =>
+            CadEditResult result = document.ApplyEdit("Sheet list table", planned, s => // not translated: an edit's name
             {
                 var table = new DxfTable(
                     new GeoPoint3(corner.X, corner.Y, 0.0),
@@ -667,7 +667,7 @@ namespace OpenCAD2D.SheetSets
 
         /// <summary>The field of a property of a part of the set, bound as AutoCAD binds one, with the hyperlink switch where there is a link.</summary>
         private static string Field(CadSheetSetFile file, string componentId, string property, string link) =>
-            "%<\\AcSm Database(\""
+            "%<\\AcSm Database(\"" // not translated: written into the drawing
             + file.Path
             + "\").SheetSet(\""
             + file.SheetSet.Id

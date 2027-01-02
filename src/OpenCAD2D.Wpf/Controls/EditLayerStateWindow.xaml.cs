@@ -72,7 +72,7 @@ namespace OpenCAD2D.Wpf
 
         private SelectLayersWindow(IReadOnlyList<string> offered)
         {
-            Title = "Select Layers to Add to Layer State";
+            Title = CadUiLanguage.Show(CadTexts.Get("ui.edit-layer-state.title.select-layers-to-add-to-layer"));
             Width = 360;
             Height = 420;
             WindowStyle = WindowStyle.ToolWindow;
@@ -86,7 +86,7 @@ namespace OpenCAD2D.Wpf
             };
             var ok = new System.Windows.Controls.Button
             {
-                Content = "OK",
+                Content = CadUiLanguage.Show(CadTexts.Get("ui.edit-layer-state.ok")),
                 IsDefault = true,
                 Padding = new Thickness(14, 4, 14, 4),
                 Margin = new Thickness(0, 0, 8, 0),
@@ -94,7 +94,7 @@ namespace OpenCAD2D.Wpf
             ok.Click += (s, e) => DialogResult = true;
             var cancel = new System.Windows.Controls.Button
             {
-                Content = "Cancel",
+                Content = CadUiLanguage.Show(CadTexts.Get("ui.edit-layer-state.cancel")),
                 IsCancel = true,
                 Padding = new Thickness(14, 4, 14, 4),
             };

@@ -151,13 +151,37 @@ namespace OpenCAD2D
                 case CadSnapKind.None:
                     return string.Empty;
                 case CadSnapKind.GeometricCenter:
-                    return "Geometric Center";
+                    return CadTexts.Get("ui.snap.geometriccenter");
                 case CadSnapKind.ApparentIntersection:
-                    return "Apparent Intersection";
+                    return CadTexts.Get("ui.snap.apparentintersection");
                 case CadSnapKind.ExtendedApparentIntersection:
-                    return "Extended Apparent Intersection";
+                    return CadTexts.Get("ui.snap.extendedapparentintersection");
                 case CadSnapKind.Tracking:
-                    return "Object Snap Tracking";
+                    return CadTexts.Get("ui.snap.tracking");
+                case CadSnapKind.Endpoint:
+                    return CadTexts.Get("ui.snap.endpoint");
+                case CadSnapKind.Midpoint:
+                    return CadTexts.Get("ui.snap.midpoint");
+                case CadSnapKind.Center:
+                    return CadTexts.Get("ui.snap.center");
+                case CadSnapKind.Node:
+                    return CadTexts.Get("ui.snap.node");
+                case CadSnapKind.Quadrant:
+                    return CadTexts.Get("ui.snap.quadrant");
+                case CadSnapKind.Intersection:
+                    return CadTexts.Get("ui.snap.intersection");
+                case CadSnapKind.Extension:
+                    return CadTexts.Get("ui.snap.extension");
+                case CadSnapKind.Insertion:
+                    return CadTexts.Get("ui.snap.insertion");
+                case CadSnapKind.Perpendicular:
+                    return CadTexts.Get("ui.snap.perpendicular");
+                case CadSnapKind.Tangent:
+                    return CadTexts.Get("ui.snap.tangent");
+                case CadSnapKind.Nearest:
+                    return CadTexts.Get("ui.snap.nearest");
+                case CadSnapKind.Parallel:
+                    return CadTexts.Get("ui.snap.parallel");
                 default:
                     return kind.ToString();
             }

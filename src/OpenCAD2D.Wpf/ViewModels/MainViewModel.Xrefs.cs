@@ -18,18 +18,18 @@ namespace OpenCAD2D.Wpf
         // The image frame box's items, IMAGEFRAME 0, 1 and 2, in AutoCAD 2021's words.
         private static readonly string[] ImageFrameNames =
         {
-            "Hide Frames",
-            "Display and Plot Frames",
-            "Display but Not Plot Frames",
+            CadTexts.Get("ui.main.hide-frames"),
+            CadTexts.Get("ui.main.display-and-plot-frames"),
+            CadTexts.Get("ui.main.display-but-not-plot-frames"),
         };
 
         // The words of the frames split, FRAME 0, 1, 2 and 3 in turn, as AutoCAD 2021's FRAME drop-down reads them.
         private static readonly string[] FrameNames =
         {
-            "Hide Frames",
-            "Display and Plot Frames",
-            "Display but Not Plot Frames",
-            "Frames vary*",
+            CadTexts.Get("ui.main.hide-frames"),
+            CadTexts.Get("ui.main.display-and-plot-frames"),
+            CadTexts.Get("ui.main.display-but-not-plot-frames"),
+            CadTexts.Get("ui.main.frames-vary"),
         };
 
         // The drawings whose referenced files are followed, and the references of each announced as changed: looked up only.
@@ -91,7 +91,7 @@ namespace OpenCAD2D.Wpf
 
             e.Handled = true;
 
-            using (CadProgressMeter meter = Progress.Start("Importing PDF", null, true))
+            using (CadProgressMeter meter = Progress.Start(CadTexts.Get("ui.main.importing-pdf"), null, true))
             {
                 RunHeld(work, meter);
             }
@@ -173,14 +173,12 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            bool one = changed.Count == 1;
             file.Session.Write(
-                "External Reference Files Have Changed: "
-                    + string.Join(", ", changed)
-                    + (one ? " needs" : " need")
-                    + " reloading. Reload "
-                    + (one ? "it" : "them")
-                    + " with -XREF Reload or in the External References palette."
+                CadTexts.Plural(
+                    "ui.main.external-reference-files-have-changed",
+                    changed.Count,
+                    string.Join(", ", changed)
+                )
             );
 
             if (file == _current)
@@ -327,38 +325,26 @@ namespace OpenCAD2D.Wpf
 
                 if (parent != null)
                 {
-                    hint =
-                        "Select its parent, "
-                        + parent
-                        + ", and bind that: "
-                        + name
-                        + " is bound with it, as "
-                        + parent
-                        + "$0$… and "
-                        + name
-                        + "$0$….";
+                    hint = CadTexts.Format("ui.main.select-its-parent-and-bind-that", parent, name, parent, name);
                 }
             }
             else if (first.StartsWith("Cannot bind unloaded", StringComparison.Ordinal))
             {
-                hint =
-                    "Reload "
-                    + string.Join(", ", refused.Skip(1).Select(Quoted))
-                    + ", then bind again. No reference of the selection was bound.";
+                hint = CadTexts.Format(
+                    "ui.main.reload-then-bind-again-no-reference",
+                    string.Join(", ", refused.Skip(1).Select(Quoted))
+                );
             }
             else if (
                 first.EndsWith("is currently not found. Reload or detach before binding.", StringComparison.Ordinal)
             )
             {
-                hint =
-                    "The file of "
-                    + Quoted(first)
-                    + ", or of a reference it places, is not found. Select New Path, Reload or Detach it, then bind again.";
+                hint = CadTexts.Format("ui.main.the-file-of-or-of-a", Quoted(first));
             }
 
             return hint.Length == 0
-                ? "The same lines are on the command line."
-                : hint + " The same lines are on the command line.";
+                ? CadTexts.Get("ui.main.the-same-lines-are-on-the")
+                : CadTexts.Format("ui.main.the-same-lines-are-on-the-2", hint);
         }
 
         /// <summary>The name between the first and the last double quote of a line.</summary>

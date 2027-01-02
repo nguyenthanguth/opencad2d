@@ -16,7 +16,7 @@ namespace OpenCAD2D
     internal static partial class CadDynamicBlockMaker
     {
         private const string ReferenceForm =
-            "a reference is {\"entity\": 0} (the entity itself), {\"entity\": 0, \"at\": \"start\", \"end\", \"middle\" or \"centre\"}, {\"entity\": 0, \"vertex\": 1} or {\"entity\": 0, \"segment\": 0} of a polyline";
+            "a reference is {\"entity\": 0} (the entity itself), {\"entity\": 0, \"at\": \"start\", \"end\", \"middle\" or \"centre\"}, {\"entity\": 0, \"vertex\": 1} or {\"entity\": 0, \"segment\": 0} of a polyline"; // not translated: what the MCP server and Remote read
 
         private sealed class RefSpec
         {
@@ -60,7 +60,7 @@ namespace OpenCAD2D
         private static GeometricSpec ReadGeometric(JsonObject o, string where)
         {
             CheckKeys(o, where, "type", "on");
-            string word = Line(o, "type", where, "the kind of constraint");
+            string word = Line(o, "type", where, "the kind of constraint"); // not translated: what the MCP server and Remote read
 
             if (
                 !Enum.TryParse(word, true, out DxfGeometricConstraintType type)
@@ -103,7 +103,7 @@ namespace OpenCAD2D
                 "basePoint",
                 "endPoint"
             );
-            string word = Line(o, "type", where, "the kind of constraint parameter");
+            string word = Line(o, "type", where, "the kind of constraint parameter"); // not translated: what the MCP server and Remote read
             DxfConstraintParameterType type;
 
             switch (Normal(word))
@@ -139,7 +139,7 @@ namespace OpenCAD2D
             var held = new HeldSpec
             {
                 Type = type,
-                Name = Line(o, "name", where, "its name, as d1"),
+                Name = Line(o, "name", where, "its name, as d1"), // not translated: what the MCP server and Remote read
                 Description = o.GetString("description") ?? string.Empty,
                 Expression = Given(o, "expression", where) ?? Given(o, "value", where),
                 On = ReadReferences(o, where),
@@ -168,7 +168,7 @@ namespace OpenCAD2D
 
             if (o.ContainsKey("offset"))
             {
-                held.Offset = Number(o, "offset", held.Where, "how far the dimension line stands off");
+                held.Offset = Number(o, "offset", held.Where, "how far the dimension line stands off"); // not translated: what the MCP server and Remote read
             }
 
             if (o.ContainsKey("grips"))
@@ -191,7 +191,7 @@ namespace OpenCAD2D
         private static UserSpec ReadUser(JsonObject o, string where)
         {
             CheckKeys(o, where, "type", "name", "value", "expression", "description", "showProperties");
-            string name = Line(o, "name", where, "its name, as Gap");
+            string name = Line(o, "name", where, "its name, as Gap"); // not translated: what the MCP server and Remote read
             where += " (" + name + ")";
             string word = o.GetString("type") ?? "real";
             DxfUserParameterType type;
@@ -254,7 +254,7 @@ namespace OpenCAD2D
                 case string text:
                     return text;
                 default:
-                    return AsNumber(value, where + ": " + key + " is a number or an expression in a string.")
+                    return AsNumber(value, where + ": " + key + " is a number or an expression in a string.") // not translated: what the MCP server and Remote read
                         .ToString("R", CultureInfo.InvariantCulture);
             }
         }
@@ -281,7 +281,7 @@ namespace OpenCAD2D
                         throw new ArgumentException(bad);
                     }
 
-                    CheckKeys(r, where + ", on,", "entity", "at", "vertex", "segment");
+                    CheckKeys(r, where + ", on,", "entity", "at", "vertex", "segment"); // not translated: what the MCP server and Remote read
 
                     if (new[] { "at", "vertex", "segment" }.Count(r.ContainsKey) > 1)
                     {
@@ -290,7 +290,7 @@ namespace OpenCAD2D
 
                     int Index(string key)
                     {
-                        double number = Number(r, key, where, "an index from 0");
+                        double number = Number(r, key, where, "an index from 0"); // not translated: what the MCP server and Remote read
                         return number >= 0 && number == Math.Floor(number) && number < int.MaxValue
                             ? (int)number
                             : throw new ArgumentException(bad);
@@ -485,7 +485,7 @@ namespace OpenCAD2D
             if (op == "remove" && change.ContainsKey("constraint"))
             {
                 CheckKeys(change, where, "op", "constraint");
-                double at = Number(change, "constraint", where, "the place in get_block's list of constraints, from 0");
+                double at = Number(change, "constraint", where, "the place in get_block's list of constraints, from 0"); // not translated: what the MCP server and Remote read
 
                 if (at < 0 || at >= block.GeometricConstraints.Count || at != Math.Floor(at))
                 {
@@ -542,7 +542,7 @@ namespace OpenCAD2D
                     "showProperties"
                 );
                 string rename = change.ContainsKey("rename")
-                    ? Line(change, "rename", where, "the new name")
+                    ? Line(change, "rename", where, "the new name") // not translated: what the MCP server and Remote read
                     : held.Name;
                 DxfBlockConstraintParameter made = block.SetConstraintParameter(
                     held,
@@ -567,7 +567,7 @@ namespace OpenCAD2D
             }
 
             CheckKeys(change, where, "op", "name", "rename", "value", "expression", "description", "showProperties");
-            string newName = change.ContainsKey("rename") ? Line(change, "rename", where, "the new name") : user.Name;
+            string newName = change.ContainsKey("rename") ? Line(change, "rename", where, "the new name") : user.Name; // not translated: what the MCP server and Remote read
 
             if (newName != user.Name && CadParameters.TakenByAttribute(block, newName))
             {

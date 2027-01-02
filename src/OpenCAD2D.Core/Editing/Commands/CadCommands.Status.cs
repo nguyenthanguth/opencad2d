@@ -36,7 +36,6 @@ namespace OpenCAD2D
             // Through a viewport the space is model space, the layout still the one shown, as AutoCAD 2021 reports them.
             CadSpace space = c.Document.WorkingSpace;
             CadSpace shownSpace = c.Document.CurrentSpace;
-            string kind = space.IsModel ? "Model" : "Paper";
             var lines = new List<string>();
             int objects = 0;
 
@@ -49,36 +48,40 @@ namespace OpenCAD2D
             }
 
             lines.Add(
-                objects.ToString(CultureInfo.InvariantCulture)
-                    + " objects in "
-                    + (string.IsNullOrEmpty(c.Document.FileName) ? c.Document.Title : c.Document.FileName)
+                CadTexts.Plural(
+                    "cmd.status.objects-in",
+                    objects,
+                    string.IsNullOrEmpty(c.Document.FileName) ? c.Document.Title : c.Document.FileName
+                )
             );
             CadLimits.Of(c.Document, out GeoPoint2 min, out GeoPoint2 max);
-            string off = database.Limcheck ? string.Empty : "  (Off)";
-            lines.Add(kind + " space limits are " + StatusCorner(c, min) + off);
-            lines.Add(new string(' ', 23) + StatusCorner(c, max));
+            string off = database.Limcheck ? string.Empty : CadTexts.Get("cmd.status.limits-off");
+            lines.Add(
+                space.IsModel
+                    ? CadTexts.Format("cmd.status.model-space-limits-are", StatusCorner(c, min), off)
+                    : CadTexts.Format("cmd.status.paper-space-limits-are", StatusCorner(c, min), off)
+            );
+            lines.Add(StatusRow(string.Empty, 23, StatusCorner(c, max)));
 
             DisplayBox used = c.Document.GetDisplay(space).ExtentsBounds;
 
+            string uses = space.IsModel
+                ? CadTexts.Get("cmd.status.model-space-uses")
+                : CadTexts.Get("cmd.status.paper-space-uses");
+
             if (used.IsEmpty)
             {
-                lines.Add((kind + " space uses").PadRight(23) + "*Nothing*");
+                lines.Add(StatusRow(uses, 23, CadTexts.Get("cmd.status.nothing")));
             }
             else
             {
                 double slack = c.Session.Tolerance.EqualPoint;
                 bool below = used.MinX < min.X - slack || used.MinY < min.Y - slack;
                 bool above = used.MaxX > max.X + slack || used.MaxY > max.Y + slack;
-                lines.Add(
-                    (kind + " space uses").PadRight(23)
-                        + StatusCorner(c, new GeoPoint2(used.MinX, used.MinY))
-                        + (below ? " **Over" : string.Empty)
-                );
-                lines.Add(
-                    new string(' ', 23)
-                        + StatusCorner(c, new GeoPoint2(used.MaxX, used.MaxY))
-                        + (above ? " **Over" : string.Empty)
-                );
+                string low = StatusRow(uses, 23, StatusCorner(c, new GeoPoint2(used.MinX, used.MinY)));
+                lines.Add(below ? CadTexts.Join(low, " ", CadTexts.Get("cmd.status.over")) : low);
+                string high = StatusRow(string.Empty, 23, StatusCorner(c, new GeoPoint2(used.MaxX, used.MaxY)));
+                lines.Add(above ? CadTexts.Join(high, " ", CadTexts.Get("cmd.status.over")) : high);
             }
 
             DisplayBox shown = c.Session.View != null ? c.Session.WorkView.VisibleBox : DisplayBox.Empty;
@@ -88,45 +91,84 @@ namespace OpenCAD2D
                 shown = used.IsEmpty ? new DisplayBox(min.X, min.Y, max.X, max.Y) : used;
             }
 
-            lines.Add("Display shows".PadRight(23) + StatusCorner(c, new GeoPoint2(shown.MinX, shown.MinY)));
-            lines.Add(new string(' ', 23) + StatusCorner(c, new GeoPoint2(shown.MaxX, shown.MaxY)));
+            lines.Add(
+                StatusRow(
+                    CadTexts.Get("cmd.status.display-shows"),
+                    23,
+                    StatusCorner(c, new GeoPoint2(shown.MinX, shown.MinY))
+                )
+            );
+            lines.Add(StatusRow(string.Empty, 23, StatusCorner(c, new GeoPoint2(shown.MaxX, shown.MaxY))));
             GeoPoint3 insertion = database.Insbase;
             lines.Add(
-                "Insertion base is".PadRight(23)
-                    + StatusCorner(c, new GeoPoint2(insertion.X, insertion.Y))
-                    + "   Z:"
-                    + StatusLength(c, insertion.Z)
+                StatusRow(
+                    CadTexts.Get("cmd.status.insertion-base-is"),
+                    23,
+                    StatusCorner(c, new GeoPoint2(insertion.X, insertion.Y)) + "   Z:" + StatusLength(c, insertion.Z)
+                )
             );
             double[] snap = StatusNumbers(c, "SNAPUNIT", 10.0, 10.0);
             double[] grid = StatusNumbers(c, "GRIDUNIT", 10.0, 10.0);
-            lines.Add("Snap resolution is".PadRight(23) + StatusCorner(c, new GeoPoint2(snap[0], snap[1])));
-            lines.Add("Grid spacing is".PadRight(23) + StatusCorner(c, new GeoPoint2(grid[0], grid[1])));
-            lines.Add(string.Empty);
-            lines.Add("Current space:".PadRight(22) + (space.IsModel ? "Model space" : "Paper space"));
-            lines.Add("Current layout:".PadRight(22) + (shownSpace.IsModel ? "Model" : shownSpace.Name));
-            lines.Add("Current layer:".PadRight(22) + "\"" + database.Clayer + "\"");
-            lines.Add("Current color:".PadRight(22) + ColorWords(database, database.Cecolor));
-            lines.Add("Current linetype:".PadRight(22) + LinetypeWords(database, database.Celtype));
-            lines.Add("Current material:".PadRight(22) + "BYLAYER -- \"Global\"");
-            lines.Add("Current lineweight:".PadRight(22) + LineweightWords(database.Celweight));
             lines.Add(
-                "Current elevation:"
-                    + StatusLength(c, space.IsModel ? database.Elevation : database.Pelevation)
-                    + "  thickness:"
-                    + StatusLength(c, database.Thickness)
+                StatusRow(
+                    CadTexts.Get("cmd.status.snap-resolution-is"),
+                    23,
+                    StatusCorner(c, new GeoPoint2(snap[0], snap[1]))
+                )
             );
             lines.Add(
-                "Fill "
-                    + OnOff(database.Fillmode)
-                    + "  Grid "
-                    + OnOff(StatusNumbers(c, "GRIDMODE", 0.0)[0] != 0.0)
-                    + "  Ortho "
-                    + OnOff(StatusNumbers(c, "ORTHOMODE", 0.0)[0] != 0.0)
-                    + "  Qtext "
-                    + OnOff(database.Qtextmode)
-                    + "  Snap "
-                    + OnOff(StatusNumbers(c, "SNAPMODE", 0.0)[0] != 0.0)
-                    + "  Tablet off"
+                StatusRow(
+                    CadTexts.Get("cmd.status.grid-spacing-is"),
+                    23,
+                    StatusCorner(c, new GeoPoint2(grid[0], grid[1]))
+                )
+            );
+            lines.Add(string.Empty);
+            lines.Add(
+                StatusRow(
+                    CadTexts.Get("cmd.status.current-space"),
+                    22,
+                    space.IsModel ? CadTexts.Get("cmd.status.model-space") : CadTexts.Get("cmd.status.paper-space")
+                )
+            );
+            lines.Add(
+                StatusRow(
+                    CadTexts.Get("cmd.status.current-layout"),
+                    22,
+                    shownSpace.IsModel ? "Model" : shownSpace.Name // not translated: the name of the Model tab
+                )
+            );
+            lines.Add(StatusRow(CadTexts.Get("cmd.status.current-layer"), 22, "\"" + database.Clayer + "\""));
+            lines.Add(StatusRow(CadTexts.Get("cmd.status.current-color"), 22, ColorWords(database, database.Cecolor)));
+            lines.Add(
+                StatusRow(CadTexts.Get("cmd.status.current-linetype"), 22, LinetypeWords(database, database.Celtype))
+            );
+            lines.Add(
+                StatusRow(
+                    CadTexts.Get("cmd.status.current-material"),
+                    22,
+                    "BYLAYER -- \"Global\"" // not translated: names
+                )
+            );
+            lines.Add(
+                StatusRow(CadTexts.Get("cmd.status.current-lineweight"), 22, LineweightWords(database.Celweight))
+            );
+            lines.Add(
+                CadTexts.Format(
+                    "cmd.status.current-elevation-thickness",
+                    StatusLength(c, space.IsModel ? database.Elevation : database.Pelevation),
+                    StatusLength(c, database.Thickness)
+                )
+            );
+            lines.Add(
+                CadTexts.Format(
+                    "cmd.status.fill-grid-ortho-qtext-snap-tablet",
+                    OnOff(database.Fillmode),
+                    OnOff(StatusNumbers(c, "GRIDMODE", 0.0)[0] != 0.0),
+                    OnOff(StatusNumbers(c, "ORTHOMODE", 0.0)[0] != 0.0),
+                    OnOff(database.Qtextmode),
+                    OnOff(StatusNumbers(c, "SNAPMODE", 0.0)[0] != 0.0)
+                )
             );
             lines.Add(SnapModesLine((int)StatusNumbers(c, "OSMODE", 0.0)[0]));
             string disk = DiskLine(c.Document.FileName);
@@ -139,6 +181,10 @@ namespace OpenCAD2D
             return lines;
         }
 
+        // A label and its value, the value in the column the English label's width leaves it in.
+        private static string StatusRow(string label, int width, string value) =>
+            CadTexts.Join(CadTexts.Pad(label, width, CadTexts.StatusColumns), value);
+
         /// <summary>A corner as STATUS writes it: X: and Y: each in a field of ten, three spaces between.</summary>
         private static string StatusCorner(CadCommandContext c, GeoPoint2 point) =>
             "X:" + StatusLength(c, point.X) + "   Y:" + StatusLength(c, point.Y);
@@ -146,7 +192,7 @@ namespace OpenCAD2D
         /// <summary>A length formatted in the drawing's units in a field of ten, as STATUS writes coordinates.</summary>
         private static string StatusLength(CadCommandContext c, double value) => c.FormatLength(value).PadLeft(10);
 
-        private static string OnOff(bool on) => on ? "on" : "off";
+        private static string OnOff(bool on) => on ? CadTexts.Get("cmd.status.on") : CadTexts.Get("cmd.status.off");
 
         /// <summary>The numbers of a variable the window defines, or those given where the registry has none.</summary>
         private static double[] StatusNumbers(CadCommandContext c, string name, params double[] none)
@@ -174,7 +220,7 @@ namespace OpenCAD2D
                 layerColor = database.LayerTable[database.Clayer].Color;
             }
 
-            return "BYLAYER -- " + IndexWords(layerColor);
+            return CadTexts.Join("BYLAYER -- ", IndexWords(layerColor));
         }
 
         /// <summary>A colour as STATUS and LIST name it: BYLAYER, BYBLOCK, 7 (white) for 1..7, 30 for another index, 12,34,56 for a true colour.</summary>
@@ -193,9 +239,29 @@ namespace OpenCAD2D
 
             int index = color.ColorIndex;
             string number = index.ToString(CultureInfo.InvariantCulture);
-            return index >= 1 && index <= 7
-                ? number + " (" + CadPropertyEditor.ColorName(color).ToLowerInvariant() + ")"
-                : number;
+            return index >= 1 && index <= 7 ? CadTexts.Join(number + " (", ColorWord(index), ")") : number;
+        }
+
+        // "white" of "7 (white)", by index.
+        private static string ColorWord(int index)
+        {
+            switch (index)
+            {
+                case 1:
+                    return CadTexts.Get("cmd.status.color-red");
+                case 2:
+                    return CadTexts.Get("cmd.status.color-yellow");
+                case 3:
+                    return CadTexts.Get("cmd.status.color-green");
+                case 4:
+                    return CadTexts.Get("cmd.status.color-cyan");
+                case 5:
+                    return CadTexts.Get("cmd.status.color-blue");
+                case 6:
+                    return CadTexts.Get("cmd.status.color-magenta");
+                default:
+                    return CadTexts.Get("cmd.status.color-white");
+            }
         }
 
         private static string LinetypeWords(DxfDatabase database, string name) =>
@@ -224,7 +290,7 @@ namespace OpenCAD2D
             var modes = new List<string>();
             var names = new SortedDictionary<string, int>(StringComparer.Ordinal)
             {
-                ["Apparent intersection"] = 2048,
+                ["Apparent intersection"] = 2048, // not translated: the name of a snap
                 ["Center"] = 4,
                 ["Endpoint"] = 1,
                 ["Extension"] = 4096,
@@ -248,14 +314,14 @@ namespace OpenCAD2D
                 }
             }
 
+            string label = CadTexts.Get("cmd.status.object-snap-modes");
+
             if ((mode & 16384) != 0)
             {
-                return modes.Count == 0
-                    ? "Object snap modes:"
-                    : "Object snap modes:".PadRight(22) + string.Join(", ", modes) + ",";
+                return modes.Count == 0 ? label : StatusRow(label, 22, string.Join(", ", modes) + ",");
             }
 
-            return "Object snap modes:".PadRight(22) + (modes.Count == 0 ? "None" : string.Join(", ", modes));
+            return StatusRow(label, 22, modes.Count == 0 ? CadTexts.Get("cmd.status.none") : string.Join(", ", modes));
         }
 
         /// <summary>"Free dwg disk (D:) space: 1263438.1 MBytes" for the disk of the drawing's file; null where it is not known.</summary>
@@ -270,11 +336,11 @@ namespace OpenCAD2D
 
                 string root = Path.GetPathRoot(path);
                 var drive = new DriveInfo(root);
-                return "Free dwg disk ("
-                    + root.TrimEnd('\\', '/')
-                    + ") space: "
-                    + (drive.AvailableFreeSpace / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture)
-                    + " MBytes";
+                return CadTexts.Format(
+                    "cmd.status.free-dwg-disk-space",
+                    root.TrimEnd('\\', '/'),
+                    (drive.AvailableFreeSpace / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture)
+                );
             }
             catch (Exception)
             {

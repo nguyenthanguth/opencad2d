@@ -15,10 +15,12 @@ namespace OpenCAD2D
     internal static class CadCalcSnap
     {
         /// <summary>What AutoCAD says of an object that has no point or radius of the kind asked.</summary>
-        internal const string ImproperType = "Improper type of object picked.";
+        internal static readonly string ImproperType = CadTexts.Get("cmd.calc-snap.improper-type-of-object-picked");
 
         /// <summary>What AutoCAD says of a straight segment of a polyline where the radius of an arc segment is asked.</summary>
-        internal const string StraightSegment = "Polyline arc segment must be picked.";
+        internal static readonly string StraightSegment = CadTexts.Get(
+            "cmd.calc-snap.polyline-arc-segment-must-be-picked"
+        );
 
         /// <summary>The snap an object snap function of CAL makes, as the snaps of the cursor name it.</summary>
         private static CadSnapKind KindOf(string mode)

@@ -74,12 +74,12 @@ namespace OpenCAD2D
 
             if (parameter == null)
             {
-                return CadEditResult.Refuse("There is no parameter " + name + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.parameters.there-is-no-parameter", name));
             }
 
             if (string.IsNullOrWhiteSpace(expression))
             {
-                return CadEditResult.Refuse("The expression is empty.");
+                return CadEditResult.Refuse(CadTexts.Get("error.parameters.the-expression-is-empty"));
             }
 
             string old = parameter.Expression;
@@ -119,17 +119,17 @@ namespace OpenCAD2D
 
             if (!CadConstraintExpression.IsName(name))
             {
-                return CadEditResult.Refuse("\"" + name + "\" is not a name a parameter can have.");
+                return CadEditResult.Refuse(CadTexts.Format("error.parameters.is-not-a-name-a-parameter", name));
             }
 
             if (work.Set.Parameter(name) != null)
             {
-                return CadEditResult.Refuse("There is a parameter " + name + " already.");
+                return CadEditResult.Refuse(CadTexts.Format("error.parameters.there-is-a-parameter-already", name));
             }
 
             if (string.IsNullOrWhiteSpace(expression))
             {
-                return CadEditResult.Refuse("The expression is empty.");
+                return CadEditResult.Refuse(CadTexts.Get("error.parameters.the-expression-is-empty"));
             }
 
             var parameter = new CadParameter(name, expression ?? string.Empty, 0.0, true);
@@ -145,7 +145,7 @@ namespace OpenCAD2D
                 new CadEditRecord(
                     CadEditRecordKind.SettingChanged,
                     null,
-                    "Parameter " + name,
+                    "Parameter " + name, // not translated: the name of an edit, read by programs
                     null,
                     parameter.Expression
                 ),
@@ -212,12 +212,12 @@ namespace OpenCAD2D
 
             if (parameter == null)
             {
-                return CadEditResult.Refuse("There is no parameter " + name + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.parameters.there-is-no-parameter", name));
             }
 
             if (!CadConstraintExpression.IsName(newName))
             {
-                return CadEditResult.Refuse("\"" + newName + "\" is not a name a parameter can have.");
+                return CadEditResult.Refuse(CadTexts.Format("error.parameters.is-not-a-name-a-parameter", newName));
             }
 
             if (
@@ -225,7 +225,7 @@ namespace OpenCAD2D
                 && !string.Equals(name, newName, StringComparison.OrdinalIgnoreCase)
             )
             {
-                return CadEditResult.Refuse("There is a parameter " + newName + " already.");
+                return CadEditResult.Refuse(CadTexts.Format("error.parameters.there-is-a-parameter-already", newName));
             }
 
             return Renaming(document, work, parameter, newName);
@@ -257,7 +257,7 @@ namespace OpenCAD2D
 
             var planned = new List<CadEditRecord>
             {
-                new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Parameter " + was, was, newName),
+                new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Parameter " + was, was, newName), // not translated: the name of an edit, read by programs
             };
             planned.AddRange(CadConstraints.DimensionRecords(work));
             return document.ApplyEdit("PARAMETERS", planned, s =>
@@ -304,13 +304,13 @@ namespace OpenCAD2D
 
             if (parameter == null)
             {
-                return CadEditResult.Refuse("There is no parameter " + name + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.parameters.there-is-no-parameter", name));
             }
 
             if (!parameter.IsUser)
             {
                 return CadEditResult.Refuse(
-                    "The parameter " + name + " belongs to a dimensional constraint; delete the constraint."
+                    CadTexts.Format("error.parameters.the-parameter-belongs-to-a-dimensional", name)
                 );
             }
 
@@ -337,7 +337,7 @@ namespace OpenCAD2D
                 new CadEditRecord(
                     CadEditRecordKind.SettingChanged,
                     null,
-                    "Parameter " + name,
+                    "Parameter " + name, // not translated: the name of an edit, read by programs
                     parameter.Expression,
                     null
                 ),
@@ -406,7 +406,7 @@ namespace OpenCAD2D
 
             if (chosen.Count == 0)
             {
-                return CadEditResult.Refuse("No dimensional constraint to change.");
+                return CadEditResult.Refuse(CadTexts.Get("error.parameters.no-dimensional-constraint-to-change"));
             }
 
             var planned = chosen
@@ -494,7 +494,7 @@ namespace OpenCAD2D
         }
 
         // AutoCAD's words for a name in use in a block.
-        private const string NameTaken = "A parameter with that name already exists in the block.";
+        private static readonly string NameTaken = CadTexts.Get("cmd.parameters.a-parameter-with-that-name-already");
 
         // A user parameter takes no tag of an attribute of its block: the Block Properties Table knows both by name.
         internal static bool TakenByAttribute(DxfBlockTableRecord block, string name) =>
@@ -538,7 +538,7 @@ namespace OpenCAD2D
 
             if (newName != null && !CadConstraintExpression.IsName(newName))
             {
-                return CadEditResult.Refuse("\"" + newName + "\" is not a name a parameter can have.");
+                return CadEditResult.Refuse(CadTexts.Format("error.parameters.is-not-a-name-a-parameter", newName));
             }
 
             if (
@@ -547,12 +547,12 @@ namespace OpenCAD2D
                 && !string.Equals(name, newName, StringComparison.OrdinalIgnoreCase)
             )
             {
-                return CadEditResult.Refuse("There is a parameter " + newName + " already.");
+                return CadEditResult.Refuse(CadTexts.Format("error.parameters.there-is-a-parameter-already", newName));
             }
 
             if (newName == null && string.IsNullOrWhiteSpace(expression))
             {
-                return CadEditResult.Refuse("The expression is empty.");
+                return CadEditResult.Refuse(CadTexts.Get("error.parameters.the-expression-is-empty"));
             }
 
             string typed = expression ?? parameter.Expression;
@@ -604,7 +604,7 @@ namespace OpenCAD2D
                 // The block's own parameters are changed through the library before this is asked.
                 refusal = CadEditResult.Refuse(
                     work.Set.BlockParameters
-                        ? "A dimensional constraint made with DIMCONSTRAINT is not changed while its block has constraint or user parameters."
+                        ? CadTexts.Get("error.parameters.a-dimensional-constraint-made-with-dimconstraint")
                         : work.Set.Refusal
                 );
                 return null;
@@ -660,7 +660,7 @@ namespace OpenCAD2D
                 new CadEditRecord(
                     CadEditRecordKind.SettingChanged,
                     null,
-                    "Parameter " + changed.Name,
+                    "Parameter " + changed.Name, // not translated: the name of an edit, read by programs
                     oldExpression,
                     changed.Expression
                 )

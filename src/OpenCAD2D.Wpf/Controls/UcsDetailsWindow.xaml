@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="UCS Details"
+    Title="{local:T ui.ucs-details.title.ucs-details}"
     Width="483"
     SizeToContent="Height"
     WindowStyle="None"
@@ -20,7 +20,7 @@
 
             <!-- One group of the dialog: its title set in its top edge, the three numbers under it in mono type. -->
             <DataTemplate x:Key="Group" DataType="{x:Type local:UcsVectorText}">
-                <HeaderedContentControl Style="{StaticResource UcsGroup}" Header="{Binding Title}" Margin="0,0,8,0">
+                <HeaderedContentControl Style="{StaticResource UcsGroup}" Header="{local:Shown Title}" Margin="0,0,8,0">
                     <StackPanel TextElement.FontFamily="{StaticResource GhMonoFont}" TextElement.FontSize="11">
                         <TextBlock Text="{Binding X, StringFormat=X:  {0}}" />
                         <TextBlock Text="{Binding Y, StringFormat=Y:  {0}}" Margin="0,4,0,0" />
@@ -58,16 +58,22 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.ucs-details.tip.close}"
                     />
-                    <TextBlock Text="UCS Details" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.ucs-details.ucs-details}"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
             <StackPanel Margin="12,10">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="Name:  " Foreground="{StaticResource GhIcon}" />
-                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                    <TextBlock Foreground="{StaticResource GhIcon}">
+                        <Run Text="{local:T ui.ucs-details.name}" /><Run Text="  " />
+                    </TextBlock>
+                    <TextBlock Text="{local:Shown Name}" FontWeight="SemiBold" />
                 </StackPanel>
                 <ItemsControl ItemsSource="{Binding Groups}" ItemTemplate="{StaticResource Group}" Margin="0,8,-8,0">
                     <ItemsControl.ItemsPanel>
@@ -80,7 +86,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.ucs-details.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnClose"
@@ -89,7 +95,7 @@
                     />
                     <StackPanel Orientation="Horizontal">
                         <TextBlock
-                            Text="Relative to:"
+                            Text="{local:T ui.ucs-details.relative-to}"
                             Foreground="{StaticResource GhIcon}"
                             VerticalAlignment="Center"
                             Margin="0,0,8,0"
@@ -99,9 +105,14 @@
                             Width="153"
                             ItemsSource="{Binding RelativeToChoices}"
                             SelectedItem="{Binding RelativeTo, Mode=TwoWay}"
-                            DisplayMemberPath="Name"
-                            AutomationProperties.Name="Relative to"
-                        />
+                            AutomationProperties.Name="{local:T ui.ucs-details.reader.relative-to}"
+                        >
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{local:Shown Name}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
                     </StackPanel>
                 </DockPanel>
             </StackPanel>

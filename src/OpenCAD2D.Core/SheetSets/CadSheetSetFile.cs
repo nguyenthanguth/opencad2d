@@ -101,7 +101,9 @@ namespace OpenCAD2D.SheetSets
 
                 try
                 {
-                    return new FileInfo(Path).IsReadOnly ? "The sheet set data file is read-only." : null;
+                    return new FileInfo(Path).IsReadOnly
+                        ? CadTexts.Get("cmd.sheet-set-file.the-sheet-set-data-file-is")
+                        : null;
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
@@ -197,12 +199,14 @@ namespace OpenCAD2D.SheetSets
                 }
                 else
                 {
-                    file._unwritable = "The lock file of the sheet set could not be acquired.";
+                    file._unwritable = CadTexts.Get("cmd.sheet-set-file.the-lock-file-of-the-sheet");
                 }
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
-                file._unwritable = "The lock file of the sheet set cannot be written: " + e.Message;
+                file._unwritable = CadTexts.Lasting(
+                    CadTexts.Format("cmd.sheet-set-file.the-lock-file-of-the-sheet-2", e.Message)
+                );
             }
 
             return file;
@@ -253,7 +257,7 @@ namespace OpenCAD2D.SheetSets
             var file = new CadSheetSetFile(IoPath.GetFullPath(path), newGuid);
             if (File.Exists(file.Path))
             {
-                throw new IOException("A file is already at " + file.Path + ".");
+                throw new IOException(CadTexts.Format("cmd.sheet-set-file.a-file-is-already-at", file.Path));
             }
 
             file._document = file.Blank(name, description);
@@ -295,7 +299,7 @@ namespace OpenCAD2D.SheetSets
             if (_editing)
             {
                 throw new InvalidOperationException(
-                    "A change of the sheet set is under way; a change cannot start another."
+                    "A change of the sheet set is under way; a change cannot start another." // not translated: an exception for programmers
                 );
             }
 
@@ -303,7 +307,7 @@ namespace OpenCAD2D.SheetSets
 
             if (readOnly != null)
             {
-                throw new InvalidOperationException("The sheet set is read-only: " + readOnly);
+                throw new InvalidOperationException("The sheet set is read-only: " + readOnly); // not translated: an exception for programmers
             }
 
             ReloadIfChanged();
@@ -354,14 +358,14 @@ namespace OpenCAD2D.SheetSets
             if (!_editing)
             {
                 throw new InvalidOperationException(
-                    "A sheet set is changed inside CadSheetSetFile.Change, which saves it."
+                    "A sheet set is changed inside CadSheetSetFile.Change, which saves it." // not translated: an exception for programmers
                 );
             }
 
             if (element.Document != _document)
             {
                 throw new InvalidOperationException(
-                    "This part of the set belongs to a copy of the file that has been reloaded; take it again from SheetSet."
+                    "This part of the set belongs to a copy of the file that has been reloaded; take it again from SheetSet." // not translated: an exception for programmers
                 );
             }
         }
@@ -397,7 +401,7 @@ namespace OpenCAD2D.SheetSets
                 || document.Root.Element(CadDstTree.SheetSetClass) == null
             )
             {
-                throw new FormatException("the file is not a sheet set data file (it holds no sheet set)");
+                throw new FormatException(CadTexts.Get("cmd.sheet-set-file.the-file-is-not-a-sheet"));
             }
 
             _document = document;

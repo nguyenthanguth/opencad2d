@@ -39,7 +39,11 @@ namespace OpenCAD2D.Wpf
         public ICommand BasePointCommand { get; }
 
         /// <summary>Gets the kind of the array as the tab names it: Rectangular, Polar or Path.</summary>
-        public string TypeName => _array == null ? string.Empty : _array.Kind.ToString();
+        public string TypeName =>
+            _array == null ? string.Empty
+            : _array.Kind == CadArrayKind.Rectangular ? CadTexts.Get("ui.array-tab.kind-rectangular")
+            : _array.Kind == CadArrayKind.Polar ? CadTexts.Get("ui.array-tab.kind-polar")
+            : CadTexts.Get("ui.array-tab.kind-path");
 
         /// <summary>Gets whether the array is rectangular.</summary>
         public bool IsRectangular => _array != null && _array.Kind == CadArrayKind.Rectangular;
@@ -51,7 +55,8 @@ namespace OpenCAD2D.Wpf
         public bool IsPath => _array != null && _array.Kind == CadArrayKind.Path;
 
         /// <summary>Gets the title of the first group: Columns for a rectangular array, Items for the others.</summary>
-        public string ItemsTitle => IsRectangular ? "Columns" : "Items";
+        public string ItemsTitle =>
+            IsRectangular ? CadTexts.Get("ui.array-tab.title.columns") : CadTexts.Get("ui.array-tab.title.items");
 
         /// <summary>Gets or sets the columns of a rectangular array, the items of the others.</summary>
         public int Items

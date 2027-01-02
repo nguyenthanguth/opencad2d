@@ -114,11 +114,7 @@ namespace OpenCAD2D.SheetSets
             {
                 int at = Math.Max(0, Math.Min(e.Index, file.Length - 1));
                 throw new FormatException(
-                    "the file is not a sheet set data file (byte 0x"
-                        + file[at].ToString("X2")
-                        + " at offset "
-                        + at
-                        + ")",
+                    CadTexts.Format("cmd.dst-codec.the-file-is-not-a-sheet", file[at].ToString("X2"), at),
                     e
                 );
             }

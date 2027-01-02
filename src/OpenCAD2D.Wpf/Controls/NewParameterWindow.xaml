@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.NewParameterWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="New Parameter"
+    Title="{local:T ui.new-parameter.title.new-parameter}"
     Width="300"
     Height="270"
     WindowStyle="None"
@@ -41,9 +42,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.new-parameter.tip.close}"
                     />
-                    <TextBlock Text="New Parameter" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.new-parameter.new-parameter}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -56,7 +62,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.new-parameter.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -65,7 +71,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.new-parameter.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnClose"
@@ -77,8 +83,8 @@
             <DockPanel Margin="16,12" LastChildFill="False">
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                     <TextBlock
-                        Text="Name"
-                        Width="74"
+                        Text="{local:T ui.new-parameter.name}"
+                        MinWidth="74"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                     />
@@ -91,13 +97,13 @@
                         BorderBrush="{StaticResource GhBorder}"
                         Padding="6,2"
                         VerticalContentAlignment="Center"
-                        AutomationProperties.Name="Name"
+                        AutomationProperties.Name="{local:T ui.new-parameter.reader.name}"
                     />
                 </DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                     <TextBlock
-                        Text="Value"
-                        Width="74"
+                        Text="{local:T ui.new-parameter.value}"
+                        MinWidth="74"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                     />
@@ -110,13 +116,13 @@
                         BorderBrush="{StaticResource GhBorder}"
                         Padding="6,2"
                         VerticalContentAlignment="Center"
-                        AutomationProperties.Name="Value"
+                        AutomationProperties.Name="{local:T ui.new-parameter.reader.value}"
                     />
                 </DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                     <TextBlock
-                        Text="Type"
-                        Width="74"
+                        Text="{local:T ui.new-parameter.type}"
+                        MinWidth="74"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                     />
@@ -124,14 +130,14 @@
                         x:Name="TypeList"
                         Style="{StaticResource GhComboBox}"
                         Height="26"
-                        AutomationProperties.Name="Type"
+                        AutomationProperties.Name="{local:T ui.new-parameter.reader.type}"
                     />
                 </DockPanel>
                 <CheckBox
                     x:Name="InPalette"
                     DockPanel.Dock="Top"
                     Style="{StaticResource BlockCheck}"
-                    Content="Display in Properties palette"
+                    Content="{local:T ui.new-parameter.display-in-properties-palette}"
                     IsChecked="True"
                 />
                 <TextBlock

@@ -25,8 +25,14 @@ namespace OpenCAD2D
         /// <summary>Gets the files as the window lists them, the first winning where two differ.</summary>
         public IReadOnlyList<string> Paths => _paths;
 
+        private string _messageText;
+
         /// <summary>Gets what the last change said where it was refused; null where it was made.</summary>
-        public string Message { get; private set; }
+        public string Message
+        {
+            get => _messageText;
+            private set => _messageText = CadTexts.Lasting(value); // shown long after it was made
+        }
 
         /// <summary>Gets or sets what the window closed with; Cancel until set.</summary>
         public CadDialogAction Action { get; set; }
@@ -52,12 +58,11 @@ namespace OpenCAD2D
             {
                 if (string.IsNullOrWhiteSpace(path) || !CadDrawingFile.IsStandardsName(path))
                 {
-                    Message = path + " was not added because it is not a standards file.";
+                    Message = CadTexts.Format("cmd.standards-requests.was-not-added-because-it-is", path);
                 }
                 else if (_paths.Any(p => SameName(p, path)))
                 {
-                    Message =
-                        "Duplicate file name:  a standards file with the same name is already associated with the current drawing.";
+                    Message = CadTexts.Get("cmd.standards-requests.duplicate-file-name-a-standards-file");
                 }
                 else
                 {
@@ -190,8 +195,14 @@ namespace OpenCAD2D
 
         private readonly List<CadDwsProblem> _done = new List<CadDwsProblem>();
 
+        private string _messageText;
+
         /// <summary>Gets what the last change said where it was refused; null where it was made.</summary>
-        public string Message { get; private set; }
+        public string Message
+        {
+            get => _messageText;
+            private set => _messageText = CadTexts.Lasting(value); // shown long after it was made
+        }
 
         /// <summary>Checks the drawing from the start, fixing what <see cref="FixAutomatically"/> says first.</summary>
         public void Start()

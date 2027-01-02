@@ -12,19 +12,19 @@ namespace OpenCAD2D
     public sealed class CadPublishSheet
     {
         /// <summary>The status of a sheet that is ready to publish.</summary>
-        public const string Loaded = "Loaded";
+        public static readonly string Loaded = CadTexts.Get("cmd.publish-sheet.loaded");
 
         /// <summary>The status of a sheet whose drawing file is not there.</summary>
-        public const string DrawingNotFound = "Drawing not found";
+        public static readonly string DrawingNotFound = CadTexts.Get("cmd.publish-sheet.drawing-not-found");
 
         /// <summary>The status of a sheet whose drawing file could not be read.</summary>
-        public const string DrawingFailedToLoad = "Drawing failed to load";
+        public static readonly string DrawingFailedToLoad = CadTexts.Get("cmd.publish-sheet.drawing-failed-to-load");
 
         /// <summary>The status of a sheet whose drawing has no Model or layout of the name the sheet gives.</summary>
-        public const string LayoutNotFound = "Layout not found";
+        public static readonly string LayoutNotFound = CadTexts.Get("cmd.publish-sheet.layout-not-found");
 
         /// <summary>The status of a sheet whose page setup is not in the drawing it is taken from.</summary>
-        public const string PageSetupNotFound = "Page setup not found";
+        public static readonly string PageSetupNotFound = CadTexts.Get("cmd.publish-sheet.page-setup-not-found");
 
         /// <summary>The name of model space as a sheet names it.</summary>
         public const string ModelName = "Model";

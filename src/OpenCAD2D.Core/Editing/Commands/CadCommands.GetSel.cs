@@ -37,7 +37,7 @@ namespace OpenCAD2D
             string layer = null;
             string type = null;
 
-            foreach (CadPrompt prompt in PickedOrNone(c, "Select an object on the Source layer <*>"))
+            foreach (CadPrompt prompt in PickedOrNone(c, CadTexts.Get("cmd.get-sel.select-an-object-on-the-source")))
             {
                 yield return prompt;
             }
@@ -51,7 +51,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            foreach (CadPrompt prompt in PickedOrNone(c, "Select an object of the Type you want <*>"))
+            foreach (CadPrompt prompt in PickedOrNone(c, CadTexts.Get("cmd.get-sel.select-an-object-of-the-type")))
             {
                 yield return prompt;
             }
@@ -66,10 +66,11 @@ namespace OpenCAD2D
             }
 
             c.Write(
-                layer != null && type != null ? "Collecting all " + type + " objects on layer " + layer + "..."
-                : layer != null ? "Collecting ALL objects on layer " + layer + "..."
-                : type != null ? "Collecting all " + type + " objects in the drawing..."
-                : "Collecting all objects in the drawing..."
+                layer != null && type != null
+                    ? CadTexts.Format("cmd.get-sel.collecting-all-objects-on-layer", type, layer)
+                : layer != null ? CadTexts.Format("cmd.get-sel.collecting-all-objects-on-layer-2", layer)
+                : type != null ? CadTexts.Format("cmd.get-sel.collecting-all-objects-in-the-drawing", type)
+                : CadTexts.Get("cmd.get-sel.collecting-all-objects-in-the-drawing-2")
             );
             List<string> found = LispDrawing
                 .Find(c.Session, new LispDrawing.Request { Mode = "X" })
@@ -84,16 +85,12 @@ namespace OpenCAD2D
 
             if (found.Count == 0)
             {
-                c.Write("Nothing selected.");
+                c.Write(CadTexts.Get("cmd.common.nothing-selected"));
                 yield break;
             }
 
             c.Session.RememberSelection(found);
-            c.Write(
-                found.Count == 1
-                    ? "1 object has been placed in the active selection set."
-                    : found.Count + " objects have been placed in the active selection set."
-            );
+            c.Write(CadTexts.Plural("cmd.get-sel.objects-have-been-placed-in-the", found.Count));
         }
 
         /// <summary>
@@ -105,7 +102,7 @@ namespace OpenCAD2D
         {
             var filter = new List<KeyValuePair<int, object>>();
 
-            foreach (CadPrompt prompt in PickedOrNone(c, "Select object <None>"))
+            foreach (CadPrompt prompt in PickedOrNone(c, CadTexts.Prompt("cmd.get-sel.select-object", null, "<None>")))
             {
                 yield return prompt;
             }
@@ -123,10 +120,10 @@ namespace OpenCAD2D
             {
                 if (filter.Count > 0)
                 {
-                    c.Write("Current filter: " + SsxPrinted(filter));
+                    c.Write(CadTexts.Format("cmd.get-sel.current-filter", SsxPrinted(filter)));
                 }
 
-                yield return CadPrompt.ForKeyword("Enter filter option", SsxOptions);
+                yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.get-sel.enter-filter-option"), SsxOptions);
 
                 if (c.Input.IsNone)
                 {
@@ -142,7 +139,12 @@ namespace OpenCAD2D
 
                 if (SsxOptions[option] == "Pick")
                 {
-                    foreach (CadPrompt prompt in PickedOrNone(c, "Select object <None>"))
+                    foreach (
+                        CadPrompt prompt in PickedOrNone(
+                            c,
+                            CadTexts.Prompt("cmd.get-sel.select-object", null, "<None>")
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -163,7 +165,9 @@ namespace OpenCAD2D
                 }
                 else if (code == 210)
                 {
-                    yield return CadPrompt.ForPoint("Specify extrusion Vector to add <RETURN to remove>");
+                    yield return CadPrompt.ForPoint(
+                        CadTexts.Prompt("cmd.get-sel.specify-extrusion-vector-to-add", null, "<RETURN to remove>")
+                    );
 
                     if (c.Input.IsPoint)
                     {
@@ -173,7 +177,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    yield return CadPrompt.ForString("Enter " + SsxWhat(code) + " to add <RETURN to remove>");
+                    yield return CadPrompt.ForString(SsxAsk(code));
                     string typed = c.Input.IsNone ? string.Empty : c.Input.Text?.Trim() ?? string.Empty;
 
                     if (!SsxTyped(code, typed, out value))
@@ -193,11 +197,11 @@ namespace OpenCAD2D
                 c.Session.RememberSelection(found);
             }
 
-            c.Write(found.Count + " found.");
+            c.Write(CadTexts.Plural("cmd.get-sel.found", found.Count));
         }
 
         /// <summary>The number SSX's color option takes is out of range.</summary>
-        internal const string SsxColorRange = "Color numbers run from 0 (ByBlock) to 256 (ByLayer), 1 red to 7 white.";
+        internal static readonly string SsxColorRange = CadTexts.Get("cmd.get-sel.color-numbers-run-from-0-byblock");
 
         /// <summary>The DXF code an option of SSX changes: LAyer is 8, Vector 210.</summary>
         internal static int SsxCodeOf(string option) =>
@@ -211,15 +215,29 @@ namespace OpenCAD2D
             : option == "Thickness" ? 39
             : 210;
 
-        /// <summary>What the value of a code is called in the question for it.</summary>
+        /// <summary>What the value of a code is called in the question for it that AutoLISP asks.</summary>
         internal static string SsxWhat(int code) =>
-            code == 2 ? "block name"
-            : code == 62 ? "color number"
-            : code == 0 ? "entity type"
-            : code == 8 ? "layer name"
-            : code == 6 ? "linetype name"
-            : code == 7 ? "text style name"
+            code == 2 ? "block name" // not translated: asked of AutoLISP
+            : code == 62 ? "color number" // not translated: asked of AutoLISP
+            : code == 0 ? "entity type" // not translated: asked of AutoLISP
+            : code == 8 ? "layer name" // not translated: asked of AutoLISP
+            : code == 6 ? "linetype name" // not translated: asked of AutoLISP
+            : code == 7 ? "text style name" // not translated: asked of AutoLISP
             : "thickness";
+
+        // The question of the command for the value of a code, a whole sentence for each.
+        private static string SsxAsk(int code)
+        {
+            const string remove = "<RETURN to remove>";
+
+            return code == 2 ? CadTexts.Prompt("cmd.get-sel.enter-block-name-to-add", null, remove)
+                : code == 62 ? CadTexts.Prompt("cmd.get-sel.enter-color-number-to-add", null, remove)
+                : code == 0 ? CadTexts.Prompt("cmd.get-sel.enter-entity-type-to-add", null, remove)
+                : code == 8 ? CadTexts.Prompt("cmd.get-sel.enter-layer-name-to-add", null, remove)
+                : code == 6 ? CadTexts.Prompt("cmd.get-sel.enter-linetype-name-to-add", null, remove)
+                : code == 7 ? CadTexts.Prompt("cmd.get-sel.enter-text-style-name-to-add", null, remove)
+                : CadTexts.Prompt("cmd.get-sel.enter-thickness-to-add", null, remove);
+        }
 
         /// <summary>The value of a code as typed, null to take the code out; false for a colour number that is none.</summary>
         internal static bool SsxTyped(int code, string typed, out object value)

@@ -129,6 +129,7 @@ namespace OpenCAD2D.Wpf
 
                     if (images.Length == 0)
                     {
+                        // not translated: sample data and messages of the screenshot tool
                         why = "the space shown has no image (--run \"-IMAGE;...\").";
                         break;
                     }
@@ -176,6 +177,7 @@ namespace OpenCAD2D.Wpf
 
                     if (binding == null || binding.Xrefs.Count == 0)
                     {
+                        // not translated: sample data and messages of the screenshot tool
                         why = "the drawing has no external reference (--run \"-XREF;A;grid.dxf;0,0;;;\").";
                         break;
                     }
@@ -235,6 +237,7 @@ namespace OpenCAD2D.Wpf
 
                     if (annotative.Length == 0)
                     {
+                        // not translated: sample data and messages of the screenshot tool
                         why = "the space shown has no annotative object.";
                         break;
                     }
@@ -400,6 +403,7 @@ namespace OpenCAD2D.Wpf
                     states.AskNewState = dialog =>
                     {
                         naming = dialog;
+                        // not translated: sample data and messages of the screenshot tool
                         dialog.Description = "Layers on for the plot of the ground floor";
                         return false;
                     };
@@ -427,6 +431,7 @@ namespace OpenCAD2D.Wpf
                         break;
                     }
 
+                    // not translated: sample data and messages of the screenshot tool
                     filtering.Name = "Layers in use";
                     filtering.Rows[0].Name = "*";
                     filtering.Rows[0].On = "On";
@@ -475,6 +480,7 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
+            // not translated: sample data and messages of the screenshot tool
             why = "the command showed no dialog.";
             return false;
         }
@@ -501,6 +507,7 @@ namespace OpenCAD2D.Wpf
                     };
                     dialog.EditStyle = editing =>
                     {
+                        // not translated: sample data and messages of the screenshot tool
                         editing.Description = "Wall 240 mm, centre line";
                         editing.Element = editing.Elements[0];
                         editing.Offset = "120";
@@ -613,6 +620,7 @@ namespace OpenCAD2D.Wpf
                 case "plotstamp-fields":
                     var fieldsWindow = new UserDefinedFieldsWindow(
                         new UserDefinedFieldsViewModel(
+                            // not translated: sample data and messages of the screenshot tool
                             new[] { "Level 2", "Revision C", "Issued for tender", "Checked by" }
                         )
                     );
@@ -690,6 +698,7 @@ namespace OpenCAD2D.Wpf
 
                 if (layouts == null)
                 {
+                    // not translated: sample data and messages of the screenshot tool
                     return (null, null, "the command showed no dialog.");
                 }
 
@@ -706,6 +715,7 @@ namespace OpenCAD2D.Wpf
 
             if (current == null)
             {
+                // not translated: sample data and messages of the screenshot tool
                 return (null, null, "the drawing has no layout to save as a template.");
             }
 
@@ -714,6 +724,7 @@ namespace OpenCAD2D.Wpf
             model.ShowTemplateOptions = dialog =>
             {
                 options = dialog;
+                // not translated: sample data and messages of the screenshot tool
                 dialog.Description = "Workshop sheet A1, plan at 1:50, title block and stamp.";
                 return false;
             };
@@ -725,6 +736,7 @@ namespace OpenCAD2D.Wpf
 
             if (options == null)
             {
+                // not translated: sample data and messages of the screenshot tool
                 return (null, null, "the command showed no dialog.");
             }
 
@@ -792,8 +804,11 @@ namespace OpenCAD2D.Wpf
             if (kind == "viewports-named")
             {
                 CadTiledViewports tiles = model.Document.TiledViewports;
+                // not translated: sample data and messages of the screenshot tool
                 tiles.SplitAs("Three: Right", true);
+                // not translated: sample data and messages of the screenshot tool
                 tiles.Save("Plan and section");
+                // not translated: sample data and messages of the screenshot tool
                 tiles.SplitAs("Four: Equal", true);
                 tiles.Save("Quad");
                 tiles.Single();
@@ -810,6 +825,7 @@ namespace OpenCAD2D.Wpf
                 }
                 else
                 {
+                    // not translated: sample data and messages of the screenshot tool
                     dialog.Configuration = "Three: Right";
                     dialog.PickedTile = 1;
                     dialog.ChangeViewTo = dialog.Views.Skip(1).FirstOrDefault() ?? dialog.ChangeViewTo;

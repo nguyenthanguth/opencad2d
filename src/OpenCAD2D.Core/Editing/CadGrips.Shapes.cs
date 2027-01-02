@@ -211,7 +211,7 @@ namespace OpenCAD2D
 
             if (!(r > least) || !Guard.IsFinite(r))
             {
-                return CadEditResult.Refuse("An ellipse needs axes above nought.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.an-ellipse-needs-axes-above-nought"));
             }
 
             if (gripIndex >= 5)
@@ -225,7 +225,7 @@ namespace OpenCAD2D
 
                 if (Math.Abs(Normalize(end - start)) <= 1E-9 || Math.Abs(Normalize(end - start) - Turn) <= 1E-9)
                 {
-                    return CadEditResult.Refuse("The two ends of an elliptical arc cannot be at one angle.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.grips.the-two-ends-of-an-elliptical"));
                 }
 
                 return Reshape(document, handle, property, was, went, () =>
@@ -245,7 +245,7 @@ namespace OpenCAD2D
 
             if (acrossRadius <= least || alongRadius <= least)
             {
-                return CadEditResult.Refuse("An ellipse needs axes above nought.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.an-ellipse-needs-axes-above-nought"));
             }
 
             // The longer axis is the major one: where the minor one is stretched past it, the two change places, a quarter turn.
@@ -267,7 +267,7 @@ namespace OpenCAD2D
                 || !Guard.IsFinite(newMajor.Z)
             )
             {
-                return CadEditResult.Refuse("An ellipse needs finite axes.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.an-ellipse-needs-finite-axes"));
             }
 
             return Reshape(document, handle, property, was, went, () =>
@@ -317,7 +317,7 @@ namespace OpenCAD2D
                 || !Guard.IsFinite(way.Length)
             )
             {
-                return CadEditResult.Refuse("A direction needs a point apart from the base point.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.a-direction-needs-a-point-apart"));
             }
 
             return Reshape(document, handle, property, was, went, () =>
@@ -386,7 +386,7 @@ namespace OpenCAD2D
 
             if (!wipeout.PixelToModelTransform.TryGetInverse(out GeoTransform3 toPixel, Tolerance.Default))
             {
-                return CadEditResult.Refuse("The frame of the wipeout has no size.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-frame-of-the-wipeout-has"));
             }
 
             GeoPoint3 moved = toPixel.Transform(new GeoPoint3(to.X, to.Y, corners[gripIndex].Z));

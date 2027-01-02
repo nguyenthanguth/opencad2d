@@ -73,7 +73,7 @@ namespace OpenCAD2D.Wpf
         /// Gets or sets what a new style is used for, shown greyed under Start With: All dimensions, the one choice built for a
         /// dimension style; null hides it, as the Create New Multileader Style dialog has none.
         /// </summary>
-        public string UseFor { get; set; } = "All dimensions";
+        public string UseFor { get; set; } = CadTexts.Get("ui.dim-style-manager.all-dimensions");
 
         /// <summary>Gets whether Use for is shown: a style is asked to start with, and <see cref="UseFor"/> names what it is used for.</summary>
         public bool AsksUseFor => AsksStartWith && !string.IsNullOrEmpty(UseFor);
@@ -99,13 +99,13 @@ namespace OpenCAD2D.Wpf
 
             if (name.Length == 0)
             {
-                Notice = "Enter a name.";
+                Notice = CadTexts.Get("ui.dim-style-manager.enter-a-name");
                 return false;
             }
 
             if (_taken(name))
             {
-                Notice = "A style named \"" + name + "\" already exists.";
+                Notice = CadTexts.Format("ui.dim-style-manager.a-style-named-already-exists", name);
                 return false;
             }
 
@@ -203,9 +203,13 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the line over the list, as AutoCAD's: "AutoCAD found 3 differences:", or "All properties of ISO-25:".</summary>
         public string Summary =>
-            string.Equals(_first, _second, StringComparison.OrdinalIgnoreCase) ? "All properties of " + _first + ":"
-            : Rows.Count == 0 ? "No differences found."
-            : "Found " + Rows.Count.ToString(CultureInfo.InvariantCulture) + " differences:";
+            string.Equals(_first, _second, StringComparison.OrdinalIgnoreCase)
+                ? CadTexts.Format("ui.dim-style-manager.all-properties-of", _first)
+            : Rows.Count == 0 ? CadTexts.Get("ui.dim-style-manager.no-differences-found")
+            : CadTexts.Format(
+                "ui.dim-style-manager.found-differences",
+                Rows.Count.ToString(CultureInfo.InvariantCulture)
+            );
 
         /// <summary>Gets the command of Close.</summary>
         public ICommand CloseCommand { get; }
@@ -241,9 +245,9 @@ namespace OpenCAD2D.Wpf
                 Rename(
                     AskName?.Invoke(
                         new StyleNameViewModel(
-                            "Rename Dimension Style",
+                            CadTexts.Get("ui.dim-style-manager.title.rename-dimension-style"),
                             _selected?.IsOverrides == true
-                                ? "Copy of " + CadDimStyleEditor.Current(_document.Database)
+                                ? "Copy of " + CadDimStyleEditor.Current(_document.Database) // not translated: a name written into the drawing
                                 : _selected?.Name,
                             n =>
                                 _document.Database.DimStyleTable.Has(n)
@@ -293,13 +297,14 @@ namespace OpenCAD2D.Wpf
         public ObservableCollection<StyleRowViewModel> Styles { get; } = new ObservableCollection<StyleRowViewModel>();
 
         /// <summary>Gets the line over the list: the current dimension style.</summary>
-        public string CurrentStyleText => "Current: " + CadDimStyleEditor.Current(_document.Database);
+        public string CurrentStyleText =>
+            CadTexts.Format("ui.dim-style-manager.current", CadDimStyleEditor.Current(_document.Database));
 
         /// <summary>Gets the title: "Dimension style manager · plan-level2.dxf".</summary>
-        public string Title => "Dimension style manager · " + _document.Title;
+        public string Title => CadTexts.Format("ui.dim-style-manager.title.dimension-style-manager", _document.Title);
 
         /// <summary>Gets the title over the preview: "Preview of ISO-25".</summary>
-        public string PreviewTitle => "Preview of " + _selected?.Name;
+        public string PreviewTitle => CadTexts.Format("ui.dim-style-manager.title.preview-of", _selected?.Name);
 
         /// <summary>
         /// Gets the line at the foot: "5 styles · double-click a style to make it current"; the child of a style for one kind
@@ -310,9 +315,7 @@ namespace OpenCAD2D.Wpf
             get
             {
                 int count = Styles.Count(row => !row.IsChild && !row.IsOverrides);
-                return count.ToString(CultureInfo.InvariantCulture)
-                    + (count == 1 ? " style" : " styles")
-                    + " · double-click a style to make it current";
+                return CadTexts.Plural("ui.dim-style-manager.styles-double-click-a-style-to", count);
             }
         }
 
@@ -362,33 +365,35 @@ namespace OpenCAD2D.Wpf
                 );
                 string[] vertical =
                 {
-                    "centred on the line",
-                    "above the line",
-                    "outside the line",
-                    "placed as JIS",
-                    "below the line",
+                    CadTexts.Get("ui.dim-style-manager.centred-on-the-line"),
+                    CadTexts.Get("ui.dim-style-manager.above-the-line"),
+                    CadTexts.Get("ui.dim-style-manager.outside-the-line"),
+                    CadTexts.Get("ui.dim-style-manager.placed-as-jis"),
+                    CadTexts.Get("ui.dim-style-manager.below-the-line"),
                 };
                 int tad = v.TryGetValue("Dimtad", out object t) && t is int i && i >= 0 && i < vertical.Length ? i : 0;
                 object arrow =
                     v.TryGetValue("Dimsah", out object sah) && sah is bool split && split
                         ? Value(v, "Dimblk1")
                         : Value(v, "Dimblk");
-                return _selected.Name
-                    + " · arrows "
-                    + CadDimStyleEditor.Text(arrow).ToLowerInvariant()
-                    + " "
-                    + Number(v, "Dimasz")
-                    + " · text "
-                    + Number(v, "Dimtxt")
-                    + " "
-                    + vertical[tad]
-                    + " · overall scale "
-                    + Number(v, "Dimscale")
-                    + " · Used by "
-                    + _selected.Uses.ToString(CultureInfo.InvariantCulture)
-                    + (_selected.Uses == 1 ? " dimension." : " dimensions.");
+                return CadTexts.Plural(
+                    "ui.dim-style-manager.describe-used-by",
+                    _selected.Uses,
+                    _selected.Name,
+                    ArrowWords(CadDimStyleEditor.Text(arrow)),
+                    Number(v, "Dimasz"),
+                    Number(v, "Dimtxt"),
+                    vertical[tad],
+                    Number(v, "Dimscale")
+                );
             }
         }
+
+        /// <summary>An arrowhead as a description names it: AutoCAD's own is words of the language, the others are names.</summary>
+        internal static string ArrowWords(string name) =>
+            string.Equals(name, CadArrowheads.ClosedFilled, StringComparison.OrdinalIgnoreCase)
+                ? CadTexts.Get("ui.dim-style-manager.closed-filled")
+                : name.ToLowerInvariant();
 
         /// <summary>Gets the preview of the style selected: a linear, a radius and an angular dimension, as the DIM commands draw them.</summary>
         public ImageSource Preview =>
@@ -441,17 +446,21 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>What the description says of <c>&lt;style overrides&gt;</c>: the variables the header changes over the current style, each with the style's value.</summary>
-        private string OverridesText() =>
-            "<style overrides> of "
-            + CadDimStyleEditor.Current(_document.Database)
-            + " · "
-            + string.Join(
-                ", ",
-                CadDimStyleEditor
-                    .Overrides(_document.Database)
-                    .Select(d => d.Key.ToUpperInvariant() + " " + d.Value[1] + " (style " + d.Value[0] + ")")
-            )
-            + " · the dimensions drawn next take them.";
+        private string OverridesText()
+        {
+            List<string> changes = CadDimStyleEditor
+                .Overrides(_document.Database)
+                .Select(d =>
+                    CadTexts.Format("ui.dim-style-manager.style", d.Key.ToUpperInvariant(), d.Value[1], d.Value[0])
+                )
+                .ToList();
+            return CadTexts.Format(
+                "ui.dim-style-manager.describe-overrides",
+                "<style overrides>", // not translated: the row's name, as AutoCAD's
+                CadDimStyleEditor.Current(_document.Database),
+                changes.Count == 0 ? string.Empty : changes.Aggregate((a, b) => CadTexts.Join(a, ", ", b))
+            );
+        }
 
         /// <summary>Gets the notice under the description: why an edit was refused; else empty, the notice hidden.</summary>
         public string Notice => _notice;
@@ -524,8 +533,8 @@ namespace OpenCAD2D.Wpf
                 ?? CadDimStyleEditor.Current(_document.Database)
                 ?? choices.FirstOrDefault();
             var ask = new StyleNameViewModel(
-                "Create New Dimension Style",
-                "Copy of " + start,
+                CadTexts.Get("ui.dim-style-manager.title.create-new-dimension-style"),
+                "Copy of " + start, // not translated: a name written into the drawing
                 n => _document.Database.DimStyleTable.Has(n),
                 choices,
                 start
@@ -739,7 +748,10 @@ namespace OpenCAD2D.Wpf
                             Styles.Add(
                                 new StyleRowViewModel(child, false, drawn)
                                 {
-                                    KindName = kind == CadDimStyleKind.Radius ? "Radial" : kind.ToString(),
+                                    KindName =
+                                        kind == CadDimStyleKind.Radius
+                                            ? CadTexts.Get("ui.dim-style-manager.radial")
+                                            : kind.ToString(),
                                 }
                             );
                         }

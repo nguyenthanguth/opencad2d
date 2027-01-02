@@ -106,7 +106,7 @@ namespace OpenCAD2D
                 double sweep = CadGrips.Sweep(arc.StartAngle, arc.EndAngle);
                 Radial(reading, new GeoPoint2(arc.Center.X, arc.Center.Y), arc.Radius, cursor, false, formatLength);
                 reading.Report.Add("Angle = " + angle(sweep));
-                reading.Report.Add("Arc length = " + formatLength(arc.Radius * sweep));
+                reading.Report.Add(CadTexts.Format("cmd.quick-measure.arc-length", formatLength(arc.Radius * sweep)));
                 return reading;
             }
 
@@ -212,7 +212,12 @@ namespace OpenCAD2D
             );
             double direction = Math.Atan2(u.Y, u.X);
             reading.Report.Add("Length = " + formatLength(side.Length));
-            reading.Report.Add("Angle in XY Plane = " + angle(direction < 0.0 ? direction + Math.PI * 2.0 : direction));
+            reading.Report.Add(
+                CadTexts.Format(
+                    "cmd.quick-measure.angle-in-xy-plane",
+                    angle(direction < 0.0 ? direction + Math.PI * 2.0 : direction)
+                )
+            );
 
             double reach = ReachPixels * pixel;
             var box = new DisplayBox(cursor.X - reach, cursor.Y - reach, cursor.X + reach, cursor.Y + reach);
@@ -485,7 +490,7 @@ namespace OpenCAD2D
                 {
                     Start = cursor,
                     End = cursor,
-                    Text = "Area " + formatArea(bestArea),
+                    Text = CadTexts.Format("cmd.quick-measure.area", formatArea(bestArea)),
                 }
             );
         }

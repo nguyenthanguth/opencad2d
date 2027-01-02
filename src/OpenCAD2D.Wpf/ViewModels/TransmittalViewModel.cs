@@ -184,7 +184,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the column "Path in zip": the folder of the file in the zip; for a file not found, <c>missing: referenced by a101.dwg</c>.</summary>
         public string Where =>
-            File.IsFound ? File.FolderInZip : "missing: referenced by " + string.Join(", ", File.UsedBy);
+            File.IsFound
+                ? File.FolderInZip
+                : CadTexts.Format("ui.transmittal.missing-referenced-by", string.Join(", ", File.UsedBy));
 
         /// <summary>Gets the size as the table writes it.</summary>
         public string SizeText => File.SizeText;
@@ -200,23 +202,23 @@ namespace OpenCAD2D.Wpf
                 switch (File.Kind)
                 {
                     case CadTransmittalFileKind.SheetSet:
-                        return "Sheet set data file";
+                        return CadTexts.Get("ui.transmittal.sheet-set-data-file");
                     case CadTransmittalFileKind.Sheet:
-                        return "Drawing of a sheet";
+                        return CadTexts.Get("ui.transmittal.drawing-of-a-sheet");
                     case CadTransmittalFileKind.ExternalReference:
-                        return "External reference";
+                        return CadTexts.Get("ui.transmittal.external-reference");
                     case CadTransmittalFileKind.Template:
-                        return "Sheet creation template";
+                        return CadTexts.Get("ui.transmittal.sheet-creation-template");
                     case CadTransmittalFileKind.PageSetupOverrides:
-                        return "Page setup overrides";
+                        return CadTexts.Get("ui.transmittal.page-setup-overrides");
                     case CadTransmittalFileKind.Image:
                         return "Image";
                     case CadTransmittalFileKind.PdfUnderlay:
-                        return "PDF underlay";
+                        return CadTexts.Get("ui.transmittal.pdf-underlay");
                     case CadTransmittalFileKind.DataLink:
-                        return "Data link file";
+                        return CadTexts.Get("ui.transmittal.data-link-file");
                     case CadTransmittalFileKind.PlotStyleTable:
-                        return "Plot style table";
+                        return CadTexts.Get("ui.transmittal.plot-style-table");
                     default:
                         return "Font";
                 }
@@ -234,7 +236,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the tooltip: what the file is, and where it is.</summary>
         public string ToolTip =>
-            KindText + (File.IsFound ? ": " + File.Source : ": not found, named " + File.Reference);
+            File.IsFound
+                ? CadTexts.Join(KindText, ": ", File.Source)
+                : CadTexts.Format("ui.transmittal.not-found-named", KindText, File.Reference);
     }
 
     /// <summary>
@@ -295,7 +299,7 @@ namespace OpenCAD2D.Wpf
         public string SetName { get; }
 
         /// <summary>Gets the title of the window, <c>Create Transmittal - Example Tower</c>.</summary>
-        public string Title => "Create Transmittal - " + SetName;
+        public string Title => CadTexts.Format("ui.transmittal.title.create-transmittal-2", SetName);
 
         /// <summary>Gets the rows of the Sheets tab that are shown: the set, then its subsets and sheets in set order, those under a closed row left out.</summary>
         public ObservableCollection<TransmittalSheetRow> Rows { get; }
@@ -452,7 +456,7 @@ namespace OpenCAD2D.Wpf
             catch (Exception exception) when (IsFailure(exception))
             {
                 GeometryHelperLog.Warn("TransmittalViewModel: the report was not made.", exception);
-                Message = "The report could not be made: " + exception.Message;
+                Message = CadTexts.Format("ui.transmittal.the-report-could-not-be-made", exception.Message);
             }
             finally
             {
@@ -470,20 +474,20 @@ namespace OpenCAD2D.Wpf
         {
             if (!_all.Any(r => r.Kind == SheetSetNodeKind.Sheet && r.IsLeafChecked))
             {
-                Message = "Tick at least one sheet.";
+                Message = CadTexts.Get("ui.transmittal.tick-at-least-one-sheet");
                 return false;
             }
 
             string full = FullZipPath();
             if (full == null)
             {
-                Message = "Enter the zip file to write.";
+                Message = CadTexts.Get("ui.transmittal.enter-the-zip-file-to-write");
                 return false;
             }
 
             if (File.Exists(full) && AskReplace != null && !AskReplace(full))
             {
-                Message = "The zip was not replaced.";
+                Message = CadTexts.Get("ui.transmittal.the-zip-was-not-replaced");
                 return false;
             }
 
@@ -496,7 +500,7 @@ namespace OpenCAD2D.Wpf
             catch (Exception exception) when (IsFailure(exception))
             {
                 GeometryHelperLog.Warn("TransmittalViewModel: the transmittal was not written.", exception);
-                Message = "The transmittal was not written: " + exception.Message;
+                Message = CadTexts.Format("ui.transmittal.the-transmittal-was-not-written", exception.Message);
                 return false;
             }
         }
@@ -702,7 +706,7 @@ namespace OpenCAD2D.Wpf
             {
                 GeometryHelperLog.Warn("TransmittalViewModel: the files were not listed.", exception);
                 _files = new List<CadTransmittalFile>();
-                Message = "The files could not be listed: " + exception.Message;
+                Message = CadTexts.Format("ui.transmittal.the-files-could-not-be-listed", exception.Message);
                 SayStatus();
                 return;
             }
@@ -727,7 +731,7 @@ namespace OpenCAD2D.Wpf
 
             if (_files.Count == 0)
             {
-                Status = "Tick at least one sheet.";
+                Status = CadTexts.Get("ui.transmittal.tick-at-least-one-sheet");
                 StatusIsError = true;
                 return;
             }
@@ -735,24 +739,23 @@ namespace OpenCAD2D.Wpf
             int missing = MissingCount;
             if (missing > 0)
             {
-                Status =
+                Status = CadTexts.Plural(
+                    "ui.transmittal.files-not-found-they-are-listed",
+                    missing,
                     missing.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    + (missing == 1 ? " file" : " files")
-                    + " not found; "
-                    + (missing == 1 ? "it is" : "they are")
-                    + " listed in the report and left out.";
+                );
                 StatusIsError = true;
                 return;
             }
 
             int count = IncludedCount;
             long size = _files.Where(f => f.IsIncluded).Sum(f => f.Size);
-            Status =
-                "Included "
-                + count.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                + (count == 1 ? " file, " : " files, ")
-                + CadTransmittalFile.SizeOf(size)
-                + ".";
+            Status = CadTexts.Plural(
+                "ui.transmittal.included-files",
+                count,
+                count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                CadTransmittalFile.SizeOf(size)
+            );
             StatusIsError = false;
         }
     }

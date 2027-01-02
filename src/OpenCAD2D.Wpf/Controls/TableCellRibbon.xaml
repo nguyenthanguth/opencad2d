@@ -16,31 +16,35 @@
     <StackPanel Orientation="Horizontal">
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Rows" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.table-cell-ribbon.rows}"
+                />
                 <StackPanel Orientation="Horizontal">
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconInsertAbove.Color}"
-                        Content="Insert Above"
+                        Content="{local:T ui.table-cell-ribbon.insert-above}"
                         IsEnabled="True"
                         Command="{Binding InsertAboveCommand}"
-                        ToolTip="Insert a row above"
+                        ToolTip="{local:T ui.table-cell-ribbon.tip.insert-a-row-above}"
                     />
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconInsertBelow.Color}"
-                        Content="Insert Below"
+                        Content="{local:T ui.table-cell-ribbon.insert-below}"
                         IsEnabled="True"
                         Command="{Binding InsertBelowCommand}"
-                        ToolTip="Insert a row below"
+                        ToolTip="{local:T ui.table-cell-ribbon.tip.insert-a-row-below}"
                     />
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconDeleteRows.Color}"
-                        Content="Delete Row(s)"
+                        Content="{local:T ui.table-cell-ribbon.delete-row-s}"
                         IsEnabled="True"
                         Command="{Binding DeleteRowsCommand}"
-                        ToolTip="Delete the rows selected"
+                        ToolTip="{local:T ui.table-cell-ribbon.tip.delete-the-rows-selected}"
                         Margin="0"
                     />
                 </StackPanel>
@@ -48,31 +52,35 @@
         </Border>
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Columns" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.table-cell-ribbon.columns}"
+                />
                 <StackPanel Orientation="Horizontal">
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconInsertLeft.Color}"
-                        Content="Insert Left"
+                        Content="{local:T ui.table-cell-ribbon.insert-left}"
                         IsEnabled="True"
                         Command="{Binding InsertLeftCommand}"
-                        ToolTip="Insert a column left"
+                        ToolTip="{local:T ui.table-cell-ribbon.tip.insert-a-column-left}"
                     />
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconInsertRight.Color}"
-                        Content="Insert Right"
+                        Content="{local:T ui.table-cell-ribbon.insert-right}"
                         IsEnabled="True"
                         Command="{Binding InsertRightCommand}"
-                        ToolTip="Insert a column right"
+                        ToolTip="{local:T ui.table-cell-ribbon.tip.insert-a-column-right}"
                     />
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconDeleteColumns.Color}"
-                        Content="Delete Column(s)"
+                        Content="{local:T ui.table-cell-ribbon.delete-column-s}"
                         IsEnabled="True"
                         Command="{Binding DeleteColumnsCommand}"
-                        ToolTip="Delete the columns selected"
+                        ToolTip="{local:T ui.table-cell-ribbon.tip.delete-the-columns-selected}"
                         Margin="0"
                     />
                 </StackPanel>
@@ -80,15 +88,19 @@
         </Border>
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Merge" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.table-cell-ribbon.merge}"
+                />
                 <StackPanel Orientation="Horizontal">
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconMerge.Color}"
-                        Content="Merge Cells ▾"
+                        Content="{local:T ui.table-cell-ribbon.merge-cells}"
                         IsEnabled="{Binding CanMerge}"
                         Click="OnMenu"
-                        ToolTip="Merge All, Merge By Row, Merge By Column"
+                        ToolTip="{local:T ui.table-cell-ribbon.tip.merge-all-merge-by-row-merge}"
                     >
                         <Button.ContextMenu>
                             <ContextMenu
@@ -97,17 +109,17 @@
                             >
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Merge All"
+                                    Header="{local:T ui.table-cell-ribbon.merge-all}"
                                     Command="{Binding MergeAllCommand}"
                                 />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Merge By Row"
+                                    Header="{local:T ui.table-cell-ribbon.merge-by-row}"
                                     Command="{Binding MergeByRowCommand}"
                                 />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Merge By Column"
+                                    Header="{local:T ui.table-cell-ribbon.merge-by-column}"
                                     Command="{Binding MergeByColumnCommand}"
                                 />
                             </ContextMenu>
@@ -116,10 +128,10 @@
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconUnmerge.Color}"
-                        Content="Unmerge Cells"
+                        Content="{local:T ui.table-cell-ribbon.unmerge-cells}"
                         IsEnabled="True"
                         Command="{Binding UnmergeCommand}"
-                        ToolTip="Unmerge the cells selected"
+                        ToolTip="{local:T ui.table-cell-ribbon.tip.unmerge-the-cells-selected}"
                         Margin="0"
                     />
                 </StackPanel>
@@ -127,24 +139,28 @@
         </Border>
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Cell Styles" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.table-cell-ribbon.cell-styles}"
+                />
                 <StackPanel Orientation="Horizontal">
                     <WrapPanel Style="{DynamicResource SmallColumn}">
                         <Button
                             Style="{DynamicResource SmallButton}"
                             Tag="{DynamicResource IconMatch.Color}"
-                            Content="Match Cell"
+                            Content="{local:T ui.table-cell-ribbon.match-cell}"
                             IsEnabled="True"
                             Command="{Binding MatchCellCommand}"
-                            ToolTip="Applies the properties of a selected table cell to other table cells (MATCHCELL)"
+                            ToolTip="{local:T ui.table-cell-ribbon.tip.applies-the-properties-of-a-selected}"
                         />
                         <Button
                             Style="{DynamicResource SmallButton}"
                             Tag="{DynamicResource IconAlign.Color}"
-                            Content="{Binding AlignmentName}"
+                            Content="{local:Shown AlignmentName}"
                             IsEnabled="True"
                             Click="OnMenu"
-                            ToolTip="Alignment of the cells selected"
+                            ToolTip="{local:T ui.table-cell-ribbon.tip.alignment-of-the-cells-selected}"
                         >
                             <Button.ContextMenu>
                                 <ContextMenu
@@ -153,55 +169,55 @@
                                 >
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Top Left"
+                                        Header="{local:T ui.table-cell-ribbon.top-left}"
                                         Command="{Binding AlignCommand}"
                                         CommandParameter="Top Left"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Top Center"
+                                        Header="{local:T ui.table-cell-ribbon.top-center}"
                                         Command="{Binding AlignCommand}"
                                         CommandParameter="Top Center"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Top Right"
+                                        Header="{local:T ui.table-cell-ribbon.top-right}"
                                         Command="{Binding AlignCommand}"
                                         CommandParameter="Top Right"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Middle Left"
+                                        Header="{local:T ui.table-cell-ribbon.middle-left}"
                                         Command="{Binding AlignCommand}"
                                         CommandParameter="Middle Left"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Middle Center"
+                                        Header="{local:T ui.table-cell-ribbon.middle-center}"
                                         Command="{Binding AlignCommand}"
                                         CommandParameter="Middle Center"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Middle Right"
+                                        Header="{local:T ui.table-cell-ribbon.middle-right}"
                                         Command="{Binding AlignCommand}"
                                         CommandParameter="Middle Right"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Bottom Left"
+                                        Header="{local:T ui.table-cell-ribbon.bottom-left}"
                                         Command="{Binding AlignCommand}"
                                         CommandParameter="Bottom Left"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Bottom Center"
+                                        Header="{local:T ui.table-cell-ribbon.bottom-center}"
                                         Command="{Binding AlignCommand}"
                                         CommandParameter="Bottom Center"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Bottom Right"
+                                        Header="{local:T ui.table-cell-ribbon.bottom-right}"
                                         Command="{Binding AlignCommand}"
                                         CommandParameter="Bottom Right"
                                     />
@@ -211,10 +227,10 @@
                         <Button
                             Style="{DynamicResource SmallButton}"
                             Tag="{DynamicResource IconBorders.Color}"
-                            Content="Cell Borders ▾"
+                            Content="{local:T ui.table-cell-ribbon.cell-borders}"
                             IsEnabled="True"
                             Click="OnMenu"
-                            ToolTip="Show or hide lines of the cells selected"
+                            ToolTip="{local:T ui.table-cell-ribbon.tip.show-or-hide-lines-of-the}"
                         >
                             <Button.ContextMenu>
                                 <ContextMenu
@@ -223,56 +239,56 @@
                                 >
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="All Borders"
+                                        Header="{local:T ui.table-cell-ribbon.all-borders}"
                                         Command="{Binding BordersCommand}"
                                         CommandParameter="All"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Outside Borders"
+                                        Header="{local:T ui.table-cell-ribbon.outside-borders}"
                                         Command="{Binding BordersCommand}"
                                         CommandParameter="Outside"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Inside Borders"
+                                        Header="{local:T ui.table-cell-ribbon.inside-borders}"
                                         Command="{Binding BordersCommand}"
                                         CommandParameter="Inside"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Bottom Border"
+                                        Header="{local:T ui.table-cell-ribbon.bottom-border}"
                                         Command="{Binding BordersCommand}"
                                         CommandParameter="Bottom"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Left Border"
+                                        Header="{local:T ui.table-cell-ribbon.left-border}"
                                         Command="{Binding BordersCommand}"
                                         CommandParameter="Left"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Top Border"
+                                        Header="{local:T ui.table-cell-ribbon.top-border}"
                                         Command="{Binding BordersCommand}"
                                         CommandParameter="Top"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Right Border"
+                                        Header="{local:T ui.table-cell-ribbon.right-border}"
                                         Command="{Binding BordersCommand}"
                                         CommandParameter="Right"
                                     />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="No Borders"
+                                        Header="{local:T ui.table-cell-ribbon.no-borders}"
                                         Command="{Binding BordersCommand}"
                                         CommandParameter="None"
                                     />
                                     <Separator />
                                     <MenuItem
                                         Style="{DynamicResource GhMenuItem}"
-                                        Header="Cell Borders…"
+                                        Header="{local:T ui.table-cell-ribbon.cell-borders-2}"
                                         Command="{Binding BordersDialogCommand}"
                                     />
                                 </ContextMenu>
@@ -286,13 +302,13 @@
                             ItemsSource="{Binding CellStyleChoices}"
                             SelectedItem="{Binding CellStyle, Mode=TwoWay}"
                             Margin="0,0,0,4"
-                            ToolTip="The cell style of the cells selected: Title, Header, Data or one made with Create New Cell Style"
+                            ToolTip="{local:T ui.table-cell-ribbon.tip.the-cell-style-of-the-cells}"
                         />
                         <ComboBox
                             Style="{DynamicResource GhComboBox}"
                             ItemsSource="{Binding FillChoices}"
                             SelectedItem="{Binding Fill, Mode=TwoWay}"
-                            ToolTip="Background fill of the cells selected"
+                            ToolTip="{local:T ui.table-cell-ribbon.tip.background-fill-of-the-cells-selected}"
                         >
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
@@ -306,7 +322,7 @@
                                             VerticalAlignment="Center"
                                             Background="{Binding Rgb, Converter={StaticResource FillBrush}}"
                                         />
-                                        <TextBlock Text="{Binding Name}" />
+                                        <TextBlock Text="{local:Shown Name}" />
                                     </StackPanel>
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
@@ -317,15 +333,19 @@
         </Border>
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Cell Format" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.table-cell-ribbon.cell-format}"
+                />
                 <WrapPanel Style="{DynamicResource SmallColumn}">
                     <Button
                         Style="{DynamicResource SmallButton}"
                         Tag="{DynamicResource IconLock.Color}"
-                        Content="Cell Locking ▾"
+                        Content="{local:T ui.table-cell-ribbon.cell-locking}"
                         IsEnabled="True"
                         Click="OnMenu"
-                        ToolTip="Locks the content or the format of the cells selected"
+                        ToolTip="{local:T ui.table-cell-ribbon.tip.locks-the-content-or-the-format}"
                     >
                         <Button.ContextMenu>
                             <ContextMenu
@@ -334,25 +354,25 @@
                             >
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Unlocked"
+                                    Header="{local:T ui.table-cell-ribbon.unlocked}"
                                     Command="{Binding LockCommand}"
                                     CommandParameter="Unlocked"
                                 />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Content Locked"
+                                    Header="{local:T ui.table-cell-ribbon.content-locked}"
                                     Command="{Binding LockCommand}"
                                     CommandParameter="Content Locked"
                                 />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Format Locked"
+                                    Header="{local:T ui.table-cell-ribbon.format-locked}"
                                     Command="{Binding LockCommand}"
                                     CommandParameter="Format Locked"
                                 />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Content and Format Locked"
+                                    Header="{local:T ui.table-cell-ribbon.content-and-format-locked}"
                                     Command="{Binding LockCommand}"
                                     CommandParameter="Content and Format Locked"
                                 />
@@ -362,10 +382,10 @@
                     <Button
                         Style="{DynamicResource SmallButton}"
                         Tag="{DynamicResource IconFormat.Color}"
-                        Content="Data Format ▾"
+                        Content="{local:T ui.table-cell-ribbon.data-format}"
                         IsEnabled="True"
                         Click="OnMenu"
-                        ToolTip="The kind of data and the format of the cells selected"
+                        ToolTip="{local:T ui.table-cell-ribbon.tip.the-kind-of-data-and-the}"
                     >
                         <Button.ContextMenu>
                             <ContextMenu
@@ -374,62 +394,62 @@
                             >
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Angle"
+                                    Header="{local:T ui.table-cell-ribbon.angle}"
                                     Command="{Binding DataFormatCommand}"
                                     CommandParameter="Angle"
                                 />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Currency"
+                                    Header="{local:T ui.table-cell-ribbon.currency}"
                                     Command="{Binding DataFormatCommand}"
                                     CommandParameter="Currency"
                                 />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Date"
+                                    Header="{local:T ui.table-cell-ribbon.date}"
                                     Command="{Binding DataFormatCommand}"
                                     CommandParameter="Date"
                                 />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Decimal Number"
+                                    Header="{local:T ui.table-cell-ribbon.decimal-number}"
                                     Command="{Binding DataFormatCommand}"
                                     CommandParameter="Decimal Number"
                                 />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="General"
+                                    Header="{local:T ui.table-cell-ribbon.general}"
                                     Command="{Binding DataFormatCommand}"
                                     CommandParameter="General"
                                 />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Percentage"
+                                    Header="{local:T ui.table-cell-ribbon.percentage}"
                                     Command="{Binding DataFormatCommand}"
                                     CommandParameter="Percentage"
                                 />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Point"
+                                    Header="{local:T ui.table-cell-ribbon.point}"
                                     Command="{Binding DataFormatCommand}"
                                     CommandParameter="Point"
                                 />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Text"
+                                    Header="{local:T ui.table-cell-ribbon.text}"
                                     Command="{Binding DataFormatCommand}"
                                     CommandParameter="Text"
                                 />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Whole Number"
+                                    Header="{local:T ui.table-cell-ribbon.whole-number}"
                                     Command="{Binding DataFormatCommand}"
                                     CommandParameter="Whole Number"
                                 />
                                 <Separator />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Custom Table Cell Format…"
+                                    Header="{local:T ui.table-cell-ribbon.custom-table-cell-format}"
                                     Command="{Binding DataFormatCommand}"
                                 />
                             </ContextMenu>
@@ -440,31 +460,35 @@
         </Border>
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Insert" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.table-cell-ribbon.insert}"
+                />
                 <StackPanel Orientation="Horizontal">
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconBlock.Color}"
-                        Content="Block"
+                        Content="{local:T ui.table-cell-ribbon.block}"
                         IsEnabled="True"
                         Command="{Binding InsertBlockCommand}"
-                        ToolTip="Inserts a block in the cell selected"
+                        ToolTip="{local:T ui.table-cell-ribbon.tip.inserts-a-block-in-the-cell}"
                     />
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconField.Color}"
-                        Content="Field"
+                        Content="{local:T ui.table-cell-ribbon.field}"
                         IsEnabled="True"
                         Command="{Binding InsertFieldCommand}"
-                        ToolTip="Inserts a field in the cell selected"
+                        ToolTip="{local:T ui.table-cell-ribbon.tip.inserts-a-field-in-the-cell}"
                     />
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconFormula.Color}"
-                        Content="Formula ▾"
+                        Content="{local:T ui.table-cell-ribbon.formula}"
                         IsEnabled="True"
                         Click="OnMenu"
-                        ToolTip="Inserts a formula in the cell selected: Sum, Average, Count, Cell or Equation"
+                        ToolTip="{local:T ui.table-cell-ribbon.tip.inserts-a-formula-in-the-cell}"
                     >
                         <Button.ContextMenu>
                             <ContextMenu
@@ -473,31 +497,31 @@
                             >
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Sum"
+                                    Header="{local:T ui.table-cell-ribbon.sum}"
                                     Command="{Binding InsertFormulaCommand}"
                                     CommandParameter="Sum"
                                 />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Average"
+                                    Header="{local:T ui.table-cell-ribbon.average}"
                                     Command="{Binding InsertFormulaCommand}"
                                     CommandParameter="Average"
                                 />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Count"
+                                    Header="{local:T ui.table-cell-ribbon.count}"
                                     Command="{Binding InsertFormulaCommand}"
                                     CommandParameter="Count"
                                 />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Cell"
+                                    Header="{local:T ui.table-cell-ribbon.cell}"
                                     Command="{Binding InsertFormulaCommand}"
                                     CommandParameter="Cell"
                                 />
                                 <MenuItem
                                     Style="{DynamicResource GhMenuItem}"
-                                    Header="Equation"
+                                    Header="{local:T ui.table-cell-ribbon.equation}"
                                     Command="{Binding InsertFormulaCommand}"
                                     CommandParameter="Equation"
                                 />
@@ -507,8 +531,8 @@
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconContents.Color}"
-                        Content="Manage Cell Contents"
-                        ToolTip="Several contents in a cell: not offered"
+                        Content="{local:T ui.table-cell-ribbon.manage-cell-contents}"
+                        ToolTip="{local:T ui.table-cell-ribbon.tip.several-contents-in-a-cell-not}"
                         Margin="0"
                     />
                 </StackPanel>
@@ -516,31 +540,35 @@
         </Border>
         <Border Style="{DynamicResource GroupBorder}" BorderThickness="0">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Data" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.table-cell-ribbon.data}"
+                />
                 <StackPanel Orientation="Horizontal">
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconLink.Color}"
-                        Content="Link Cell"
+                        Content="{local:T ui.table-cell-ribbon.link-cell}"
                         IsEnabled="True"
                         Command="{Binding LinkCellCommand}"
-                        ToolTip="Link the cells to a data link (Excel workbook or CSV file): its data is put in from the cell"
+                        ToolTip="{local:T ui.table-cell-ribbon.tip.link-the-cells-to-a-data}"
                     />
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconDownload.Color}"
-                        Content="Download from Source"
+                        Content="{local:T ui.table-cell-ribbon.download-from-source}"
                         IsEnabled="True"
                         Command="{Binding DownloadCommand}"
-                        ToolTip="Update the table's data links from their sources (DATALINKUPDATE)"
+                        ToolTip="{local:T ui.table-cell-ribbon.tip.update-the-tables-data-links-from}"
                     />
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconUpload.Color}"
-                        Content="Upload to Source"
+                        Content="{local:T ui.table-cell-ribbon.upload-to-source}"
                         IsEnabled="True"
                         Command="{Binding UploadCommand}"
-                        ToolTip="Write the table's cells back to the source files of the data links that allow it"
+                        ToolTip="{local:T ui.table-cell-ribbon.tip.write-the-tables-cells-back-to}"
                         Margin="0"
                     />
                 </StackPanel>

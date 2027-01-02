@@ -176,7 +176,7 @@ namespace OpenCAD2D.Wpf
                 environments,
                 () => _settings.PythonPath,
                 // The same gate as AutoLISP's: a file outside the trusted folders is asked about, or refused (SECURELOAD).
-                path => _loadSecurity.MayLoad(path) ? null : "File load canceled: " + path,
+                path => _loadSecurity.MayLoad(path) ? null : CadTexts.Format("ui.main.file-load-canceled", path),
                 work => dispatcher.BeginInvoke(DispatcherPriority.Background, work),
                 PluginSettingStore,
                 () => LoadedPlugins().SelectMany(p => p.Plugin.Host.ObjectSnaps).Select(s => s.Keyword).ToList()
@@ -242,11 +242,14 @@ namespace OpenCAD2D.Wpf
         {
             if (AskPythonFiles == null)
             {
-                Say("PYLOAD needs a file dialog, which the window cannot show here.");
+                Say(CadTexts.Get("ui.main.pyload-needs-a-file-dialog-which"));
                 return;
             }
 
-            IReadOnlyList<string> paths = AskPythonFiles(AppLoadViewModel.PythonFilter, Settings.AppLoadFolder);
+            IReadOnlyList<string> paths = AskPythonFiles(
+                CadTexts.Get("ui.app-load.python-filter"),
+                Settings.AppLoadFolder
+            );
 
             if (paths != null && paths.Count > 0)
             {

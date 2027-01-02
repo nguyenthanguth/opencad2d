@@ -57,11 +57,11 @@ namespace OpenCAD2D.Wpf
 
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
-                Filter = CadExportJob.Dwg + "|*.dwg|DXF (*.dxf)|*.dxf",
+                Filter = CadUiLanguage.Show(CadTexts.Format("ui.write-block.dwg-dxf-dxf-dxf", CadExportJob.Dwg)),
                 FilterIndex = (Model.FileName ?? string.Empty).EndsWith(".dwg", StringComparison.OrdinalIgnoreCase)
                     ? 1
                     : 2,
-                Title = "Browse for Drawing File",
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.write-block.title.browse-for-drawing-file")),
             };
             CadGetFileDialog.ApplyInitialPath(dialog, Model.FileName, setDirectory: true);
 
@@ -79,8 +79,8 @@ namespace OpenCAD2D.Wpf
                 && File.Exists(Model.FileName)
                 && MessageBox.Show(
                     this,
-                    CadQuestionTexts.FileExists(Model.FileName),
-                    "Write Block",
+                    CadUiLanguage.Show(CadQuestionTexts.FileExists(Model.FileName)),
+                    CadUiLanguage.Show(CadTexts.Get("ui.write-block.write-block")),
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning
                 ) != MessageBoxResult.Yes

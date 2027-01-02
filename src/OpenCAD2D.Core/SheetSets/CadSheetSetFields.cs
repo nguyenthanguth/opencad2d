@@ -167,7 +167,7 @@ namespace OpenCAD2D.SheetSets
                 }
 
                 one.Code =
-                    "\\AcSm Database(\""
+                    "\\AcSm Database(\"" // not translated: a field code
                     + file.Path
                     + "\").SheetSet(\""
                     + file.SheetSet.Id
